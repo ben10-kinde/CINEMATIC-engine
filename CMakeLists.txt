@@ -140,3 +140,17 @@ add_executable(cinematic_editor_batch_demo
 target_link_libraries(cinematic_editor_batch_demo
     PRIVATE cinematic_engine
 )
+
+
+# Shared-pivot group transforms
+target_sources(cinematic_engine PRIVATE
+    engine/src/editor_group_transform.cpp
+)
+
+
+add_executable(cinematic_editor_group_transform_demo
+    examples/editor_group_transform_demo.cpp
+)
+target_link_libraries(cinematic_editor_group_transform_demo
+    PRIVATE cinematic_engine
+)
