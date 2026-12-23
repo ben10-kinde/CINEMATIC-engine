@@ -556,3 +556,21 @@ add_executable(cinematic_mesh_operations_demo
 target_link_libraries(cinematic_mesh_operations_demo
     PRIVATE cinematic_mesh_operations_foundation
 )
+
+
+# CINEMATIC 0.55 - GPU resource abstraction
+add_library(cinematic_gpu_resources_foundation
+    engine/src/gpu_resources.cpp
+)
+
+target_include_directories(cinematic_gpu_resources_foundation
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+
+add_executable(cinematic_gpu_resources_demo
+    examples/gpu_resources_demo.cpp
+)
+
+target_link_libraries(cinematic_gpu_resources_demo
+    PRIVATE cinematic_gpu_resources_foundation
+)
