@@ -84,3 +84,17 @@ add_executable(cinematic_transform_gizmo_demo
     examples/transform_gizmo_demo.cpp
 )
 target_link_libraries(cinematic_transform_gizmo_demo PRIVATE cinematic_engine)
+
+
+# Transform constraints integration
+target_sources(cinematic_engine PRIVATE
+    engine/src/transform_constraints.cpp
+)
+
+
+add_executable(cinematic_transform_constraints_demo
+    examples/transform_constraints_demo.cpp
+)
+target_link_libraries(cinematic_transform_constraints_demo
+    PRIVATE cinematic_engine
+)
