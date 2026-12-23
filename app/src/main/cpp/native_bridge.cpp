@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <utility>
 
 #include "gles_renderer.hpp"
 #include "cinematic/scene.hpp"
@@ -15,11 +16,16 @@
 #include "cinematic/scene_renderer.hpp"
 #include "cinematic/viewport_controller.hpp"
 #include "cinematic/raycast.hpp"
+#include <sstream>
+#include "cinematic/properties_inspector.hpp"
+#include "cinematic/timeline.hpp"
 
 static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
 static cinematic::ViewportController orbitCamera;
 static cinematic::Scene scene;
+static cinematic::Timeline transformTimeline{60.0f};
+static cinematic::PropertiesInspector propertiesInspector(scene);
 static cinematic::SceneEditor sceneEditor;
 static cinematic::SceneHierarchy sceneHierarchy;
 static cinematic::SceneEditorBridge sceneEditorBridge(
@@ -467,8 +473,30 @@ Java_com_cinematic_engine_NativeBridge_editSelected(
         std::isfinite(transform.position.z) &&
         std::isfinite(transform.rotationEuler.x) &&
         std::isfinite(transform.rotationEuler.y) &&
-        std::isfinite(transform.rotationEuler.z))
-        scene.setTransform(selectedEntity, transform);
+        std::isfinite(transform.rotationEuler.z) &&
+        std::isfinite(transform.scale.x) &&
+        std::isfinite(transform.scale.y) &&
+        std::isfinite(transform.scale.z)) {
+
+        const EntityId entity = selectedEntity;
+        const Transform previous = node->transform;
+        const Transform updated = transform;
+
+        EditorCommand command;
+        command.label = editMode == 0 ? "Move object" :
+                        editMode == 1 ? "Rotate object" :
+                                        "Scale object";
+
+        command.redo = [entity, updated]() {
+            return scene.setTransform(entity, updated);
+        };
+
+        command.undo = [entity, previous]() {
+            return scene.setTransform(entity, previous);
+        };
+
+        sceneEditor.execute(std::move(command));
+    }
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -567,20 +595,18 @@ Java_com_cinematic_engine_NativeBridge_selectNext(
 }
 
 
-static bool commitEditedMesh(
-    cinematic::SceneNode* node,
-    const cinematic::Mesh& edited) {
+static bool applyMeshSnapshot(
+    cinematic::MeshAssetId id,
+    const cinematic::Mesh& snapshot) {
 
-    if (!node || !edited.valid()) return false;
-
-    const auto id = node->meshAsset;
-    if (!id) return false;
-
-    cinematic::GpuMesh replacement;
-    if (!renderer.uploadMesh(edited, replacement))
+    if (!id || !snapshot.valid())
         return false;
 
-    if (!meshLibrary.update(id, edited)) {
+    cinematic::GpuMesh replacement;
+    if (!renderer.uploadMesh(snapshot, replacement))
+        return false;
+
+    if (!meshLibrary.update(id, snapshot)) {
         renderer.releaseMesh(replacement);
         return false;
     }
@@ -594,6 +620,36 @@ static bool commitEditedMesh(
     }
 
     return true;
+}
+
+static bool commitEditedMesh(
+    cinematic::SceneNode* node,
+    const cinematic::Mesh& edited) {
+
+    if (!node || !edited.valid())
+        return false;
+
+    const auto id = node->meshAsset;
+    if (!id)
+        return false;
+
+    const auto* current = meshLibrary.find(id);
+    if (!current)
+        return false;
+
+    const cinematic::Mesh before = *current;
+    const cinematic::Mesh after = edited;
+
+    cinematic::EditorCommand command;
+    command.label = "Edit mesh";
+    command.redo = [id, after]() {
+        return applyMeshSnapshot(id, after);
+    };
+    command.undo = [id, before]() {
+        return applyMeshSnapshot(id, before);
+    };
+
+    return sceneEditor.execute(std::move(command));
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -739,6 +795,50 @@ Java_com_cinematic_engine_NativeBridge_recalculateMeshNormals(
     return commitEditedMesh(node, edited) ? JNI_TRUE : JNI_FALSE;
 }
 
+
+static void recoverEditorSelection() {
+    sceneEditorBridge.synchronize();
+
+    if (selectedEntity && scene.find(selectedEntity)) {
+        sceneEditorBridge.selectSceneEntity(selectedEntity);
+        return;
+    }
+
+    selectedEntity = 0;
+
+    for (const auto& node : scene.nodes()) {
+        if (node.kind == cinematic::NodeKind::Mesh) {
+            selectedEntity = node.id;
+            sceneEditorBridge.selectSceneEntity(selectedEntity);
+            break;
+        }
+    }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_undo(JNIEnv*, jclass) {
+    if (!ready || !sceneEditor.canUndo())
+        return JNI_FALSE;
+
+    if (!sceneEditor.undo())
+        return JNI_FALSE;
+
+    recoverEditorSelection();
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_redo(JNIEnv*, jclass) {
+    if (!ready || !sceneEditor.canRedo())
+        return JNI_FALSE;
+
+    if (!sceneEditor.redo())
+        return JNI_FALSE;
+
+    recoverEditorSelection();
+    return JNI_TRUE;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_cinematic_engine_NativeBridge_getSelectedName(
     JNIEnv* env, jclass) {
@@ -751,4 +851,87 @@ Java_com_cinematic_engine_NativeBridge_getSelectedName(
 
     return env->NewStringUTF(
         node ? node->name.c_str() : "No object selected");
+}
+
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_addTransformKeyframe(
+    JNIEnv*, jclass) {
+    if (!ready || !selectedEntity)
+        return JNI_FALSE;
+
+    auto* node = scene.find(selectedEntity);
+    if (!node)
+        return JNI_FALSE;
+
+    auto& track = transformTimeline.getOrCreateTrack(selectedEntity);
+    cinematic::TransformKeyframe key;
+    key.frame = transformTimeline.currentFrame();
+    key.value = node->transform;
+    key.interpolation = cinematic::KeyframeInterpolation::Linear;
+
+    return track.setKeyframe(key) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_seekTimeline(
+    JNIEnv*, jclass, jfloat frame) {
+    if (!ready || !std::isfinite(frame) || frame < 0.0f)
+        return JNI_FALSE;
+
+    transformTimeline.seek(frame);
+    transformTimeline.evaluate(scene);
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_cinematic_engine_NativeBridge_playTimeline(
+    JNIEnv*, jclass) {
+    if (ready)
+        transformTimeline.play();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_cinematic_engine_NativeBridge_pauseTimeline(
+    JNIEnv*, jclass) {
+    transformTimeline.pause();
+}
+
+extern "C" JNIEXPORT jfloat JNICALL
+Java_com_cinematic_engine_NativeBridge_advanceTimeline(
+    JNIEnv*, jclass, jfloat deltaSeconds) {
+    if (!ready || !std::isfinite(deltaSeconds) || deltaSeconds < 0.0f)
+        return transformTimeline.currentFrame();
+
+    transformTimeline.advance(deltaSeconds, scene);
+    return transformTimeline.currentFrame();
+}
+
+extern "C" JNIEXPORT jfloat JNICALL
+Java_com_cinematic_engine_NativeBridge_getTimelineFrame(
+    JNIEnv*, jclass) {
+    return transformTimeline.currentFrame();
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getSelectedProperties(
+    JNIEnv* env, jclass) {
+    if (!ready || !selectedEntity)
+        return env->NewStringUTF("No object selected");
+
+    propertiesInspector.select(selectedEntity);
+    cinematic::SceneObjectProperties properties;
+    if (!propertiesInspector.inspect(properties))
+        return env->NewStringUTF("Object properties unavailable");
+
+    std::ostringstream output;
+    output << properties.name
+           << " | ID: " << properties.id
+           << " | Children: " << properties.childCount
+           << " | Parent: " << properties.parent
+           << " | Mesh: " << properties.meshAsset
+           << " | Material: " << properties.material;
+
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
 }

@@ -87,6 +87,29 @@ public final class MainActivity extends Activity {
 
         top.addView(objects);
 
+        LinearLayout history = new LinearLayout(this);
+        history.setGravity(Gravity.CENTER);
+
+        Button undo = makeButton("UNDO");
+        undo.setOnClickListener(v -> {
+            view.queueEvent(() -> {
+                NativeBridge.undo();
+                refreshStatusOnGlThread();
+            });
+        });
+        history.addView(undo);
+
+        Button redo = makeButton("REDO");
+        redo.setOnClickListener(v -> {
+            view.queueEvent(() -> {
+                NativeBridge.redo();
+                refreshStatusOnGlThread();
+            });
+        });
+        history.addView(redo);
+
+        top.addView(history);
+
         LinearLayout modelling = new LinearLayout(this);
         modelling.setGravity(Gravity.CENTER);
 

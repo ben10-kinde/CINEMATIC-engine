@@ -32,6 +32,8 @@ add_library(cinematic_android SHARED
     ${CINEMATIC_ROOT}/engine/src/editor_action_batch.cpp
     ${CINEMATIC_ROOT}/engine/src/editor_session.cpp
     ${CINEMATIC_ROOT}/engine/src/scene_editor_bridge.cpp
+    ${CINEMATIC_ROOT}/engine/src/timeline.cpp
+    ${CINEMATIC_ROOT}/engine/src/properties_inspector.cpp
 )
 
 target_include_directories(cinematic_android PRIVATE

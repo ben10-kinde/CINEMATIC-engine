@@ -20,6 +20,8 @@ final class NativeBridge {
     static native boolean duplicateSelected();
     static native boolean deleteSelected();
     static native boolean selectNext();
+    static native boolean undo();
+    static native boolean redo();
     static native String getSelectedName();
 
     static native boolean selectMeshElement(
@@ -30,4 +32,12 @@ final class NativeBridge {
     static native boolean insetSelectedFace(float amount);
     static native boolean subdivideSelectedMesh();
     static native boolean recalculateMeshNormals();
+
+    static native boolean addTransformKeyframe();
+    static native boolean seekTimeline(float frame);
+    static native void playTimeline();
+    static native void pauseTimeline();
+    static native float advanceTimeline(float deltaSeconds);
+    static native float getTimelineFrame();
+    static native String getSelectedProperties();
 }
