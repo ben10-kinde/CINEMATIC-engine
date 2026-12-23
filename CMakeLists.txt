@@ -98,3 +98,17 @@ add_executable(cinematic_transform_constraints_demo
 target_link_libraries(cinematic_transform_constraints_demo
     PRIVATE cinematic_engine
 )
+
+
+# Editor command history
+target_sources(cinematic_engine PRIVATE
+    engine/src/editor_history.cpp
+)
+
+
+add_executable(cinematic_editor_history_demo
+    examples/editor_history_demo.cpp
+)
+target_link_libraries(cinematic_editor_history_demo
+    PRIVATE cinematic_engine
+)
