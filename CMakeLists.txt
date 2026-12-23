@@ -154,3 +154,17 @@ add_executable(cinematic_editor_group_transform_demo
 target_link_libraries(cinematic_editor_group_transform_demo
     PRIVATE cinematic_engine
 )
+
+
+# Scene hierarchy and outliner data model
+target_sources(cinematic_engine PRIVATE
+    engine/src/scene_hierarchy.cpp
+)
+
+
+add_executable(cinematic_scene_hierarchy_demo
+    examples/scene_hierarchy_demo.cpp
+)
+target_link_libraries(cinematic_scene_hierarchy_demo
+    PRIVATE cinematic_engine
+)
