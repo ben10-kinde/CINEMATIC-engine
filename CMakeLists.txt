@@ -3,7 +3,8 @@ project(CinematicEngine VERSION 0.13.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-add_library(cinematic_engine STATIC engine/src/scene.cpp engine/src/camera.cpp engine/src/viewport_controller.cpp engine/src/material.cpp engine/src/asset.cpp engine/src/animation.cpp engine/src/skinning.cpp engine/src/project.cpp)
+add_library(cinematic_engine STATIC engine/src/scene.cpp engine/src/camera.cpp engine/src/viewport_controller.cpp engine/src/material.cpp engine/src/asset.cpp engine/src/animation.cpp engine/src/skinning.cpp engine/src/project.cpp
+    engine/src/physics.cpp)
 target_sources(cinematic_engine PRIVATE engine/src/render_queue.cpp engine/src/scene_renderer.cpp
     engine/src/raycast.cpp
     engine/src/transform_gizmo.cpp)
@@ -218,3 +219,6 @@ add_executable(cinematic_scene_editor_operations_demo
 target_link_libraries(cinematic_scene_editor_operations_demo
     PRIVATE cinematic_engine
 )
+
+add_executable(cinematic_physics_demo examples/physics_demo.cpp)
+target_link_libraries(cinematic_physics_demo PRIVATE cinematic_engine)
