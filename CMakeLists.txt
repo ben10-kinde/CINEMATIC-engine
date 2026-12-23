@@ -232,3 +232,19 @@ add_executable(cinematic_properties_inspector_demo
     examples/properties_inspector_demo.cpp)
 target_link_libraries(cinematic_properties_inspector_demo
     PRIVATE cinematic_engine)
+
+
+add_library(cinematic_graphics_foundation
+    engine/src/graphics_foundation.cpp
+)
+target_include_directories(cinematic_graphics_foundation
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+target_compile_features(cinematic_graphics_foundation PUBLIC cxx_std_17)
+
+add_executable(cinematic_graphics_foundation_demo
+    examples/graphics_foundation_demo.cpp
+)
+target_link_libraries(cinematic_graphics_foundation_demo
+    PRIVATE cinematic_graphics_foundation
+)
