@@ -60,20 +60,41 @@ bool SceneEditor::executeGuarded(
     guarded.label = sharedCommand->label;
 
     guarded.redo = [sharedCommand, precondition, postcondition]() {
+        bool operationAttempted = false;
+        bool compensationAttempted = false;
+
+        auto compensate = [&]() {
+            if (!operationAttempted || compensationAttempted)
+                return;
+
+            compensationAttempted = true;
+
+            try {
+                sharedCommand->undo();
+            } catch (...) {
+                // Preserve failure result; compensation was attempted.
+            }
+        };
+
         try {
             if (!precondition())
                 return false;
 
-            if (!sharedCommand->redo())
+            operationAttempted = true;
+
+            if (!sharedCommand->redo()) {
+                compensate();
                 return false;
+            }
 
             if (postcondition && !postcondition()) {
-                sharedCommand->undo();
+                compensate();
                 return false;
             }
 
             return true;
         } catch (...) {
+            compensate();
             return false;
         }
     };
@@ -93,7 +114,7 @@ bool SceneEditor::executeTransaction(
     const std::string& label,
     std::vector<EditorCommand> commands) {
 
-    if (commands.empty())
+    if (label.empty() || commands.empty())
         return false;
 
     for (const auto& command : commands) {
@@ -111,7 +132,15 @@ bool SceneEditor::executeTransaction(
         std::size_t applied = 0;
 
         for (; applied < steps->size(); ++applied) {
-            if (!(*steps)[applied].redo())
+            bool succeeded = false;
+
+            try {
+                succeeded = (*steps)[applied].redo();
+            } catch (...) {
+                succeeded = false;
+            }
+
+            if (!succeeded)
                 break;
         }
 
@@ -120,28 +149,44 @@ bool SceneEditor::executeTransaction(
 
         while (applied > 0) {
             --applied;
-            (*steps)[applied].undo();
+            try {
+                (*steps)[applied].undo();
+            } catch (...) {
+                // Continue attempting rollback of earlier steps.
+            }
         }
 
         return false;
     };
 
     transaction.undo = [steps]() {
-        std::size_t index = steps->size();
+        std::size_t undone = 0;
 
-        while (index > 0) {
-            --index;
+        for (std::size_t i = steps->size(); i > 0; --i) {
+            bool succeeded = false;
 
-            if (!(*steps)[index].undo()) {
-                for (std::size_t restore = index + 1;
+            try {
+                succeeded = (*steps)[i - 1].undo();
+            } catch (...) {
+                succeeded = false;
+            }
+
+            if (!succeeded) {
+                for (std::size_t restore = i;
                      restore < steps->size(); ++restore) {
-                    (*steps)[restore].redo();
+                    try {
+                        (*steps)[restore].redo();
+                    } catch (...) {
+                        // Continue attempting restoration.
+                    }
                 }
                 return false;
             }
+
+            ++undone;
         }
 
-        return true;
+        return undone == steps->size();
     };
 
     return history_.execute(std::move(transaction));
