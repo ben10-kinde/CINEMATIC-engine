@@ -330,3 +330,25 @@ target_link_libraries(cinematic_asset_pipeline_demo
 )
 
 target_compile_options(cinematic_asset_pipeline_demo PRIVATE -UNDEBUG)
+
+# Independent AI creation foundation
+add_library(cinematic_ai_creation
+    engine/src/ai_creation.cpp
+)
+
+target_include_directories(cinematic_ai_creation
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+
+target_compile_features(cinematic_ai_creation PUBLIC cxx_std_17)
+
+add_executable(cinematic_ai_creation_demo
+    examples/ai_creation_demo.cpp
+)
+
+target_link_libraries(cinematic_ai_creation_demo
+    PRIVATE cinematic_ai_creation
+)
+
+target_compile_options(cinematic_ai_creation_demo PRIVATE -UNDEBUG)
