@@ -1,29 +1,99 @@
-#include "cinematic/scene.hpp"
-#include "cinematic/lighting.hpp"
+#include "cinematic/scene_editor.hpp"
+
 #include <iostream>
-#include <stdexcept>
-static void require(bool ok, const char* message) { if(!ok) throw std::runtime_error(message); }
+#include <string>
+#include <vector>
+
+using namespace cinematic;
+
+static bool check(bool condition, const char* message) {
+    if (!condition)
+        std::cerr << "FAILED: " << message << '\n';
+    return condition;
+}
+
 int main() {
-    cinematic::Scene scene;
-    const auto set=scene.createNode("Environment",0,cinematic::NodeKind::Empty);
-    const auto cube=scene.createNode("Hero Prop",set,cinematic::NodeKind::Mesh);
-    const auto camera=scene.createNode("Main Camera",0,cinematic::NodeKind::Camera);
-    require(set && cube && camera,"create nodes");
-    cinematic::Transform t; t.position={1.5f,2.0f,-3.0f}; t.scale={2,2,2};
-    require(scene.setTransform(cube,t),"set transform");
-    cinematic::MaterialLibrary materials; cinematic::Material paint; paint.baseColor={0.18f,0.42f,0.82f}; paint.roughness=0.28f; paint.metallic=0.15f;
-    const auto paintId=materials.create("Cinematic Blue",paint); require(scene.setMaterial(cube,paintId),"assign material");
-    cinematic::LightingRig rig; cinematic::Light key; key.name="Key Light"; key.type=cinematic::LightType::Directional; key.intensity=1.4f;
-    require(rig.add(key) && rig.size()==1,"lighting rig");
-    const auto copy=scene.duplicateNode(cube);
-    require(copy && scene.find(copy)->parent==set,"duplicate branch");
-    require(!scene.reparent(set,cube),"cycle protection");
-    require(scene.reparent(copy,0),"reparent");
-    require(scene.save("scene_demo.cscene"),"save scene");
-    cinematic::Scene loaded; require(loaded.load("scene_demo.cscene"),"load scene");
-    require(loaded.find(cube) && loaded.find(copy) && loaded.find(camera),"loaded nodes");
-    require(loaded.find(cube)->transform.position.x==1.5f,"loaded transform");
-    require(loaded.find(cube)->material==paintId,"loaded material assignment");
-    require(loaded.destroyNode(copy) && !loaded.find(copy),"delete node");
-    std::cout << "Scene editor core OK: " << loaded.nodes().size() << " nodes; save/load, transforms, material assignment, hierarchy, duplicate, delete, lighting rig passed.\n";
+    SceneEditor editor(32);
+
+    if (!check(editor.select(1), "select first object") ||
+        !check(editor.addSelection(2), "add second object") ||
+        !check(editor.addSelection(3), "add third object") ||
+        !check(editor.selection().size() == 3, "multi-selection"))
+        return 1;
+
+    int hierarchyParent = 0;
+
+    if (!check(editor.executeHierarchyOperation(
+            "Reparent object",
+            [&]() {
+                hierarchyParent = 7;
+                return true;
+            },
+            [&]() {
+                hierarchyParent = 0;
+                return true;
+            }),
+            "execute hierarchy operation") ||
+        !check(hierarchyParent == 7, "hierarchy operation applied") ||
+        !check(editor.canUndo(), "undo available"))
+        return 1;
+
+    int transformValue = 0;
+    std::vector<EditorObjectId> received;
+
+    auto factory = [&](const std::vector<EditorObjectId>& ids) {
+        received = ids;
+
+        EditorCommand command;
+        command.label = "Batch selected operation";
+        command.redo = [&]() {
+            ++transformValue;
+            return true;
+        };
+        command.undo = [&]() {
+            --transformValue;
+            return true;
+        };
+        return command;
+    };
+
+    if (!check(editor.executeSelectedOperation(factory),
+               "execute selected operation") ||
+        !check(received.size() == 3, "factory receives full selection") ||
+        !check(transformValue == 1, "selected operation applied") ||
+        !check(editor.undo(), "undo selected operation") ||
+        !check(transformValue == 0, "selected operation undone") ||
+        !check(editor.undo(), "undo hierarchy operation") ||
+        !check(hierarchyParent == 0, "hierarchy operation undone") ||
+        !check(editor.redo(), "redo hierarchy operation") ||
+        !check(hierarchyParent == 7, "hierarchy operation redone") ||
+        !check(editor.redo(), "redo selected operation") ||
+        !check(transformValue == 1, "selected operation redone"))
+        return 1;
+
+    if (!check(!editor.executeSelectedOperation({}),
+               "empty factory rejected"))
+        return 1;
+
+    editor.clearSelection();
+
+    if (!check(!editor.executeSelectedOperation(factory),
+               "operation rejected without selection"))
+        return 1;
+
+    if (!check(editor.undo(), "undo selected operation before branch test") ||
+        !check(editor.executeHierarchyOperation(
+                   "New branch",
+                   []() { return true; },
+                   []() { return true; }),
+               "execute new branch") ||
+        !check(!editor.canRedo(), "new operation clears redo branch"))
+        return 1;
+
+    std::cout
+        << "Scene editor workflow OK: coordinated selection, "
+        << "undoable hierarchy actions, selected-object operations, "
+        << "undo, redo and redo-branch invalidation passed.\n";
+
+    return 0;
 }

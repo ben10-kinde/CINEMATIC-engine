@@ -12,7 +12,7 @@ option(CINEMATIC_ENABLE_ANDROID_RENDERER
  "Enable Android OpenGL ES renderer" OFF)
 
 if(ANDROID AND CINEMATIC_ENABLE_ANDROID_RENDERER)
- target_sources(cinematic_engine PRIVATE platform/android/gles_renderer.cpp)
+target_sources(cinematic_engine PRIVATE platform/android/gles_renderer.cpp)
  target_link_libraries(cinematic_engine PUBLIC GLESv3 android log)
 endif()
 option(CINEMATIC_BUILD_EXAMPLE "Build portable viewport example" ON)
@@ -30,7 +30,7 @@ add_executable(cinematic_skinning_demo examples/skinning_demo.cpp)
 target_link_libraries(cinematic_skinning_demo PRIVATE cinematic_engine)
 
 # 0.10.0 editable mesh and character construction core
- target_sources(cinematic_engine PRIVATE engine/src/mesh.cpp)
+target_sources(cinematic_engine PRIVATE engine/src/mesh.cpp)
 add_executable(cinematic_mesh_demo examples/mesh_editor_demo.cpp)
 target_link_libraries(cinematic_mesh_demo PRIVATE cinematic_engine)
 
@@ -168,3 +168,9 @@ add_executable(cinematic_scene_hierarchy_demo
 target_link_libraries(cinematic_scene_hierarchy_demo
     PRIVATE cinematic_engine
 )
+
+
+target_sources(cinematic_engine PRIVATE engine/src/scene_editor.cpp)
+
+add_executable(cinematic_scene_editor_demo examples/scene_editor_demo.cpp)
+target_link_libraries(cinematic_scene_editor_demo PRIVATE cinematic_engine)
