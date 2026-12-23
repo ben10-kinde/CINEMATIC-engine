@@ -515,3 +515,22 @@ add_executable(cinematic_geometry_system_demo
 target_link_libraries(cinematic_geometry_system_demo
     PRIVATE cinematic_geometry_foundation
 )
+
+
+# CINEMATIC 0.53 - Render graph and frame scheduling
+add_library(cinematic_render_graph_foundation
+    engine/src/render_graph.cpp
+)
+target_include_directories(cinematic_render_graph_foundation
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+target_compile_features(cinematic_render_graph_foundation
+    PUBLIC cxx_std_17
+)
+
+add_executable(cinematic_render_graph_demo
+    examples/render_graph_demo.cpp
+)
+target_link_libraries(cinematic_render_graph_demo
+    PRIVATE cinematic_render_graph_foundation
+)
