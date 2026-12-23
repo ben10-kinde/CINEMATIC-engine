@@ -286,3 +286,25 @@ target_link_libraries(cinematic_world_fx_demo
 )
 
 target_compile_options(cinematic_world_fx_demo PRIVATE -UNDEBUG)
+
+# Independent advanced camera and cinematic foundation
+add_library(cinematic_camera_system
+    engine/src/camera_system.cpp
+)
+
+target_include_directories(cinematic_camera_system
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+
+target_compile_features(cinematic_camera_system PUBLIC cxx_std_17)
+
+add_executable(cinematic_camera_system_demo
+    examples/camera_system_demo.cpp
+)
+
+target_link_libraries(cinematic_camera_system_demo
+    PRIVATE cinematic_camera_system
+)
+
+target_compile_options(cinematic_camera_system_demo PRIVATE -UNDEBUG)
