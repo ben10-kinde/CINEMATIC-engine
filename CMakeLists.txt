@@ -374,3 +374,19 @@ target_link_libraries(cinematic_audio_system_demo
 )
 
 target_compile_options(cinematic_audio_system_demo PRIVATE -UNDEBUG)
+
+
+# CINEMATIC 0.44.0 - Independent input and interaction foundation
+target_sources(cinematic_engine PRIVATE
+    engine/src/input_system.cpp
+)
+
+add_executable(cinematic_input_system_demo
+    examples/input_system_demo.cpp
+)
+
+target_link_libraries(cinematic_input_system_demo PRIVATE cinematic_engine)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_input_system_demo PRIVATE -UNDEBUG)
+endif()
