@@ -438,3 +438,18 @@ target_link_libraries(cinematic_node_graph_demo PRIVATE cinematic_engine)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cinematic_node_graph_demo PRIVATE -UNDEBUG)
 endif()
+
+
+# CINEMATIC 0.48.0 - Independent timeline and sequencing foundation
+add_library(cinematic_timeline_foundation STATIC
+    engine/src/timeline_system.cpp
+)
+target_include_directories(cinematic_timeline_foundation PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+add_executable(cinematic_timeline_system_demo
+    examples/timeline_system_demo.cpp
+)
+target_link_libraries(cinematic_timeline_system_demo PRIVATE
+    cinematic_timeline_foundation
+)
