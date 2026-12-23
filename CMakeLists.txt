@@ -177,3 +177,8 @@ target_link_libraries(cinematic_scene_editor_demo PRIVATE cinematic_engine)
 
 add_executable(cinematic_scene_editor_transaction_demo examples/scene_editor_transaction_demo.cpp)
 target_link_libraries(cinematic_scene_editor_transaction_demo PRIVATE cinematic_engine)
+
+target_sources(cinematic_engine PRIVATE engine/src/editor_action_batch.cpp)
+
+add_executable(cinematic_editor_action_batch_demo examples/editor_action_batch_demo.cpp)
+target_link_libraries(cinematic_editor_action_batch_demo PRIVATE cinematic_engine)
