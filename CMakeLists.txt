@@ -248,3 +248,19 @@ add_executable(cinematic_graphics_foundation_demo
 target_link_libraries(cinematic_graphics_foundation_demo
     PRIVATE cinematic_graphics_foundation
 )
+
+
+add_library(cinematic_advanced_simulation
+    engine/src/advanced_simulation.cpp
+)
+target_include_directories(cinematic_advanced_simulation
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+target_compile_features(cinematic_advanced_simulation PUBLIC cxx_std_17)
+
+add_executable(cinematic_advanced_simulation_demo
+    examples/advanced_simulation_demo.cpp
+)
+target_link_libraries(cinematic_advanced_simulation_demo
+    PRIVATE cinematic_advanced_simulation
+)
