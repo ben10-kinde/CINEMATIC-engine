@@ -1,6 +1,8 @@
 #include "gles_renderer.hpp"
 #if defined(__ANDROID__)
 #include <cstddef>
+#include <limits>
+#include <vector>
 
 namespace cinematic {
 namespace {
@@ -180,6 +182,193 @@ void GLESRenderer::resize(int width, int height) {
 void GLESRenderer::beginFrame(float r, float g, float b, float a) {
     glClearColor(r, g, b, a);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+
+bool GLESRenderer::uploadMesh(const Mesh& mesh,
+                              GpuMesh& destination,
+                              GLenum usage) {
+    if (!program_) {
+        error_ = "Renderer is not initialized";
+        return false;
+    }
+
+    if (!mesh.valid() || mesh.vertices.empty() ||
+        mesh.triangles.empty()) {
+        error_ = "Mesh is invalid or has no renderable geometry";
+        return false;
+    }
+
+    const std::size_t indexCount = mesh.triangles.size() * 3;
+
+    if (indexCount >
+        static_cast<std::size_t>(
+            std::numeric_limits<GLsizei>::max())) {
+        error_ = "Mesh has too many indices";
+        return false;
+    }
+
+    const std::size_t vertexBytes =
+        mesh.vertices.size() * sizeof(Vertex);
+    const std::size_t indexBytes =
+        indexCount * sizeof(GLuint);
+
+    if (vertexBytes >
+            static_cast<std::size_t>(
+                std::numeric_limits<GLsizeiptr>::max()) ||
+        indexBytes >
+            static_cast<std::size_t>(
+                std::numeric_limits<GLsizeiptr>::max())) {
+        error_ = "Mesh GPU buffer is too large";
+        return false;
+    }
+
+    std::vector<Vertex> vertices;
+    std::vector<GLuint> indices;
+
+    vertices.reserve(mesh.vertices.size());
+    indices.reserve(indexCount);
+
+    for (const MeshVertex& input : mesh.vertices) {
+        Vertex output{};
+
+        output.position[0] = input.position.x;
+        output.position[1] = input.position.y;
+        output.position[2] = input.position.z;
+
+        output.normal[0] = input.normal.x;
+        output.normal[1] = input.normal.y;
+        output.normal[2] = input.normal.z;
+
+        output.color[0] = input.color.x;
+        output.color[1] = input.color.y;
+        output.color[2] = input.color.z;
+
+        vertices.push_back(output);
+    }
+
+    for (const MeshTriangle& triangle : mesh.triangles) {
+        if (triangle.a >= vertices.size() ||
+            triangle.b >= vertices.size() ||
+            triangle.c >= vertices.size()) {
+            error_ = "Triangle index outside vertex array";
+            return false;
+        }
+
+        indices.push_back(static_cast<GLuint>(triangle.a));
+        indices.push_back(static_cast<GLuint>(triangle.b));
+        indices.push_back(static_cast<GLuint>(triangle.c));
+    }
+
+    GpuMesh temporary{};
+
+    glGenVertexArrays(1, &temporary.vao);
+    glGenBuffers(1, &temporary.vbo);
+    glGenBuffers(1, &temporary.ebo);
+
+    if (!temporary.vao || !temporary.vbo || !temporary.ebo) {
+        if (temporary.ebo) glDeleteBuffers(1, &temporary.ebo);
+        if (temporary.vbo) glDeleteBuffers(1, &temporary.vbo);
+        if (temporary.vao) glDeleteVertexArrays(1, &temporary.vao);
+        error_ = "GPU mesh resource allocation failed";
+        return false;
+    }
+
+    glBindVertexArray(temporary.vao);
+
+    glBindBuffer(GL_ARRAY_BUFFER, temporary.vbo);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(vertexBytes),
+                 vertices.data(), usage);
+
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, temporary.ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(indexBytes),
+                 indices.data(), usage);
+
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(
+        0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+        reinterpret_cast<void*>(offsetof(Vertex, position)));
+
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(
+        1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+        reinterpret_cast<void*>(offsetof(Vertex, normal)));
+
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(
+        2, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+        reinterpret_cast<void*>(offsetof(Vertex, color)));
+
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    if (glGetError() != GL_NO_ERROR) {
+        glDeleteBuffers(1, &temporary.ebo);
+        glDeleteBuffers(1, &temporary.vbo);
+        glDeleteVertexArrays(1, &temporary.vao);
+        error_ = "OpenGL error during mesh upload";
+        return false;
+    }
+
+    temporary.indexCount = static_cast<GLsizei>(indexCount);
+
+    // Preserve the previous resource if the new upload failed.
+    releaseMesh(destination);
+    destination = temporary;
+
+    error_.clear();
+    return true;
+}
+
+void GLESRenderer::releaseMesh(GpuMesh& mesh) {
+    if (mesh.ebo) glDeleteBuffers(1, &mesh.ebo);
+    if (mesh.vbo) glDeleteBuffers(1, &mesh.vbo);
+    if (mesh.vao) glDeleteVertexArrays(1, &mesh.vao);
+    mesh = {};
+}
+
+void GLESRenderer::drawMesh(const GpuMesh& mesh,
+                            const float* mvp) {
+    if (!program_ || !mesh.valid() || !mvp) return;
+
+    glUseProgram(program_);
+    glUniformMatrix4fv(mvpLocation_, 1, GL_FALSE, mvp);
+
+    glBindVertexArray(mesh.vao);
+    glDrawElements(GL_TRIANGLES, mesh.indexCount,
+                   GL_UNSIGNED_INT, nullptr);
+    glBindVertexArray(0);
+}
+
+void GLESRenderer::drawMesh(const GpuMesh& mesh,
+                            const float* mvp,
+                            const Material& material) {
+    const float color[3] = {
+        material.baseColor.x,
+        material.baseColor.y,
+        material.baseColor.z
+    };
+
+    const float emission[3] = {
+        material.emission.x,
+        material.emission.y,
+        material.emission.z
+    };
+
+    setMaterial(color, material.roughness,
+                material.metallic, emission,
+                material.emissionStrength);
+
+    drawMesh(mesh, mvp);
+}
+
+void GLESRenderer::drawRenderItem(const GpuMesh& mesh,
+                                  const RenderItem& item,
+                                  const Mat4& viewProjection) {
+    const Mat4 mvp = viewProjection * item.worldTransform;
+    drawMesh(mesh, &mvp.v[0], item.materialData);
 }
 
 bool GLESRenderer::createCube() {
