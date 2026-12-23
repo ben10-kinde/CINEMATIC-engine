@@ -453,3 +453,18 @@ add_executable(cinematic_timeline_system_demo
 target_link_libraries(cinematic_timeline_system_demo PRIVATE
     cinematic_timeline_foundation
 )
+
+
+# CINEMATIC 0.49.0 - Scripting and extension foundation
+add_library(cinematic_scripting_foundation STATIC
+    engine/src/scripting_system.cpp
+)
+target_include_directories(cinematic_scripting_foundation PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+add_executable(cinematic_scripting_system_demo
+    examples/scripting_system_demo.cpp
+)
+target_link_libraries(cinematic_scripting_system_demo PRIVATE
+    cinematic_scripting_foundation
+)
