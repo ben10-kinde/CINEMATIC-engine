@@ -468,3 +468,18 @@ add_executable(cinematic_scripting_system_demo
 target_link_libraries(cinematic_scripting_system_demo PRIVATE
     cinematic_scripting_foundation
 )
+
+
+# CINEMATIC 0.50.0 - Project packaging and serialization
+add_library(cinematic_project_package_foundation STATIC
+    engine/src/project_package.cpp
+)
+target_include_directories(cinematic_project_package_foundation PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+add_executable(cinematic_project_package_demo
+    examples/project_package_demo.cpp
+)
+target_link_libraries(cinematic_project_package_demo PRIVATE
+    cinematic_project_package_foundation
+)
