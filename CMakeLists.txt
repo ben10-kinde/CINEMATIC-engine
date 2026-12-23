@@ -352,3 +352,25 @@ target_link_libraries(cinematic_ai_creation_demo
 )
 
 target_compile_options(cinematic_ai_creation_demo PRIVATE -UNDEBUG)
+
+# Independent audio and sound design foundation
+add_library(cinematic_audio_system
+    engine/src/audio_system.cpp
+)
+
+target_include_directories(cinematic_audio_system
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+
+target_compile_features(cinematic_audio_system PUBLIC cxx_std_17)
+
+add_executable(cinematic_audio_system_demo
+    examples/audio_system_demo.cpp
+)
+
+target_link_libraries(cinematic_audio_system_demo
+    PRIVATE cinematic_audio_system
+)
+
+target_compile_options(cinematic_audio_system_demo PRIVATE -UNDEBUG)
