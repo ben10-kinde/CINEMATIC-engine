@@ -197,3 +197,16 @@ add_executable(cinematic_editor_session_demo
     examples/editor_session_demo.cpp
 )
 target_link_libraries(cinematic_editor_session_demo PRIVATE cinematic_engine)
+
+# 0.33.0 - Live scene editor bridge
+target_sources(cinematic_engine PRIVATE
+    engine/src/scene_editor_bridge.cpp
+)
+
+add_executable(cinematic_scene_editor_bridge_demo
+    examples/scene_editor_bridge_demo.cpp
+)
+
+target_link_libraries(cinematic_scene_editor_bridge_demo
+    PRIVATE cinematic_engine
+)
