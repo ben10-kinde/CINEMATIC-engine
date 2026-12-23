@@ -5,7 +5,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(cinematic_engine STATIC engine/src/scene.cpp engine/src/camera.cpp engine/src/viewport_controller.cpp engine/src/material.cpp engine/src/asset.cpp engine/src/animation.cpp engine/src/skinning.cpp engine/src/project.cpp
     engine/src/physics.cpp
-    engine/src/timeline.cpp)
+    engine/src/timeline.cpp
+    engine/src/properties_inspector.cpp)
 target_sources(cinematic_engine PRIVATE engine/src/render_queue.cpp engine/src/scene_renderer.cpp
     engine/src/raycast.cpp
     engine/src/transform_gizmo.cpp)
@@ -226,3 +227,8 @@ target_link_libraries(cinematic_physics_demo PRIVATE cinematic_engine)
 
 add_executable(cinematic_timeline_demo examples/timeline_demo.cpp)
 target_link_libraries(cinematic_timeline_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_properties_inspector_demo
+    examples/properties_inspector_demo.cpp)
+target_link_libraries(cinematic_properties_inspector_demo
+    PRIVATE cinematic_engine)
