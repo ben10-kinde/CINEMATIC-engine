@@ -6,6 +6,9 @@
 
 #include "gles_renderer.hpp"
 #include "cinematic/scene.hpp"
+#include "cinematic/scene_editor.hpp"
+#include "cinematic/scene_hierarchy.hpp"
+#include "cinematic/scene_editor_bridge.hpp"
 #include "cinematic/asset.hpp"
 #include "cinematic/material.hpp"
 #include "cinematic/mesh.hpp"
@@ -17,6 +20,10 @@ static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
 static cinematic::ViewportController orbitCamera;
 static cinematic::Scene scene;
+static cinematic::SceneEditor sceneEditor;
+static cinematic::SceneHierarchy sceneHierarchy;
+static cinematic::SceneEditorBridge sceneEditorBridge(
+    scene, sceneEditor, sceneHierarchy);
 static cinematic::MeshAssetLibrary meshLibrary;
 static cinematic::MaterialLibrary materialLibrary;
 static cinematic::SceneRenderFrame renderFrame;
@@ -127,13 +134,9 @@ static bool addObject(cinematic::Mesh mesh,
         return false;
     }
 
-    const EntityId entity =
-        scene.createNode(objectName, 0, NodeKind::Mesh);
-
-    if (!entity ||
-        !scene.setMeshAsset(entity, meshId) ||
-        !scene.setMaterial(entity, defaultMaterial)) {
-        if (entity) scene.destroyNode(entity, true);
+    EntityId entity = 0;
+    if (!sceneEditorBridge.createSceneMeshEntity(
+            objectName, 0, meshId, defaultMaterial, entity)) {
         renderer.releaseMesh(gpu);
         meshLibrary.erase(meshId);
         return false;
@@ -141,6 +144,7 @@ static bool addObject(cinematic::Mesh mesh,
 
     gpuMeshes.emplace(meshId, gpu);
     selectedEntity = entity;
+    sceneEditorBridge.selectSceneEntity(entity);
     return true;
 }
 
@@ -186,6 +190,11 @@ static bool createDefaultScene() {
     if (!renderer.uploadMesh(*source, gpu)) return false;
 
     gpuMeshes.emplace(meshId, gpu);
+
+    if (!sceneEditorBridge.synchronize() ||
+        !sceneEditorBridge.selectSceneEntity(selectedEntity))
+        return false;
+
     return true;
 }
 
@@ -315,6 +324,9 @@ static bool pickViewport(
     }
 
     if (!closestEntity)
+        return false;
+
+    if (!sceneEditorBridge.selectSceneEntity(closestEntity))
         return false;
 
     selectedEntity = closestEntity;
@@ -487,13 +499,14 @@ Java_com_cinematic_engine_NativeBridge_duplicateSelected(
 
     if (!ready || !selectedEntity) return JNI_FALSE;
 
-    const EntityId copy =
-        scene.duplicateNode(selectedEntity, 0);
-
-    if (!copy) return JNI_FALSE;
+    EntityId copy = 0;
+    if (!sceneEditorBridge.duplicateSceneEntity(
+            selectedEntity, copy))
+        return JNI_FALSE;
 
     selectedEntity = copy;
-    return JNI_TRUE;
+    return sceneEditorBridge.selectSceneEntity(copy)
+        ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -502,7 +515,7 @@ Java_com_cinematic_engine_NativeBridge_deleteSelected(
 
     if (!ready || !selectedEntity) return JNI_FALSE;
 
-    if (!scene.destroyNode(selectedEntity, true))
+    if (!sceneEditorBridge.deleteSceneEntity(selectedEntity))
         return JNI_FALSE;
 
     selectedEntity = 0;
@@ -510,6 +523,7 @@ Java_com_cinematic_engine_NativeBridge_deleteSelected(
     for (const auto& node : scene.nodes()) {
         if (node.kind == cinematic::NodeKind::Mesh) {
             selectedEntity = node.id;
+            sceneEditorBridge.selectSceneEntity(selectedEntity);
             break;
         }
     }
@@ -542,6 +556,8 @@ Java_com_cinematic_engine_NativeBridge_selectNext(
                 : (current + offset) % nodes.size();
 
         if (nodes[i].kind == cinematic::NodeKind::Mesh) {
+            if (!sceneEditorBridge.selectSceneEntity(nodes[i].id))
+                return JNI_FALSE;
             selectedEntity = nodes[i].id;
             return JNI_TRUE;
         }

@@ -190,6 +190,59 @@ bool SceneEditorBridge::createSceneEntity(
     return createdId != 0;
 }
 
+
+bool SceneEditorBridge::createSceneMeshEntity(
+    const std::string& name,
+    EntityId parent,
+    MeshAssetId meshAsset,
+    MaterialId material,
+    EntityId& createdId) {
+
+    createdId = 0;
+
+    if (name.empty() || !meshAsset || !material ||
+        (parent && !scene_.find(parent)))
+        return false;
+
+    auto id = std::make_shared<EntityId>(0);
+    auto snapshot = std::make_shared<std::vector<SceneNode>>();
+
+    EditorCommand command;
+    command.label = "Create mesh entity";
+
+    command.redo = [this, id, snapshot, name, parent,
+                    meshAsset, material]() {
+        if (snapshot->empty()) {
+            *id = scene_.createNode(name, parent, NodeKind::Mesh);
+
+            if (!*id ||
+                !scene_.setMeshAsset(*id, meshAsset) ||
+                !scene_.setMaterial(*id, material) ||
+                !captureSubtree(scene_, *id, *snapshot)) {
+                if (*id)
+                    scene_.destroyNode(*id, true);
+                return false;
+            }
+        } else if (!scene_.restoreNodes(*snapshot)) {
+            return false;
+        }
+
+        return synchronize();
+    };
+
+    command.undo = [this, id]() {
+        if (!*id || !scene_.destroyNode(*id, true))
+            return false;
+        return synchronize();
+    };
+
+    if (!editor_.execute(std::move(command)))
+        return false;
+
+    createdId = *id;
+    return createdId != 0;
+}
+
 bool SceneEditorBridge::duplicateSceneEntity(
     EntityId source,
     EntityId& duplicateId) {

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "cinematic/scene.hpp"
+#include "cinematic/material.hpp"
+#include "cinematic/asset.hpp"
 #include "cinematic/scene_editor.hpp"
 #include "cinematic/scene_hierarchy.hpp"
 #include "cinematic/editor_group_transform.hpp"
@@ -31,6 +33,13 @@ public:
     bool duplicateSceneEntity(
         EntityId id,
         EntityId& duplicateId);
+
+    bool createSceneMeshEntity(
+        const std::string& name,
+        EntityId parent,
+        MeshAssetId meshAsset,
+        MaterialId material,
+        EntityId& createdId);
 
     bool deleteSceneEntity(EntityId id);
 
