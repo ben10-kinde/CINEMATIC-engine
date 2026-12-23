@@ -534,3 +534,25 @@ add_executable(cinematic_render_graph_demo
 target_link_libraries(cinematic_render_graph_demo
     PRIVATE cinematic_render_graph_foundation
 )
+
+
+# CINEMATIC 0.54 - Procedural geometry and mesh operations
+add_library(cinematic_mesh_operations_foundation
+    engine/src/mesh_operations.cpp
+)
+target_include_directories(cinematic_mesh_operations_foundation
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+target_compile_features(cinematic_mesh_operations_foundation PUBLIC cxx_std_17)
+
+
+target_link_libraries(cinematic_mesh_operations_foundation
+    PUBLIC cinematic_geometry_foundation
+)
+
+add_executable(cinematic_mesh_operations_demo
+    examples/mesh_operations_demo.cpp
+)
+target_link_libraries(cinematic_mesh_operations_demo
+    PRIVATE cinematic_mesh_operations_foundation
+)
