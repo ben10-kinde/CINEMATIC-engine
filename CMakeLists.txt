@@ -264,3 +264,25 @@ add_executable(cinematic_advanced_simulation_demo
 target_link_libraries(cinematic_advanced_simulation_demo
     PRIVATE cinematic_advanced_simulation
 )
+
+# Independent VFX and procedural environment foundation
+add_library(cinematic_world_fx
+    engine/src/world_fx.cpp
+)
+
+target_include_directories(cinematic_world_fx
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+
+target_compile_features(cinematic_world_fx PUBLIC cxx_std_17)
+
+add_executable(cinematic_world_fx_demo
+    examples/world_fx_demo.cpp
+)
+
+target_link_libraries(cinematic_world_fx_demo
+    PRIVATE cinematic_world_fx
+)
+
+target_compile_options(cinematic_world_fx_demo PRIVATE -UNDEBUG)
