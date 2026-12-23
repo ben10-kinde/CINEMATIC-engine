@@ -11,6 +11,7 @@
 #include "cinematic/mesh.hpp"
 #include "cinematic/scene_renderer.hpp"
 #include "cinematic/viewport_controller.hpp"
+#include "cinematic/raycast.hpp"
 
 static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
@@ -188,6 +189,151 @@ static bool createDefaultScene() {
     return true;
 }
 
+
+static bool buildPickingWorldMatrix(
+    cinematic::EntityId id,
+    cinematic::Mat4& output,
+    int depth = 0) {
+
+    if (depth > 64) return false;
+
+    const auto* node = scene.find(id);
+    if (!node) return false;
+
+    const cinematic::Mat4 local = node->transform.matrix();
+
+    if (!node->parent) {
+        output = local;
+        return cinematic::finite(output);
+    }
+
+    cinematic::Mat4 parentWorld;
+    if (!buildPickingWorldMatrix(
+            node->parent, parentWorld, depth + 1))
+        return false;
+
+    output = parentWorld * local;
+    return cinematic::finite(output);
+}
+
+static bool pickViewport(
+    float screenX,
+    float screenY,
+    bool selectFace) {
+
+    using namespace cinematic;
+
+    if (!ready || viewWidth <= 0 || viewHeight <= 0 ||
+        !std::isfinite(screenX) || !std::isfinite(screenY))
+        return false;
+
+    const float aspect =
+        static_cast<float>(viewWidth) /
+        static_cast<float>(viewHeight);
+
+    const float ndcX = 2.0f * screenX /
+        static_cast<float>(viewWidth) - 1.0f;
+
+    const float ndcY = 1.0f - 2.0f * screenY /
+        static_cast<float>(viewHeight);
+
+    const Mat4 viewProjection =
+        orbitCamera.viewProjection(camera, aspect);
+
+    Mat4 inverseViewProjection;
+    if (!finite(viewProjection) ||
+        !inverse(viewProjection, inverseViewProjection))
+        return false;
+
+    const Vec3 nearPoint = transformPoint(
+        inverseViewProjection, {ndcX, ndcY, -1.0f});
+
+    const Vec3 farPoint = transformPoint(
+        inverseViewProjection, {ndcX, ndcY, 1.0f});
+
+    const Vec3 worldDirection =
+        (farPoint - nearPoint).normalized();
+
+    if (!finite(nearPoint) || !finite(worldDirection) ||
+        worldDirection.length() < 1.0e-7f)
+        return false;
+
+    float closestDistance = 1.0e30f;
+    EntityId closestEntity = 0;
+    std::uint32_t closestFace = 0;
+
+    for (const SceneNode& node : scene.nodes()) {
+        if (node.kind != NodeKind::Mesh || !node.meshAsset)
+            continue;
+
+        const Mesh* mesh = meshLibrary.find(node.meshAsset);
+        if (!mesh || !mesh->valid())
+            continue;
+
+        Mat4 world;
+        if (!buildPickingWorldMatrix(node.id, world))
+            continue;
+
+        Mat4 inverseWorld;
+        if (!inverse(world, inverseWorld))
+            continue;
+
+        const Vec3 localOrigin =
+            transformPoint(inverseWorld, nearPoint);
+
+        const Vec3 localFar =
+            transformPoint(inverseWorld, farPoint);
+
+        const Vec3 localDirection =
+            (localFar - localOrigin).normalized();
+
+        if (!finite(localOrigin) ||
+            !finite(localDirection) ||
+            localDirection.length() < 1.0e-7f)
+            continue;
+
+        RayHit localHit{};
+        if (!raycastMesh(
+                *mesh,
+                Ray{localOrigin, localDirection},
+                localHit))
+            continue;
+
+        const Vec3 worldHit =
+            transformPoint(world, localHit.position);
+
+        const float worldDistance =
+            (worldHit - nearPoint).length();
+
+        if (!std::isfinite(worldDistance) ||
+            worldDistance >= closestDistance)
+            continue;
+
+        closestDistance = worldDistance;
+        closestEntity = node.id;
+        closestFace = localHit.faceIndex;
+    }
+
+    if (!closestEntity)
+        return false;
+
+    selectedEntity = closestEntity;
+
+    if (selectFace) {
+        const SceneNode* node = scene.find(closestEntity);
+        if (!node || !node->meshAsset)
+            return false;
+
+        Mesh* mesh = meshLibrary.find(node->meshAsset);
+        if (!mesh)
+            return false;
+
+        return mesh->selectFace(closestFace, false);
+    }
+
+    return true;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_init(JNIEnv*, jclass) {
     ready = false;
@@ -256,6 +402,14 @@ Java_com_cinematic_engine_NativeBridge_zoom(
     JNIEnv*, jclass, jfloat factor) {
     if (std::isfinite(factor) && factor > 0.0f)
         orbitCamera.zoom(factor);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_pickViewport(
+    JNIEnv*, jclass, jfloat x, jfloat y, jboolean faceMode) {
+
+    return pickViewport(
+        x, y, faceMode == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL

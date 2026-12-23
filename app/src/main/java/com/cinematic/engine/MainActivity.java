@@ -16,6 +16,7 @@ public final class MainActivity extends Activity {
     private EngineView view;
     private TextView status;
     private int mode = 0;
+    private boolean facePickMode = false;
 
     @Override
     public void onCreate(Bundle state) {
@@ -90,6 +91,7 @@ public final class MainActivity extends Activity {
         modelling.setGravity(Gravity.CENTER);
 
         addModelButton(modelling, "VERT", () -> {
+            facePickMode = false;
             view.queueEvent(() -> {
                 NativeBridge.selectMeshElement(0, 0, false);
                 refreshStatusOnGlThread();
@@ -97,6 +99,7 @@ public final class MainActivity extends Activity {
         });
 
         addModelButton(modelling, "EDGE", () -> {
+            facePickMode = false;
             view.queueEvent(() -> {
                 NativeBridge.selectMeshElement(1, 0, false);
                 refreshStatusOnGlThread();
@@ -104,6 +107,7 @@ public final class MainActivity extends Activity {
         });
 
         addModelButton(modelling, "FACE", () -> {
+            facePickMode = true;
             view.queueEvent(() -> {
                 NativeBridge.selectMeshElement(2, 0, false);
                 refreshStatusOnGlThread();
@@ -266,7 +270,9 @@ public final class MainActivity extends Activity {
     final class EngineView extends GLSurfaceView {
         private final ScaleGestureDetector scale;
         private float lastX, lastY;
+        private float downX, downY;
         private boolean dragging;
+        private boolean touchMoved;
 
         EngineView() {
             super(MainActivity.this);
@@ -291,37 +297,70 @@ public final class MainActivity extends Activity {
         public boolean onTouchEvent(MotionEvent event) {
             scale.onTouchEvent(event);
 
-            if (event.getPointerCount() == 1 &&
-                !scale.isInProgress()) {
-
-                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    lastX = event.getX();
-                    lastY = event.getY();
-                    dragging = true;
-                    return true;
-                }
-
-                if (event.getActionMasked() == MotionEvent.ACTION_MOVE &&
-                    dragging) {
-                    float dx = event.getX() - lastX;
-                    float dy = event.getY() - lastY;
-                    lastX = event.getX();
-                    lastY = event.getY();
-
-                    queueEvent(() -> NativeBridge.orbit(dx, dy));
-                    return true;
-                }
-
-                if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                    dragging = false;
-                    return true;
-                }
+            if (event.getPointerCount() > 1) {
+                dragging = false;
+                touchMoved = true;
+                return true;
             }
 
-            if (event.getActionMasked() == MotionEvent.ACTION_CANCEL)
-                dragging = false;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    lastX = event.getX();
+                    lastY = event.getY();
+                    downX = lastX;
+                    downY = lastY;
+                    dragging = true;
+                    touchMoved = false;
+                    return true;
 
-            return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (dragging && !scale.isInProgress()) {
+                        float x = event.getX();
+                        float y = event.getY();
+
+                        float totalX = x - downX;
+                        float totalY = y - downY;
+
+                        if (!touchMoved &&
+                            totalX * totalX + totalY * totalY > 64.0f) {
+                            touchMoved = true;
+                        }
+
+                        if (touchMoved) {
+                            final float dx = x - lastX;
+                            final float dy = y - lastY;
+                            queueEvent(() ->
+                                NativeBridge.orbit(dx, dy));
+                        }
+
+                        lastX = x;
+                        lastY = y;
+                    }
+                    return true;
+
+                case MotionEvent.ACTION_UP:
+                    if (dragging && !touchMoved) {
+                        final float x = event.getX();
+                        final float y = event.getY();
+                        final boolean faces = facePickMode;
+
+                        queueEvent(() -> {
+                            NativeBridge.pickViewport(x, y, faces);
+                            refreshStatusOnGlThread();
+                        });
+                    }
+
+                    dragging = false;
+                    return true;
+
+                case MotionEvent.ACTION_CANCEL:
+                    dragging = false;
+                    touchMoved = false;
+                    return true;
+
+                default:
+                    return true;
+            }
         }
     }
 
