@@ -422,3 +422,19 @@ target_link_libraries(cinematic_workspace_demo PRIVATE cinematic_engine)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cinematic_workspace_demo PRIVATE -UNDEBUG)
 endif()
+
+
+# CINEMATIC 0.47.0 - Independent procedural node graph foundation
+target_sources(cinematic_engine PRIVATE
+    engine/src/node_graph.cpp
+)
+
+add_executable(cinematic_node_graph_demo
+    examples/node_graph_demo.cpp
+)
+
+target_link_libraries(cinematic_node_graph_demo PRIVATE cinematic_engine)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_node_graph_demo PRIVATE -UNDEBUG)
+endif()
