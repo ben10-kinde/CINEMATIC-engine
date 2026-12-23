@@ -1,6 +1,7 @@
 #include "cinematic/scene_editor.hpp"
 
 #include <utility>
+#include <memory>
 
 namespace cinematic {
 
@@ -42,6 +43,64 @@ const EditorCommandHistory& SceneEditor::history() const {
 
 bool SceneEditor::execute(EditorCommand command) {
     return history_.execute(std::move(command));
+}
+
+bool SceneEditor::executeTransaction(
+    const std::string& label,
+    std::vector<EditorCommand> commands) {
+
+    if (commands.empty())
+        return false;
+
+    for (const auto& command : commands) {
+        if (!command.redo || !command.undo)
+            return false;
+    }
+
+    auto steps = std::make_shared<std::vector<EditorCommand>>(
+        std::move(commands));
+
+    EditorCommand transaction;
+    transaction.label = label;
+
+    transaction.redo = [steps]() {
+        std::size_t applied = 0;
+
+        for (; applied < steps->size(); ++applied) {
+            if (!(*steps)[applied].redo())
+                break;
+        }
+
+        if (applied == steps->size())
+            return true;
+
+        while (applied > 0) {
+            --applied;
+            (*steps)[applied].undo();
+        }
+
+        return false;
+    };
+
+    transaction.undo = [steps]() {
+        std::size_t index = steps->size();
+
+        while (index > 0) {
+            --index;
+
+            if (!(*steps)[index].undo()) {
+                for (std::size_t restore = index + 1;
+                     restore < steps->size(); ++restore) {
+                    (*steps)[restore].redo();
+                }
+                return false;
+            }
+        }
+
+        return true;
+    };
+
+    return history_.execute(std::move(transaction));
 }
 
 bool SceneEditor::executeHierarchyOperation(

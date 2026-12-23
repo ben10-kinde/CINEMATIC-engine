@@ -28,6 +28,9 @@ public:
     const EditorCommandHistory& history() const;
 
     bool execute(EditorCommand command);
+    bool executeTransaction(
+        const std::string& label,
+        std::vector<EditorCommand> commands);
 
     bool executeHierarchyOperation(
         const std::string& label,
