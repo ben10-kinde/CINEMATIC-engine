@@ -182,3 +182,6 @@ target_sources(cinematic_engine PRIVATE engine/src/editor_action_batch.cpp)
 
 add_executable(cinematic_editor_action_batch_demo examples/editor_action_batch_demo.cpp)
 target_link_libraries(cinematic_editor_action_batch_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_editor_guarded_command_demo examples/editor_guarded_command_demo.cpp)
+target_link_libraries(cinematic_editor_guarded_command_demo PRIVATE cinematic_engine)

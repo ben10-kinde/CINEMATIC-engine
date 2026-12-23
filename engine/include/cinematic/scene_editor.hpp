@@ -28,6 +28,10 @@ public:
     const EditorCommandHistory& history() const;
 
     bool execute(EditorCommand command);
+    bool executeGuarded(
+        EditorCommand command,
+        std::function<bool()> precondition,
+        std::function<bool()> postcondition = {});
     bool executeTransaction(
         const std::string& label,
         std::vector<EditorCommand> commands);

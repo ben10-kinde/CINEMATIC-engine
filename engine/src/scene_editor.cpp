@@ -45,6 +45,50 @@ bool SceneEditor::execute(EditorCommand command) {
     return history_.execute(std::move(command));
 }
 
+bool SceneEditor::executeGuarded(
+    EditorCommand command,
+    std::function<bool()> precondition,
+    std::function<bool()> postcondition) {
+
+    if (!precondition || !command.redo || !command.undo)
+        return false;
+
+    auto sharedCommand =
+        std::make_shared<EditorCommand>(std::move(command));
+
+    EditorCommand guarded;
+    guarded.label = sharedCommand->label;
+
+    guarded.redo = [sharedCommand, precondition, postcondition]() {
+        try {
+            if (!precondition())
+                return false;
+
+            if (!sharedCommand->redo())
+                return false;
+
+            if (postcondition && !postcondition()) {
+                sharedCommand->undo();
+                return false;
+            }
+
+            return true;
+        } catch (...) {
+            return false;
+        }
+    };
+
+    guarded.undo = [sharedCommand]() {
+        try {
+            return sharedCommand->undo();
+        } catch (...) {
+            return false;
+        }
+    };
+
+    return history_.execute(std::move(guarded));
+}
+
 bool SceneEditor::executeTransaction(
     const std::string& label,
     std::vector<EditorCommand> commands) {
