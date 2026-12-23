@@ -371,6 +371,25 @@ void GLESRenderer::drawRenderItem(const GpuMesh& mesh,
     drawMesh(mesh, &mvp.v[0], item.materialData);
 }
 
+SceneDrawStats GLESRenderer::drawScene(
+    const SceneRenderFrame& frame,
+    const std::unordered_map<MeshAssetId, GpuMesh>& gpuMeshes) {
+    SceneDrawStats stats{};
+    if (!program_ || !frame.valid()) return stats;
+
+    stats.submitted = frame.queue().size();
+    for (const RenderItem& item : frame.queue().items()) {
+        auto found = gpuMeshes.find(item.meshAsset);
+        if (found == gpuMeshes.end() || !found->second.valid()) {
+            ++stats.skippedMissingGpuMesh;
+            continue;
+        }
+        drawRenderItem(found->second, item, frame.viewProjection());
+        ++stats.drawn;
+    }
+    return stats;
+}
+
 bool GLESRenderer::createCube() {
     // 24 vertices keep a separate normal for each face; 36 triangle indices.
     static const Vertex vertices[] = {

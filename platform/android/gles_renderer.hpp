@@ -2,12 +2,15 @@
 #if defined(__ANDROID__)
 
 #include <GLES3/gl3.h>
+#include <cstddef>
 #include <cstdint>
+#include <unordered_map>
 #include <string>
 
 #include "cinematic/mesh.hpp"
 #include "cinematic/material.hpp"
 #include "cinematic/render_queue.hpp"
+#include "cinematic/scene_renderer.hpp"
 
 namespace cinematic {
 
@@ -16,6 +19,8 @@ struct Vertex {
     float normal[3];
     float color[3];
 };
+
+struct SceneDrawStats { std::size_t submitted{}; std::size_t drawn{}; std::size_t skippedMissingGpuMesh{}; };
 
 struct GpuMesh {
     GLuint vao = 0;
@@ -55,6 +60,9 @@ public:
     void drawRenderItem(const GpuMesh& mesh,
                         const RenderItem& item,
                         const Mat4& viewProjection);
+    SceneDrawStats drawScene(
+        const SceneRenderFrame& frame,
+        const std::unordered_map<MeshAssetId, GpuMesh>& gpuMeshes);
 
     void setMaterial(const float* baseColor, float roughness,
                      float metallic, const float* emission,
