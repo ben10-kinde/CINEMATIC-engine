@@ -112,3 +112,17 @@ add_executable(cinematic_editor_history_demo
 target_link_libraries(cinematic_editor_history_demo
     PRIVATE cinematic_engine
 )
+
+
+# Multi-object editor selection
+target_sources(cinematic_engine PRIVATE
+    engine/src/editor_selection.cpp
+)
+
+
+add_executable(cinematic_editor_selection_demo
+    examples/editor_selection_demo.cpp
+)
+target_link_libraries(cinematic_editor_selection_demo
+    PRIVATE cinematic_engine
+)
