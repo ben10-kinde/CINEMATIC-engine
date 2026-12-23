@@ -406,3 +406,19 @@ target_link_libraries(cinematic_ui_system_demo PRIVATE cinematic_engine)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cinematic_ui_system_demo PRIVATE -UNDEBUG)
 endif()
+
+
+# CINEMATIC 0.46.0 - Independent editor workspace and docking system
+target_sources(cinematic_engine PRIVATE
+    engine/src/workspace.cpp
+)
+
+add_executable(cinematic_workspace_demo
+    examples/workspace_demo.cpp
+)
+
+target_link_libraries(cinematic_workspace_demo PRIVATE cinematic_engine)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_workspace_demo PRIVATE -UNDEBUG)
+endif()
