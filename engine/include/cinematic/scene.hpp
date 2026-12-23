@@ -21,6 +21,10 @@ struct SceneNode {
 class Scene {
 public:
     EntityId createNode(std::string name, EntityId parent=0, NodeKind kind=NodeKind::Empty);
+    bool renameNode(EntityId id, const std::string& name);
+    bool restoreNodes(const std::vector<SceneNode>& restored);
+
+
     SceneNode* find(EntityId id);
     const SceneNode* find(EntityId id) const;
     bool destroyNode(EntityId id, bool recursive=true);

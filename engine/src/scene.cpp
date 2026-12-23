@@ -2,7 +2,9 @@
 #include <algorithm>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <unordered_set>
+#include <unordered_map>
 #include <utility>
 namespace cinematic {
 EntityId Scene::createNode(std::string name, EntityId parent, NodeKind kind) {
@@ -12,8 +14,116 @@ EntityId Scene::createNode(std::string name, EntityId parent, NodeKind kind) {
     if(parent) find(parent)->children.push_back(id);
     return id;
 }
+
+bool Scene::renameNode(EntityId id, const std::string& name) {
+    auto* node = find(id);
+    if (!node || name.empty())
+        return false;
+
+    node->name = name;
+    return true;
+}
+
+bool Scene::restoreNodes(const std::vector<SceneNode>& restored) {
+    if (restored.empty())
+        return false;
+
+    std::unordered_set<EntityId> restoredIds;
+
+    for (const auto& node : restored) {
+        if (!node.id || find(node.id) ||
+            !restoredIds.insert(node.id).second)
+            return false;
+    }
+
+    std::vector<SceneNode> candidate = nodes_;
+    candidate.reserve(candidate.size() + restored.size());
+
+    for (const auto& node : restored) {
+        SceneNode copy = node;
+        copy.children.clear();
+        candidate.push_back(std::move(copy));
+    }
+
+    auto findCandidate = [&](EntityId id) -> SceneNode* {
+        for (auto& node : candidate)
+            if (node.id == id)
+                return &node;
+        return nullptr;
+    };
+
+    // Validate every parent before rebuilding the hierarchy.
+    for (const auto& node : candidate) {
+        if (node.parent && !findCandidate(node.parent))
+            return false;
+
+        if (node.parent == node.id)
+            return false;
+    }
+
+    // Reject cycles before changing the live scene.
+    for (const auto& node : candidate) {
+        std::unordered_set<EntityId> visited;
+        EntityId current = node.id;
+
+        while (current) {
+            if (!visited.insert(current).second)
+                return false;
+
+            const SceneNode* currentNode = nullptr;
+
+            for (const auto& entry : candidate) {
+                if (entry.id == current) {
+                    currentNode = &entry;
+                    break;
+                }
+            }
+
+            if (!currentNode)
+                return false;
+
+            current = currentNode->parent;
+        }
+    }
+
+    // Reconstruct child lists from authoritative parent IDs.
+    for (auto& node : candidate)
+        node.children.clear();
+
+    for (const auto& node : candidate) {
+        if (node.parent) {
+            auto* parent = findCandidate(node.parent);
+            if (!parent)
+                return false;
+
+            parent->children.push_back(node.id);
+        }
+    }
+
+    EntityId maximumId = 0;
+
+    for (const auto& node : candidate)
+        if (node.id > maximumId)
+            maximumId = node.id;
+
+    nodes_ = std::move(candidate);
+
+    nextId_ = maximumId == std::numeric_limits<EntityId>::max()
+        ? 0
+        : maximumId + 1;
+
+    return true;
+}
+
 SceneNode* Scene::find(EntityId id) { for(auto& n:nodes_) if(n.id==id) return &n; return nullptr; }
-const SceneNode* Scene::find(EntityId id) const { for(const auto& n:nodes_) if(n.id==id) return &n; return nullptr; }
+
+const SceneNode* Scene::find(EntityId id) const {
+    for (const auto& node : nodes_)
+        if (node.id == id)
+            return &node;
+    return nullptr;
+}
+
 bool Scene::isDescendant(EntityId candidate, EntityId ancestor) const {
     auto* n=find(candidate);
     while(n && n->parent) { if(n->parent==ancestor) return true; n=find(n->parent); }

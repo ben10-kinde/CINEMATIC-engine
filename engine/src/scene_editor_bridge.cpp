@@ -2,10 +2,52 @@
 
 #include <functional>
 #include <limits>
+#include <memory>
 #include <unordered_set>
 #include <utility>
 
 namespace cinematic {
+
+namespace {
+
+bool captureSubtree(
+    const Scene& scene,
+    EntityId root,
+    std::vector<SceneNode>& output) {
+
+    output.clear();
+
+    std::unordered_set<EntityId> visited;
+
+    std::function<bool(EntityId)> visit =
+        [&](EntityId id) -> bool {
+            const SceneNode* node = scene.find(id);
+
+            if (!node || !visited.insert(id).second)
+                return false;
+
+            output.push_back(*node);
+
+            for (EntityId child : node->children) {
+                const SceneNode* childNode = scene.find(child);
+
+                if (!childNode || childNode->parent != id ||
+                    !visit(child))
+                    return false;
+            }
+
+            return true;
+        };
+
+    return visit(root);
+}
+
+bool validEntityId(EditorObjectId id) {
+    return id != 0 &&
+        id <= std::numeric_limits<EntityId>::max();
+}
+
+} // namespace
 
 SceneEditorBridge::SceneEditorBridge(
     Scene& scene,
@@ -16,14 +58,12 @@ SceneEditorBridge::SceneEditorBridge(
       hierarchy_(hierarchy) {}
 
 bool SceneEditorBridge::synchronize() {
-    const auto previousSelection = editor_.selection().objects();
-
     SceneHierarchy replacement;
     std::unordered_set<EntityId> visited;
 
     std::function<bool(EntityId)> addBranch =
         [&](EntityId id) -> bool {
-            if (id == 0 || !visited.insert(id).second)
+            if (!id || !visited.insert(id).second)
                 return false;
 
             const SceneNode* node = scene_.find(id);
@@ -52,26 +92,18 @@ bool SceneEditorBridge::synchronize() {
             return false;
     }
 
-    // Every scene entity must be reachable from a valid root.
     if (visited.size() != scene_.nodes().size())
         return false;
 
-    hierarchy_.clear();
+    // Build first, then replace the existing hierarchy atomically.
+    hierarchy_ = std::move(replacement);
 
-    for (EntityId root : scene_.roots()) {
-        if (!addBranch(root))
-            return false;
-    }
-
-    // Restore only selections that still refer to existing entities.
+    const auto previousSelection = editor_.selection().objects();
     std::vector<EditorObjectId> validSelection;
 
     for (EditorObjectId selected : previousSelection) {
-        if (selected == 0 ||
-            selected > std::numeric_limits<EntityId>::max())
-            continue;
-
-        if (scene_.find(static_cast<EntityId>(selected)))
+        if (validEntityId(selected) &&
+            scene_.find(static_cast<EntityId>(selected)))
             validSelection.push_back(selected);
     }
 
@@ -85,7 +117,7 @@ bool SceneEditorBridge::synchronize() {
 }
 
 bool SceneEditorBridge::selectSceneEntity(EntityId id) {
-    if (id == 0 || !scene_.find(id) ||
+    if (!id || !scene_.find(id) ||
         !hierarchy_.contains(static_cast<HierarchyObjectId>(id)))
         return false;
 
@@ -100,10 +132,9 @@ bool SceneEditorBridge::selectSceneEntities(
 
     std::unordered_set<EntityId> unique;
     std::vector<EditorObjectId> converted;
-    converted.reserve(ids.size());
 
     for (EntityId id : ids) {
-        if (id == 0 || !unique.insert(id).second ||
+        if (!id || !unique.insert(id).second ||
             !scene_.find(id) ||
             !hierarchy_.contains(static_cast<HierarchyObjectId>(id)))
             return false;
@@ -112,6 +143,157 @@ bool SceneEditorBridge::selectSceneEntities(
     }
 
     return editor_.selectMany(converted);
+}
+
+bool SceneEditorBridge::createSceneEntity(
+    const std::string& name,
+    EntityId parent,
+    NodeKind kind,
+    EntityId& createdId) {
+
+    createdId = 0;
+
+    if (name.empty() || (parent && !scene_.find(parent)))
+        return false;
+
+    auto id = std::make_shared<EntityId>(0);
+    auto snapshot = std::make_shared<std::vector<SceneNode>>();
+
+    EditorCommand command;
+    command.label = "Create scene entity";
+
+    command.redo = [this, id, snapshot, name, parent, kind]() {
+        if (snapshot->empty()) {
+            *id = scene_.createNode(name, parent, kind);
+
+            if (!*id || !captureSubtree(scene_, *id, *snapshot))
+                return false;
+        } else {
+            if (!scene_.restoreNodes(*snapshot))
+                return false;
+        }
+
+        return synchronize();
+    };
+
+    command.undo = [this, id]() {
+        if (!*id || !scene_.destroyNode(*id, true))
+            return false;
+
+        return synchronize();
+    };
+
+    if (!editor_.execute(std::move(command)))
+        return false;
+
+    createdId = *id;
+    return createdId != 0;
+}
+
+bool SceneEditorBridge::duplicateSceneEntity(
+    EntityId source,
+    EntityId& duplicateId) {
+
+    duplicateId = 0;
+
+    if (!scene_.find(source))
+        return false;
+
+    auto id = std::make_shared<EntityId>(0);
+    auto snapshot = std::make_shared<std::vector<SceneNode>>();
+
+    EditorCommand command;
+    command.label = "Duplicate scene entity";
+
+    command.redo = [this, source, id, snapshot]() {
+        if (snapshot->empty()) {
+            *id = scene_.duplicateNode(source);
+
+            if (!*id || !captureSubtree(scene_, *id, *snapshot))
+                return false;
+        } else {
+            if (!scene_.restoreNodes(*snapshot))
+                return false;
+        }
+
+        return synchronize();
+    };
+
+    command.undo = [this, id]() {
+        if (!*id || !scene_.destroyNode(*id, true))
+            return false;
+
+        return synchronize();
+    };
+
+    if (!editor_.execute(std::move(command)))
+        return false;
+
+    duplicateId = *id;
+    return duplicateId != 0;
+}
+
+bool SceneEditorBridge::deleteSceneEntity(EntityId id) {
+    if (!id || !scene_.find(id))
+        return false;
+
+    auto snapshot = std::make_shared<std::vector<SceneNode>>();
+
+    if (!captureSubtree(scene_, id, *snapshot))
+        return false;
+
+    EditorCommand command;
+    command.label = "Delete scene subtree";
+
+    command.redo = [this, id]() {
+        if (!scene_.destroyNode(id, true))
+            return false;
+
+        return synchronize();
+    };
+
+    command.undo = [this, snapshot]() {
+        if (!scene_.restoreNodes(*snapshot))
+            return false;
+
+        return synchronize();
+    };
+
+    return editor_.execute(std::move(command));
+}
+
+bool SceneEditorBridge::renameSceneEntity(
+    EntityId id,
+    const std::string& newName) {
+
+    const SceneNode* node = scene_.find(id);
+
+    if (!node || newName.empty())
+        return false;
+
+    const std::string oldName = node->name;
+
+    if (oldName == newName)
+        return true;
+
+    EditorCommand command;
+    command.label = "Rename scene entity";
+
+    command.redo = [this, id, newName]() {
+        if (!scene_.renameNode(id, newName))
+            return false;
+
+        return synchronize();
+    };
+
+    command.undo = [this, id, oldName]() {
+        if (!scene_.renameNode(id, oldName))
+            return false;
+
+        return synchronize();
+    };
+
+    return editor_.execute(std::move(command));
 }
 
 bool SceneEditorBridge::reparentSceneEntity(
@@ -128,7 +310,6 @@ bool SceneEditorBridge::reparentSceneEntity(
     if (oldParent == newParent)
         return true;
 
-    // Validate the operation before creating a history entry.
     if (id == newParent)
         return false;
 
@@ -175,8 +356,7 @@ bool SceneEditorBridge::applyGroupTransform(
 
     EditorTransformReader reader =
         [this](EditorObjectId id, EditorTransformState& state) {
-            if (id == 0 ||
-                id > std::numeric_limits<EntityId>::max())
+            if (!validEntityId(id))
                 return false;
 
             const SceneNode* node =
@@ -188,14 +368,12 @@ bool SceneEditorBridge::applyGroupTransform(
             state.position = node->transform.position;
             state.rotation = node->transform.rotationEuler;
             state.scale = node->transform.scale;
-
             return true;
         };
 
     EditorTransformWriter writer =
         [this](EditorObjectId id, const EditorTransformState& state) {
-            if (id == 0 ||
-                id > std::numeric_limits<EntityId>::max())
+            if (!validEntityId(id))
                 return false;
 
             const EntityId entity = static_cast<EntityId>(id);
@@ -225,8 +403,7 @@ bool SceneEditorBridge::applyGroupTransform(
 
 bool SceneEditorBridge::selectionMatchesScene() const {
     for (EditorObjectId selected : editor_.selection().objects()) {
-        if (selected == 0 ||
-            selected > std::numeric_limits<EntityId>::max())
+        if (!validEntityId(selected))
             return false;
 
         const EntityId id = static_cast<EntityId>(selected);
@@ -239,7 +416,7 @@ bool SceneEditorBridge::selectionMatchesScene() const {
     const EditorObjectId active = editor_.selection().active();
 
     return active == 0 ||
-        (active <= std::numeric_limits<EntityId>::max() &&
+        (validEntityId(active) &&
          scene_.find(static_cast<EntityId>(active)) &&
          hierarchy_.contains(static_cast<HierarchyObjectId>(active)));
 }

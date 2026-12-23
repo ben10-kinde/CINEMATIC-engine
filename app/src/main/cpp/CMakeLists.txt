@@ -1,26 +1,56 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(cinematic_android LANGUAGES CXX)
+
+set(CINEMATIC_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../..")
+
 add_library(cinematic_android SHARED
     native_bridge.cpp
-    ../../../../platform/android/gles_renderer.cpp
-    ../../../../engine/src/scene.cpp
-    ../../../../engine/src/camera.cpp
-    ../../../../engine/src/viewport_controller.cpp
-    ../../../../engine/src/material.cpp
-    ../../../../engine/src/asset.cpp
-    ../../../../engine/src/animation.cpp
-    ../../../../engine/src/skinning.cpp
-    ../../../../engine/src/mesh.cpp
-    ../../../../engine/src/project.cpp
-    ../../../../engine/src/render_queue.cpp
-    ../../../../engine/src/scene_renderer.cpp
+
+    ${CINEMATIC_ROOT}/platform/android/gles_renderer.cpp
+
+    ${CINEMATIC_ROOT}/engine/src/scene.cpp
+    ${CINEMATIC_ROOT}/engine/src/camera.cpp
+    ${CINEMATIC_ROOT}/engine/src/viewport_controller.cpp
+    ${CINEMATIC_ROOT}/engine/src/material.cpp
+    ${CINEMATIC_ROOT}/engine/src/asset.cpp
+    ${CINEMATIC_ROOT}/engine/src/animation.cpp
+    ${CINEMATIC_ROOT}/engine/src/skinning.cpp
+    ${CINEMATIC_ROOT}/engine/src/mesh.cpp
+    ${CINEMATIC_ROOT}/engine/src/project.cpp
+    ${CINEMATIC_ROOT}/engine/src/render_queue.cpp
+    ${CINEMATIC_ROOT}/engine/src/scene_renderer.cpp
+    ${CINEMATIC_ROOT}/engine/src/raycast.cpp
+    ${CINEMATIC_ROOT}/engine/src/transform_gizmo.cpp
+    ${CINEMATIC_ROOT}/engine/src/transform_constraints.cpp
+
+    ${CINEMATIC_ROOT}/engine/src/editor_history.cpp
+    ${CINEMATIC_ROOT}/engine/src/editor_selection.cpp
+    ${CINEMATIC_ROOT}/engine/src/editor_batch.cpp
+    ${CINEMATIC_ROOT}/engine/src/editor_group_transform.cpp
+    ${CINEMATIC_ROOT}/engine/src/scene_hierarchy.cpp
+    ${CINEMATIC_ROOT}/engine/src/scene_editor.cpp
+    ${CINEMATIC_ROOT}/engine/src/editor_action_batch.cpp
+    ${CINEMATIC_ROOT}/engine/src/editor_session.cpp
+    ${CINEMATIC_ROOT}/engine/src/scene_editor_bridge.cpp
 )
+
 target_include_directories(cinematic_android PRIVATE
-    ../../../../engine/include
-    ../../../../platform/android
+    ${CINEMATIC_ROOT}/engine/include
+    ${CINEMATIC_ROOT}/platform/android
 )
+
 target_compile_features(cinematic_android PRIVATE cxx_std_20)
-target_compile_options(cinematic_android PRIVATE -O2 -Wall -Wextra)
-find_library(log-lib log)
-find_library(gles-lib GLESv3)
-target_link_libraries(cinematic_android PRIVATE ${gles-lib} ${log-lib} android)
+target_compile_options(cinematic_android PRIVATE
+    -O2
+    -Wall
+    -Wextra
+)
+
+find_library(log-lib log REQUIRED)
+find_library(gles-lib GLESv3 REQUIRED)
+
+target_link_libraries(cinematic_android PRIVATE
+    ${gles-lib}
+    ${log-lib}
+    android
+)

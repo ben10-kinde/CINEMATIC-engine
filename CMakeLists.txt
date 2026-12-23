@@ -210,3 +210,11 @@ add_executable(cinematic_scene_editor_bridge_demo
 target_link_libraries(cinematic_scene_editor_bridge_demo
     PRIVATE cinematic_engine
 )
+
+# 0.34.0 - Unified undoable scene operations
+add_executable(cinematic_scene_editor_operations_demo
+    examples/scene_editor_operations_demo.cpp
+)
+target_link_libraries(cinematic_scene_editor_operations_demo
+    PRIVATE cinematic_engine
+)
