@@ -390,3 +390,19 @@ target_link_libraries(cinematic_input_system_demo PRIVATE cinematic_engine)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cinematic_input_system_demo PRIVATE -UNDEBUG)
 endif()
+
+
+# CINEMATIC 0.45.0 - Independent UI and widget foundation
+target_sources(cinematic_engine PRIVATE
+    engine/src/ui_system.cpp
+)
+
+add_executable(cinematic_ui_system_demo
+    examples/ui_system_demo.cpp
+)
+
+target_link_libraries(cinematic_ui_system_demo PRIVATE cinematic_engine)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_ui_system_demo PRIVATE -UNDEBUG)
+endif()
