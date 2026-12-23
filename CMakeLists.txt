@@ -308,3 +308,25 @@ target_link_libraries(cinematic_camera_system_demo
 )
 
 target_compile_options(cinematic_camera_system_demo PRIVATE -UNDEBUG)
+
+# Independent asset pipeline foundation
+add_library(cinematic_asset_pipeline
+    engine/src/asset_pipeline.cpp
+)
+
+target_include_directories(cinematic_asset_pipeline
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+
+target_compile_features(cinematic_asset_pipeline PUBLIC cxx_std_17)
+
+add_executable(cinematic_asset_pipeline_demo
+    examples/asset_pipeline_demo.cpp
+)
+
+target_link_libraries(cinematic_asset_pipeline_demo
+    PRIVATE cinematic_asset_pipeline
+)
+
+target_compile_options(cinematic_asset_pipeline_demo PRIVATE -UNDEBUG)
