@@ -483,3 +483,18 @@ add_executable(cinematic_project_package_demo
 target_link_libraries(cinematic_project_package_demo PRIVATE
     cinematic_project_package_foundation
 )
+
+
+# CINEMATIC 0.51.0 - Resource management and memory foundation
+add_library(cinematic_resource_manager_foundation STATIC
+    engine/src/resource_manager.cpp
+)
+target_include_directories(cinematic_resource_manager_foundation PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+add_executable(cinematic_resource_manager_demo
+    examples/resource_manager_demo.cpp
+)
+target_link_libraries(cinematic_resource_manager_demo PRIVATE
+    cinematic_resource_manager_foundation
+)
