@@ -5,7 +5,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(cinematic_engine STATIC engine/src/scene.cpp engine/src/camera.cpp engine/src/viewport_controller.cpp engine/src/material.cpp engine/src/asset.cpp engine/src/animation.cpp engine/src/skinning.cpp engine/src/project.cpp)
 target_sources(cinematic_engine PRIVATE engine/src/render_queue.cpp engine/src/scene_renderer.cpp
-    engine/src/raycast.cpp)
+    engine/src/raycast.cpp
+    engine/src/transform_gizmo.cpp)
 target_include_directories(cinematic_engine PUBLIC engine/include)
 option(CINEMATIC_ENABLE_ANDROID_RENDERER
  "Enable Android OpenGL ES renderer" OFF)
@@ -77,3 +78,9 @@ add_executable(cinematic_raycast_demo
     examples/raycast_demo.cpp
 )
 target_link_libraries(cinematic_raycast_demo PRIVATE cinematic_engine)
+
+
+add_executable(cinematic_transform_gizmo_demo
+    examples/transform_gizmo_demo.cpp
+)
+target_link_libraries(cinematic_transform_gizmo_demo PRIVATE cinematic_engine)
