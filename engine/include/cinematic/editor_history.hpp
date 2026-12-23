@@ -11,6 +11,10 @@ struct EditorCommand {
     std::string label;
     std::function<bool()> redo;
     std::function<bool()> undo;
+
+    // Optional recovery actions for callbacks that fail after mutation.
+    std::function<bool()> compensateRedo;
+    std::function<bool()> compensateUndo;
 };
 
 class EditorCommandHistory {
