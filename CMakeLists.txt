@@ -64,3 +64,9 @@ add_executable(cinematic_scene_render_frame_demo
     examples/scene_render_frame_demo.cpp)
 target_link_libraries(cinematic_scene_render_frame_demo
     PRIVATE cinematic_engine)
+
+# 0.17.0 normal-matrix mathematics regression
+add_executable(cinematic_normal_matrix_demo
+    examples/normal_matrix_demo.cpp)
+target_link_libraries(cinematic_normal_matrix_demo
+    PRIVATE cinematic_engine)

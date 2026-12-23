@@ -20,7 +20,12 @@ struct Vertex {
     float color[3];
 };
 
-struct SceneDrawStats { std::size_t submitted{}; std::size_t drawn{}; std::size_t skippedMissingGpuMesh{}; };
+struct SceneDrawStats {
+    std::size_t submitted{};
+    std::size_t drawn{};
+    std::size_t skippedMissingGpuMesh{};
+    std::size_t skippedInvalidNormalMatrix{};
+};
 
 struct GpuMesh {
     GLuint vao = 0;
@@ -60,6 +65,10 @@ public:
     void drawRenderItem(const GpuMesh& mesh,
                         const RenderItem& item,
                         const Mat4& viewProjection);
+    bool drawRenderItem(const GpuMesh& mesh,
+                        const RenderItem& item,
+                        const Mat4& viewProjection,
+                        const Vec3& cameraPosition);
     SceneDrawStats drawScene(
         const SceneRenderFrame& frame,
         const std::unordered_map<MeshAssetId, GpuMesh>& gpuMeshes);
@@ -91,6 +100,9 @@ private:
     GLsizei indexCount_ = 0;
 
     GLint mvpLocation_ = -1;
+    GLint modelLocation_ = -1;
+    GLint normalMatrixLocation_ = -1;
+    GLint cameraPositionLocation_ = -1;
     GLint baseColorLocation_ = -1;
     GLint roughnessLocation_ = -1;
     GLint metallicLocation_ = -1;

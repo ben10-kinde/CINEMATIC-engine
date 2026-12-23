@@ -1,29 +1,46 @@
 #include "gles_renderer.hpp"
 #if defined(__ANDROID__)
 #include <cstddef>
+#include <cmath>
 #include <limits>
 #include <vector>
 
 namespace cinematic {
 namespace {
+bool clearGlErrors() {
+    // OpenGL exposes a finite error set. Never spin indefinitely.
+    for (int i = 0; i < 32; ++i) {
+        if (glGetError() == GL_NO_ERROR)
+            return true;
+    }
+    return false;
+}
+
 constexpr const char* kVertexShader = R"GLSL(#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPosition;
 layout(location=1) in vec3 aNormal;
 layout(location=2) in vec3 aColor;
 uniform mat4 uMVP;
+uniform mat4 uModel;
+uniform mat3 uNormalMatrix;
 out vec3 vColor;
 out vec3 vNormal;
+out vec3 vWorldPosition;
 void main() {
+    vec4 worldPosition = uModel * vec4(aPosition, 1.0);
     gl_Position = uMVP * vec4(aPosition, 1.0);
     vColor = aColor;
-    vNormal = aNormal;
+    vNormal = normalize(uNormalMatrix * aNormal);
+    vWorldPosition = worldPosition.xyz;
 }
 )GLSL";
 constexpr const char* kFragmentShader = R"GLSL(#version 300 es
 precision highp float;
 in vec3 vColor;
 in vec3 vNormal;
+in vec3 vWorldPosition;
+uniform vec3 uCameraPosition;
 uniform vec3 uBaseColor;
 uniform float uRoughness;
 uniform float uMetallic;
@@ -50,7 +67,9 @@ void main() {
     band = clamp(band, 0.12, 1.0);
     vec3 albedo = uBaseColor * vColor;
     vec3 diffuse = albedo * (uAmbient + uLightColor * band * uLightIntensity);
-    vec3 viewDir = normalize(vec3(0.0, 0.0, 1.0));
+    vec3 viewDelta = uCameraPosition - vWorldPosition;
+    vec3 viewDir = length(viewDelta) > 1.0e-6
+        ? normalize(viewDelta) : vec3(0.0, 0.0, 1.0);
     vec3 halfDir = normalize(l + viewDir);
     float glossPower = mix(96.0, 5.0, clamp(uRoughness, 0.02, 1.0));
     float highlight = pow(max(dot(n, halfDir), 0.0), glossPower) * (0.08 + 0.32 * uMetallic);
@@ -126,6 +145,9 @@ bool GLESRenderer::createProgram() {
         return false;
     }
     mvpLocation_ = glGetUniformLocation(program_, "uMVP");
+    modelLocation_ = glGetUniformLocation(program_, "uModel");
+    normalMatrixLocation_ = glGetUniformLocation(program_, "uNormalMatrix");
+    cameraPositionLocation_ = glGetUniformLocation(program_, "uCameraPosition");
     baseColorLocation_ = glGetUniformLocation(program_, "uBaseColor");
     roughnessLocation_ = glGetUniformLocation(program_, "uRoughness");
     metallicLocation_ = glGetUniformLocation(program_, "uMetallic");
@@ -142,7 +164,16 @@ bool GLESRenderer::createProgram() {
     fogDensityLocation_ = glGetUniformLocation(program_, "uFogDensity");
     saturationLocation_ = glGetUniformLocation(program_, "uSaturation");
     contrastLocation_ = glGetUniformLocation(program_, "uContrast");
-    if (mvpLocation_ >= 0) {
+    if (mvpLocation_ >= 0 && modelLocation_ >= 0 &&
+        normalMatrixLocation_ >= 0 && cameraPositionLocation_ >= 0 &&
+        baseColorLocation_ >= 0 && roughnessLocation_ >= 0 &&
+        metallicLocation_ >= 0 && emissionLocation_ >= 0 &&
+        emissionStrengthLocation_ >= 0 && lightDirectionLocation_ >= 0 &&
+        lightColorLocation_ >= 0 && lightIntensityLocation_ >= 0 &&
+        ambientLocation_ >= 0 && bandCountLocation_ >= 0 &&
+        outlineStrengthLocation_ >= 0 && rimStrengthLocation_ >= 0 &&
+        fogColorLocation_ >= 0 && fogDensityLocation_ >= 0 &&
+        saturationLocation_ >= 0 && contrastLocation_ >= 0) {
         glUseProgram(program_);
         glUniform1f(bandCountLocation_, 4.0f);
         glUniform1f(outlineStrengthLocation_, 0.0f);
@@ -151,8 +182,14 @@ bool GLESRenderer::createProgram() {
         glUniform1f(fogDensityLocation_, 0.0f);
         glUniform1f(saturationLocation_, 1.0f);
         glUniform1f(contrastLocation_, 1.0f);
+        const Mat4 identity4 = Mat4::identity();
+        const Mat3 identity3 = Mat3::identity();
+        glUniformMatrix4fv(modelLocation_, 1, GL_FALSE, identity4.v.data());
+        glUniformMatrix3fv(normalMatrixLocation_, 1, GL_FALSE, identity3.v.data());
+        glUniform3f(cameraPositionLocation_, 0.0f, 0.0f, 1.0f);
     }
-    return mvpLocation_ >= 0;
+    return mvpLocation_ >= 0 && modelLocation_ >= 0 &&
+           normalMatrixLocation_ >= 0 && cameraPositionLocation_ >= 0;
 }
 
 bool GLESRenderer::initialize(int width, int height) {
@@ -199,12 +236,32 @@ bool GLESRenderer::uploadMesh(const Mesh& mesh,
         return false;
     }
 
+    if (mesh.triangles.size() >
+        std::numeric_limits<std::size_t>::max() / 3) {
+        error_ = "Mesh index count overflow";
+        return false;
+    }
+
+    if (mesh.vertices.size() >
+        static_cast<std::size_t>(std::numeric_limits<GLuint>::max())) {
+        error_ = "Mesh has too many vertices for GPU indices";
+        return false;
+    }
+
     const std::size_t indexCount = mesh.triangles.size() * 3;
 
     if (indexCount >
         static_cast<std::size_t>(
             std::numeric_limits<GLsizei>::max())) {
         error_ = "Mesh has too many indices";
+        return false;
+    }
+
+    if (mesh.vertices.size() >
+            std::numeric_limits<std::size_t>::max() / sizeof(Vertex) ||
+        indexCount >
+            std::numeric_limits<std::size_t>::max() / sizeof(GLuint)) {
+        error_ = "Mesh GPU buffer size overflow";
         return false;
     }
 
@@ -230,6 +287,12 @@ bool GLESRenderer::uploadMesh(const Mesh& mesh,
     indices.reserve(indexCount);
 
     for (const MeshVertex& input : mesh.vertices) {
+        if (!finite(input.position) || !finite(input.normal) ||
+            !finite(input.color) ||
+            input.normal.length() < 1.0e-6f) {
+            error_ = "Mesh contains non-finite or invalid vertex data";
+            return false;
+        }
         Vertex output{};
 
         output.position[0] = input.position.x;
@@ -258,6 +321,12 @@ bool GLESRenderer::uploadMesh(const Mesh& mesh,
         indices.push_back(static_cast<GLuint>(triangle.a));
         indices.push_back(static_cast<GLuint>(triangle.b));
         indices.push_back(static_cast<GLuint>(triangle.c));
+    }
+
+    // Discard stale errors, but never wait indefinitely.
+    if (!clearGlErrors()) {
+        error_ = "OpenGL error state could not be cleared before mesh upload";
+        return false;
     }
 
     GpuMesh temporary{};
@@ -304,7 +373,9 @@ bool GLESRenderer::uploadMesh(const Mesh& mesh,
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
-    if (glGetError() != GL_NO_ERROR) {
+    if (!clearGlErrors()) {
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
         glDeleteBuffers(1, &temporary.ebo);
         glDeleteBuffers(1, &temporary.vbo);
         glDeleteVertexArrays(1, &temporary.vao);
@@ -335,6 +406,11 @@ void GLESRenderer::drawMesh(const GpuMesh& mesh,
 
     glUseProgram(program_);
     glUniformMatrix4fv(mvpLocation_, 1, GL_FALSE, mvp);
+    const Mat4 identity4 = Mat4::identity();
+    const Mat3 identity3 = Mat3::identity();
+    glUniformMatrix4fv(modelLocation_, 1, GL_FALSE, identity4.v.data());
+    glUniformMatrix3fv(normalMatrixLocation_, 1, GL_FALSE, identity3.v.data());
+    glUniform3f(cameraPositionLocation_, 0.0f, 0.0f, 1.0f);
 
     glBindVertexArray(mesh.vao);
     glDrawElements(GL_TRIANGLES, mesh.indexCount,
@@ -367,8 +443,53 @@ void GLESRenderer::drawMesh(const GpuMesh& mesh,
 void GLESRenderer::drawRenderItem(const GpuMesh& mesh,
                                   const RenderItem& item,
                                   const Mat4& viewProjection) {
+    (void)drawRenderItem(mesh, item, viewProjection, Vec3{0, 0, 1});
+}
+
+bool GLESRenderer::drawRenderItem(const GpuMesh& mesh,
+                                  const RenderItem& item,
+                                  const Mat4& viewProjection,
+                                  const Vec3& cameraPosition) {
+    if (!program_ || !mesh.valid() || !finite(cameraPosition) ||
+        !finite(viewProjection))
+        return false;
+
+    Mat3 normals{};
+    if (!normalMatrix(item.worldTransform, normals))
+        return false;
+
     const Mat4 mvp = viewProjection * item.worldTransform;
-    drawMesh(mesh, &mvp.v[0], item.materialData);
+    if (!finite(mvp)) return false;
+
+    const float color[3] = {
+        item.materialData.baseColor.x,
+        item.materialData.baseColor.y,
+        item.materialData.baseColor.z
+    };
+    const float emission[3] = {
+        item.materialData.emission.x,
+        item.materialData.emission.y,
+        item.materialData.emission.z
+    };
+
+    setMaterial(color, item.materialData.roughness,
+                item.materialData.metallic, emission,
+                item.materialData.emissionStrength);
+
+    glUseProgram(program_);
+    glUniformMatrix4fv(mvpLocation_, 1, GL_FALSE, mvp.v.data());
+    glUniformMatrix4fv(modelLocation_, 1, GL_FALSE,
+                       item.worldTransform.v.data());
+    glUniformMatrix3fv(normalMatrixLocation_, 1, GL_FALSE,
+                       normals.v.data());
+    glUniform3f(cameraPositionLocation_,
+                cameraPosition.x, cameraPosition.y, cameraPosition.z);
+
+    glBindVertexArray(mesh.vao);
+    glDrawElements(GL_TRIANGLES, mesh.indexCount,
+                   GL_UNSIGNED_INT, nullptr);
+    glBindVertexArray(0);
+    return true;
 }
 
 SceneDrawStats GLESRenderer::drawScene(
@@ -384,7 +505,12 @@ SceneDrawStats GLESRenderer::drawScene(
             ++stats.skippedMissingGpuMesh;
             continue;
         }
-        drawRenderItem(found->second, item, frame.viewProjection());
+        if (!drawRenderItem(found->second, item,
+                           frame.viewProjection(),
+                           frame.cameraPosition())) {
+            ++stats.skippedInvalidNormalMatrix;
+            continue;
+        }
         ++stats.drawn;
     }
     return stats;
@@ -404,10 +530,30 @@ bool GLESRenderer::createCube() {
       0,1,2,0,2,3, 4,5,6,4,6,7, 8,9,10,8,10,11,
       12,13,14,12,14,15, 16,17,18,16,18,19, 20,21,22,20,22,23
     };
-    if (!program_) { error_ = "Renderer is not initialized"; return false; }
+    if (!program_) {
+        error_ = "Renderer is not initialized";
+        return false;
+    }
+
+    if (!clearGlErrors()) {
+        error_ = "OpenGL error state could not be cleared before cube creation";
+        return false;
+    }
+
     if (!vao_) glGenVertexArrays(1, &vao_);
     if (!vbo_) glGenBuffers(1, &vbo_);
     if (!ebo_) glGenBuffers(1, &ebo_);
+
+    if (!vao_ || !vbo_ || !ebo_) {
+        if (ebo_) glDeleteBuffers(1, &ebo_);
+        if (vbo_) glDeleteBuffers(1, &vbo_);
+        if (vao_) glDeleteVertexArrays(1, &vao_);
+        ebo_ = vbo_ = vao_ = 0;
+        indexCount_ = 0;
+        error_ = "Cube GPU resource allocation failed";
+        return false;
+    }
+
     glBindVertexArray(vao_);
     glBindBuffer(GL_ARRAY_BUFFER, vbo_);
     glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
@@ -420,14 +566,32 @@ bool GLESRenderer::createCube() {
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(offsetof(Vertex, color)));
     glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    if (!clearGlErrors()) {
+        if (ebo_) glDeleteBuffers(1, &ebo_);
+        if (vbo_) glDeleteBuffers(1, &vbo_);
+        if (vao_) glDeleteVertexArrays(1, &vao_);
+        ebo_ = vbo_ = vao_ = 0;
+        indexCount_ = 0;
+        error_ = "OpenGL error during cube creation";
+        return false;
+    }
+
     indexCount_ = 36;
-    return glGetError() == GL_NO_ERROR;
+    error_.clear();
+    return true;
 }
 
 void GLESRenderer::drawCube(const float* mvp) {
     if (!program_ || !vao_ || !mvp) return;
     glUseProgram(program_);
     glUniformMatrix4fv(mvpLocation_, 1, GL_FALSE, mvp);
+    const Mat4 identity4 = Mat4::identity();
+    const Mat3 identity3 = Mat3::identity();
+    glUniformMatrix4fv(modelLocation_, 1, GL_FALSE, identity4.v.data());
+    glUniformMatrix3fv(normalMatrixLocation_, 1, GL_FALSE, identity3.v.data());
+    glUniform3f(cameraPositionLocation_, 0.0f, 0.0f, 1.0f);
     glBindVertexArray(vao_);
     glDrawElements(GL_TRIANGLES, indexCount_, GL_UNSIGNED_SHORT, nullptr);
     glBindVertexArray(0);

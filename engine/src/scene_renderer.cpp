@@ -13,6 +13,7 @@ bool finiteMatrix(const Mat4& m) {
 void SceneRenderFrame::clear() {
     queue_.clear();
     viewProjection_ = Mat4::identity();
+    cameraPosition_ = {};
     valid_ = false;
 }
 
@@ -45,11 +46,21 @@ bool SceneRenderFrame::build(
     Mat4 candidate = viewport.viewProjection(camera, aspect);
     if (!finiteMatrix(candidate)) return false;
 
+    Mat4 inverseView{};
+    if (!inverse(viewport.viewMatrix(), inverseView) ||
+        !finiteMatrix(inverseView)) return false;
+
+    const Vec3 candidateCamera{
+        inverseView.v[12], inverseView.v[13], inverseView.v[14]
+    };
+    if (!finite(candidateCamera)) return false;
+
     RenderQueue candidateQueue;
     if (!candidateQueue.build(scene, meshes, materials)) return false;
 
     queue_ = std::move(candidateQueue);
     viewProjection_ = candidate;
+    cameraPosition_ = candidateCamera;
     valid_ = true;
     return true;
 }
