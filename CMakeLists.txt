@@ -126,3 +126,17 @@ add_executable(cinematic_editor_selection_demo
 target_link_libraries(cinematic_editor_selection_demo
     PRIVATE cinematic_engine
 )
+
+
+# Undoable multi-object transform operations
+target_sources(cinematic_engine PRIVATE
+    engine/src/editor_batch.cpp
+)
+
+
+add_executable(cinematic_editor_batch_demo
+    examples/editor_batch_demo.cpp
+)
+target_link_libraries(cinematic_editor_batch_demo
+    PRIVATE cinematic_engine
+)
