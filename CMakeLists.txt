@@ -498,3 +498,20 @@ add_executable(cinematic_resource_manager_demo
 target_link_libraries(cinematic_resource_manager_demo PRIVATE
     cinematic_resource_manager_foundation
 )
+
+
+# CINEMATIC 0.52 - Geometry and mesh creation foundation
+add_library(cinematic_geometry_foundation
+    engine/src/geometry_system.cpp
+)
+target_include_directories(cinematic_geometry_foundation
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+target_compile_features(cinematic_geometry_foundation PUBLIC cxx_std_17)
+
+add_executable(cinematic_geometry_system_demo
+    examples/geometry_system_demo.cpp
+)
+target_link_libraries(cinematic_geometry_system_demo
+    PRIVATE cinematic_geometry_foundation
+)
