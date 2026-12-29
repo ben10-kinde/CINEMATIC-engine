@@ -1866,7 +1866,20 @@ public final class MainActivity extends Activity {
 
     private void refreshHierarchyOnGlThread() {
         final String hierarchy = NativeBridge.getSceneHierarchy();
+        final java.util.HashSet<Long> liveEntityIds = new java.util.HashSet<>();
+        if (hierarchy != null && !hierarchy.isEmpty()) {
+            for (String row : hierarchy.split("\\n")) {
+                String[] fields = row.split("\\|", 4);
+                if (fields.length < 4) continue;
+                try {
+                    liveEntityIds.add(Long.parseLong(fields[0]));
+                } catch (NumberFormatException ignored) {
+                    // Ignore malformed native hierarchy rows.
+                }
+            }
+        }
         runOnUiThread(() -> {
+            multiSelectedEntities.retainAll(liveEntityIds);
             if (hierarchyContent == null) return;
             hierarchyContent.removeAllViews();
             if (hierarchy == null || hierarchy.isEmpty()) {
