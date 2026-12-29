@@ -1687,12 +1687,12 @@ Java_com_cinematic_engine_NativeBridge_setRigBoneRotation(
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_cinematic_engine_NativeBridge_getConsoleLog(JNIEnv* env, jclass) {
     const auto entries = diagnostics.snapshot();
-    if (entries.empty()) return env->NewStringUTF("No diagnostic events yet.\\n");
+    if (entries.empty()) return env->NewStringUTF("No diagnostic events yet.\n");
     std::ostringstream output;
     for (const auto& entry : entries) {
         output << "#" << entry.sequence << " "
                << logLevelName(entry.level) << " ["
-               << entry.category << "] " << entry.message << "\\n";
+               << entry.category << "] " << entry.message << "\n";
     }
     const std::string result = output.str();
     return env->NewStringUTF(result.c_str());
