@@ -45,6 +45,25 @@ bool validLight(const Light& l) {
            static_cast<unsigned>(l.type) <= 2;
 }
 
+bool validVfxConfig(const ParticleEmitterConfig& config) {
+    return finiteVec(config.position) &&
+           finiteVec(config.initialVelocity) &&
+           finiteVec(config.gravity) &&
+           std::isfinite(config.emissionRate) &&
+           std::isfinite(config.particleLifetime) &&
+           std::isfinite(config.particleSize) &&
+           config.emissionRate >= 0.0f && config.emissionRate <= 240.0f &&
+           config.particleLifetime >= 0.1f && config.particleLifetime <= 10.0f &&
+           config.particleSize >= 0.01f && config.particleSize <= 1.0f &&
+           config.maximumParticles >= 1 && config.maximumParticles <= 256 &&
+           std::fabs(config.initialVelocity.x) <= 20.0f &&
+           std::fabs(config.initialVelocity.y) <= 20.0f &&
+           std::fabs(config.initialVelocity.z) <= 20.0f &&
+           std::fabs(config.gravity.x) <= 20.0f &&
+           std::fabs(config.gravity.y) <= 20.0f &&
+           std::fabs(config.gravity.z) <= 20.0f;
+}
+
 bool writeMaterials(const MaterialLibrary& library,
                     const fs::path& path) {
     std::ofstream out(path);
@@ -176,7 +195,47 @@ bool readLighting(LightingRig& rig,
     return in.eof();
 }
 
+bool writeVfxConfig(const ParticleEmitterConfig& config,
+                    const fs::path& path) {
+    if (!validVfxConfig(config)) return false;
+    std::ofstream out(path);
+    if (!out) return false;
+    out << "CINEMATIC_VFX 1\\n"
+        << std::setprecision(std::numeric_limits<float>::max_digits10)
+        << config.emissionRate << ' ' << config.particleLifetime << ' '
+        << config.particleSize << ' ' << config.maximumParticles << ' '
+        << config.initialVelocity.x << ' ' << config.initialVelocity.y << ' '
+        << config.initialVelocity.z << ' '
+        << config.gravity.x << ' ' << config.gravity.y << ' '
+        << config.gravity.z << ' '
+        << config.position.x << ' ' << config.position.y << ' '
+        << config.position.z << ' ' << config.seed << '\\n';
+    return static_cast<bool>(out);
+}
 
+bool readVfxConfig(ParticleEmitterConfig& config,
+                   const fs::path& path) {
+    std::ifstream in(path);
+    if (!in) return false;
+    std::string magic;
+    int version = 0;
+    ParticleEmitterConfig parsed;
+    if (!(in >> magic >> version
+          >> parsed.emissionRate >> parsed.particleLifetime
+          >> parsed.particleSize >> parsed.maximumParticles
+          >> parsed.initialVelocity.x >> parsed.initialVelocity.y
+          >> parsed.initialVelocity.z
+          >> parsed.gravity.x >> parsed.gravity.y >> parsed.gravity.z
+          >> parsed.position.x >> parsed.position.y >> parsed.position.z
+          >> parsed.seed) ||
+        magic != "CINEMATIC_VFX" || version != 1 ||
+        !validVfxConfig(parsed))
+        return false;
+    in >> std::ws;
+    if (!in.eof()) return false;
+    config = parsed;
+    return true;
+}
 
 bool writeTransform(std::ostream& out, const Transform& t) {
     out << t.position.x << ' ' << t.position.y << ' ' << t.position.z << ' '
@@ -402,7 +461,7 @@ bool Project::valid() const {
         if (!m.id || !validMaterial(m)) return false;
     }
 
-    if (!finiteVec(lighting.ambient)) return false;
+    if (!finiteVec(lighting.ambient) || !validVfxConfig(vfxEmitter)) return false;
 
     for (const auto& l : lighting.all()) {
         if (!validLight(l)) return false;
@@ -478,7 +537,8 @@ bool Project::save(const std::string& directory) const {
         staging / "assets" / "meshes",
         staging / "materials",
         staging / "lighting",
-        staging / "animation"
+        staging / "animation",
+        staging / "vfx"
     };
 
     for (const auto& dir : directories) {
@@ -514,6 +574,10 @@ bool Project::save(const std::string& directory) const {
 
     if (!writeAnimations(animations,
                          staging / "animation" / "clips.dat"))
+        goto staging_failed;
+
+    if (!writeVfxConfig(vfxEmitter,
+                        staging / "vfx" / "emitter.dat"))
         goto staging_failed;
 
     {
@@ -610,6 +674,10 @@ bool Project::load(const std::string& directory) {
 
     if (!readAnimations(parsed.animations,
             root / "animation" / "clips.dat"))
+        return false;
+
+    const fs::path vfxFile = root / "vfx" / "emitter.dat";
+    if (fs::exists(vfxFile) && !readVfxConfig(parsed.vfxEmitter, vfxFile))
         return false;
 
     const fs::path meshDir = root / "assets" / "meshes";
