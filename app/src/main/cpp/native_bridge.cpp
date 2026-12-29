@@ -24,6 +24,7 @@
 #include "cinematic/obj_importer.hpp"
 #include "cinematic/diagnostics.hpp"
 #include "cinematic/advanced_simulation.hpp"
+#include "cinematic/ai_creation.hpp"
 #include "cinematic/skinning.hpp"
 
 static cinematic::GLESRenderer renderer;
@@ -1338,6 +1339,108 @@ Java_com_cinematic_engine_NativeBridge_setSelectedTransform(
         return JNI_FALSE;
 
     return JNI_TRUE;
+}
+
+static bool createGeneratedScene(
+    const std::string& description, std::size_t count, float spacing) {
+    cinematic::ai::SceneRequest request;
+    request.description = description;
+    request.objectCount = count;
+    request.spacing = spacing;
+
+    cinematic::ai::LayoutSettings layout;
+    layout.spacing = spacing;
+    layout.columns = std::min<std::size_t>(4, count);
+
+    cinematic::ai::SceneGenerator generator;
+    const auto suggestion = generator.generate(request, layout);
+    if (!suggestion.valid()) return false;
+
+    const cinematic::EntityId previousSelection = selectedEntity;
+    std::vector<cinematic::EntityId> created;
+    created.reserve(count * 2);
+
+    const auto addGenerated = [&created](cinematic::Mesh mesh,
+                                         const std::string& name) {
+        if (!addObject(std::move(mesh), name)) return false;
+        if (selectedEntity) created.push_back(selectedEntity);
+        return true;
+    };
+
+    for (const auto& object : suggestion.objects) {
+        const cinematic::Vec3 position{
+            object.position.x, object.position.y, object.position.z};
+        if (object.assetId == "tree") {
+            auto trunk = cinematic::makeBox(
+                object.name + "_Trunk",
+                {position.x, position.y + 0.55f, position.z},
+                {0.24f, 1.1f, 0.24f});
+            if (!addGenerated(std::move(trunk), object.name + " Trunk"))
+                goto rollback;
+
+            auto canopy = cinematic::makeSphere(object.name + "_Canopy");
+            for (auto& vertex : canopy.vertices) {
+                vertex.position.x += position.x;
+                vertex.position.y += position.y + 1.45f;
+                vertex.position.z += position.z;
+                vertex.color = {0.18f, 0.48f, 0.22f};
+            }
+            if (!addGenerated(std::move(canopy), object.name + " Canopy"))
+                goto rollback;
+        } else if (object.assetId == "planet") {
+            auto planet = cinematic::makeSphere(object.name);
+            for (auto& vertex : planet.vertices) {
+                vertex.position.x += position.x;
+                vertex.position.y += position.y;
+                vertex.position.z += position.z;
+                vertex.color = {0.24f, 0.42f, 0.72f};
+            }
+            if (!addGenerated(std::move(planet), object.name))
+                goto rollback;
+        } else {
+            cinematic::Vec3 size{1.0f, 1.0f, 1.0f};
+            if (object.assetId == "building")
+                size = {1.4f, 2.6f, 1.4f};
+            else if (object.assetId == "house")
+                size = {1.6f, 1.25f, 1.6f};
+            auto mesh = cinematic::makeBox(object.name, position, size);
+            if (!addGenerated(std::move(mesh), object.name))
+                goto rollback;
+        }
+    }
+
+    logMessage(cinematic::LogLevel::Info, "scene_generator",
+        suggestion.explanation);
+    return !created.empty();
+
+rollback:
+    for (auto it = created.rbegin(); it != created.rend(); ++it)
+        sceneEditorBridge.deleteSceneEntity(*it);
+    selectedEntity = previousSelection;
+    if (previousSelection && scene.find(previousSelection))
+        sceneEditorBridge.selectSceneEntity(previousSelection);
+    logMessage(cinematic::LogLevel::Error, "scene_generator",
+        "Scene generation failed and was rolled back");
+    return false;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_createGeneratedScene(
+    JNIEnv* env, jclass, jstring jdescription, jint count, jfloat spacing) {
+    if (!ready || !jdescription || count < 1 || count > 32 ||
+        !std::isfinite(spacing) || spacing < 0.5f || spacing > 10.0f)
+        return JNI_FALSE;
+    const char* raw = env->GetStringUTFChars(jdescription, nullptr);
+    if (!raw) return JNI_FALSE;
+    const std::string description(raw);
+    env->ReleaseStringUTFChars(jdescription, raw);
+    if (description.empty() || description.size() > 256 ||
+        description.find('\n') != std::string::npos ||
+        description.find('\r') != std::string::npos)
+        return JNI_FALSE;
+    const bool created = createGeneratedScene(
+        description, static_cast<std::size_t>(count), spacing);
+    return created ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
