@@ -603,10 +603,15 @@ public final class MainActivity extends Activity {
         if (view == null) return;
         view.queueEvent(() -> {
             final String encoded = NativeBridge.getRigAnimationClips();
+            final String hierarchy = NativeBridge.getRigHierarchy();
             runOnUiThread(() -> {
                 if (encoded == null || encoded.isEmpty()) {
-                    Toast.makeText(this, "Select a rigged character first",
-                        Toast.LENGTH_SHORT).show();
+                    if (hierarchy == null || hierarchy.isEmpty()) {
+                        Toast.makeText(this, "Select a rigged character first",
+                            Toast.LENGTH_SHORT).show();
+                    } else {
+                        showCreateRigAnimationClipDialog();
+                    }
                     return;
                 }
                 String[] lines = encoded.split("\n");
