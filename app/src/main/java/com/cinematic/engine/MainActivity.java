@@ -364,31 +364,21 @@ public final class MainActivity extends Activity {
             case "SELECT":
                 mode = 3;
                 meshSelectionMode = -1;
-                view.queueEvent(() -> NativeBridge.setMeshSelectionMode(-1));
                 break;
             case "MOVE":
                 mode = 0;
                 meshSelectionMode = -1;
-                view.queueEvent(() -> {
-                    NativeBridge.setEditMode(0);
-                    NativeBridge.setMeshSelectionMode(-1);
-                });
+                view.queueEvent(() -> NativeBridge.setEditMode(0));
                 break;
             case "ROTATE":
                 mode = 1;
                 meshSelectionMode = -1;
-                view.queueEvent(() -> {
-                    NativeBridge.setEditMode(1);
-                    NativeBridge.setMeshSelectionMode(-1);
-                });
+                view.queueEvent(() -> NativeBridge.setEditMode(1));
                 break;
             case "SCALE":
                 mode = 2;
                 meshSelectionMode = -1;
-                view.queueEvent(() -> {
-                    NativeBridge.setEditMode(2);
-                    NativeBridge.setMeshSelectionMode(-1);
-                });
+                view.queueEvent(() -> NativeBridge.setEditMode(2));
                 break;
             case "CUBE": createPrimitive(0); return;
             case "SPHERE": createPrimitive(1); return;
@@ -399,15 +389,12 @@ public final class MainActivity extends Activity {
             case "REDO": runNative(() -> NativeBridge.redo()); return;
             case "VERT":
                 mode = 4; meshSelectionMode = 0;
-                view.queueEvent(() -> NativeBridge.setMeshSelectionMode(0));
                 break;
             case "EDGE":
                 mode = 4; meshSelectionMode = 1;
-                view.queueEvent(() -> NativeBridge.setMeshSelectionMode(1));
                 break;
             case "FACE":
                 mode = 4; meshSelectionMode = 2;
-                view.queueEvent(() -> NativeBridge.setMeshSelectionMode(2));
                 break;
             case "EXTRUDE": runNative(() -> NativeBridge.extrudeSelectedFace(0.25f)); return;
             case "INSET": runNative(() -> NativeBridge.insetSelectedFace(0.2f)); return;
