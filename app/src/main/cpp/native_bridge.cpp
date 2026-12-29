@@ -1010,6 +1010,20 @@ Java_com_cinematic_engine_NativeBridge_getSceneHierarchy(JNIEnv* env, jclass) {
 
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_selectSceneEntity(
+    JNIEnv*, jclass, jlong entityId) {
+    if (!ready || entityId <= 0)
+        return JNI_FALSE;
+
+    const auto id = static_cast<cinematic::EntityId>(entityId);
+    if (!scene.find(id) || !sceneEditorBridge.selectSceneEntity(id))
+        return JNI_FALSE;
+
+    selectedEntity = id;
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_saveProject(
     JNIEnv* env, jclass, jstring directory) {
     if (!ready || !directory) return JNI_FALSE;
