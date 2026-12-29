@@ -46,6 +46,8 @@ final class NativeBridge {
     static native boolean applyGroupTransform(int pivotMode,
         float tx, float ty, float tz, float rx, float ry, float rz,
         float sx, float sy, float sz);
+    static native long groupSelectedSceneEntities();
+    static native boolean ungroupSceneEntity(long groupId);
     static native long duplicateSceneEntity(long entityId);
     static native boolean deleteSceneEntity(long entityId);
     static native boolean reparentSceneEntity(long entityId, long parentId);
