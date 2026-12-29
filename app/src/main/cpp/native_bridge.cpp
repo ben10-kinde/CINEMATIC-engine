@@ -1370,6 +1370,9 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
     project.scene = scene;
     project.meshes = meshLibrary;
     project.materials = materialLibrary;
+    if (activeRigEntity && scene.find(activeRigEntity) &&
+        activeRig.valid() && !activeRig.bones.empty())
+        project.skeletons.push_back(activeRig);
     const bool saved = project.save(path);
     env->ReleaseStringUTFChars(directory, path);
     return saved ? JNI_TRUE : JNI_FALSE;
@@ -1468,6 +1471,27 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     meshLibrary = std::move(parsed.meshes);
     materialLibrary = std::move(parsed.materials);
     defaultMaterial = materialLibrary.all().empty() ? 0 : materialLibrary.all().front().id;
+
+    if (!parsed.skeletons.empty()) {
+        activeRig = parsed.skeletons.front();
+        ++activeRigGeneration;
+        for (const auto& node : scene.nodes()) {
+            if (node.kind != cinematic::NodeKind::Mesh || !node.meshAsset) continue;
+            const auto* mesh = meshLibrary.find(node.meshAsset);
+            if (!mesh || mesh->vertices.empty()) continue;
+            const bool hasSkin = std::any_of(mesh->vertices.begin(),
+                mesh->vertices.end(), [](const cinematic::MeshVertex& vertex) {
+                    return vertex.skin.count > 0;
+                });
+            if (!hasSkin) continue;
+            activeRigBindMesh = *mesh;
+            activeRigMeshId = node.meshAsset;
+            activeRigEntity = node.id;
+            for (const auto& bone : activeRig.bones)
+                activeRigPose.push_back(bone.bindLocal);
+            break;
+        }
+    }
 
     sceneEditor.clearHistory();
     sceneEditor.clearSelection();
