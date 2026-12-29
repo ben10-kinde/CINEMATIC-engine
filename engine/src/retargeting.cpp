@@ -36,6 +36,10 @@ bool buildSkeletonRetargetMap(const Skeleton& source,
         setError(error, "Source or target skeleton is invalid");
         return false;
     }
+    if (source.bones.size() > 32768 || target.bones.size() > 32768) {
+        setError(error, "Skeleton exceeds supported bone index range");
+        return false;
+    }
     if (!uniqueNames(source) || !uniqueNames(target)) {
         setError(error, "Bone names must be unique for name-based retargeting");
         return false;
@@ -91,8 +95,15 @@ bool retargetLocalPose(const Skeleton& source,
 
     std::vector<Transform> result;
     result.reserve(target.bones.size());
-    for (const Bone& bone : target.bones)
+    for (const Bone& bone : target.bones) {
+        if (!finiteVec3(bone.bindLocal.position) ||
+            !finiteVec3(bone.bindLocal.rotationEuler) ||
+            !finiteVec3(bone.bindLocal.scale)) {
+            setError(error, "Target bind pose contains non-finite transform data");
+            return false;
+        }
         result.push_back(bone.bindLocal);
+    }
 
     for (std::size_t sourceIndex = 0;
          sourceIndex < source.bones.size(); ++sourceIndex) {
