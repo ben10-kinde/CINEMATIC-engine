@@ -38,7 +38,7 @@ add_executable(cinematic_mesh_demo examples/mesh_editor_demo.cpp)
 target_link_libraries(cinematic_mesh_demo PRIVATE cinematic_engine)
 
 add_executable(cinematic_character_rig_demo examples/character_rig_demo.cpp)
-target_link_libraries(cinematic_character_rig_demo PRIVATE cinematic_engine)
+target_link_libraries(cinematic_character_rig_demo PRIVATE cinematic_engine cinematic_advanced_simulation)
 
 add_executable(cinematic_asset_scene_demo examples/asset_scene_demo.cpp)
 target_link_libraries(cinematic_asset_scene_demo PRIVATE cinematic_engine)
