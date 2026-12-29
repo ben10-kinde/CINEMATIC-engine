@@ -1371,7 +1371,7 @@ public final class MainActivity extends Activity {
                 list.setPadding(dp(5), dp(8), dp(5), dp(8));
                 android.widget.ScrollView scroll = new android.widget.ScrollView(this);
                 scroll.addView(list);
-                content.addView(scroll, new LinearLayout.LayoutParams(-1, dp(270)));
+                content.addView(scroll, new LinearLayout.LayoutParams(-1, dp(155)));
 
                 final String[] rows = assets == null || assets.isEmpty()
                     ? new String[0] : assets.split("\\n");
