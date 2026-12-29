@@ -626,6 +626,58 @@ public final class MainActivity extends Activity {
                             Float.parseFloat(fields[4]),
                             Float.parseFloat(fields[5]));
                     })
+                    .setNegativeButton("LEFT ARM IK", (dialog, which) -> showRigIKDialog(true))
+                    .s    private void showRigIKDialog(boolean leftArm) {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(8), dp(14), dp(4));
+        EditText[] fields = new EditText[3];
+        String[] axes = {"TARGET X", "TARGET Y", "TARGET Z"};
+        float[] defaults = {leftArm ? -0.52f : 0.52f, 1.75f, 0.0f};
+        for (int i = 0; i < fields.length; i++) {
+            content.addView(label(axes[i], 10, MUTED));
+            EditText input = new EditText(this);
+            input.setSingleLine(true);
+            input.setTextColor(TEXT);
+            input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL |
+                android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+            input.setText(Float.toString(defaults[i]));
+            fields[i] = input;
+            content.addView(input, new LinearLayout.LayoutParams(-1, dp(42)));
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(leftArm ? "LEFT ARM TWO-BONE IK" : "RIGHT ARM TWO-BONE IK")
+            .setMessage("Target coordinates are in scene space. The generated arm is planar.")
+            .setView(content)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("SOLVE", (dialog, which) -> {
+                try {
+                    final float x = Float.parseFloat(fields[0].getText().toString().trim());
+                    final float y = Float.parseFloat(fields[1].getText().toString().trim());
+                    final float z = Float.parseFloat(fields[2].getText().toString().trim());
+                    final int shoulder = leftArm ? 3 : 6;
+                    final int elbow = leftArm ? 4 : 7;
+                    final int hand = leftArm ? 5 : 8;
+                    if (view == null) return;
+                    view.queueEvent(() -> {
+                        final boolean solved = NativeBridge.solveRigTwoBoneIK(
+                            shoulder, elbow, hand, x, y, z, leftArm);
+                        refreshPropertiesOnGlThread();
+                        runOnUiThread(() -> Toast.makeText(this,
+                            solved ? "Arm IK solved" :
+                                "IK target unreachable or rig not planar",
+                            Toast.LENGTH_LONG).show());
+                    });
+                } catch (NumberFormatException error) {
+                    Toast.makeText(this, "Enter valid target coordinates",
+                        Toast.LENGTH_SHORT).show();
+                }
+            })
+            .show();
+    }
+
+etNeutralButton("RIGHT ARM IK", (dialog, which) -> showRigIKDialog(false))
                     .setPositiveButton("CLOSE", null)
                     .show();
             });
