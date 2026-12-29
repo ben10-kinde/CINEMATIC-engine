@@ -49,6 +49,17 @@ static int editMode = 0;
 static int viewWidth = 1;
 static int viewHeight = 1;
 static bool ready = false;
+static cinematic::ParticleEmitterConfig vfxConfig = [] {
+    cinematic::ParticleEmitterConfig config;
+    config.initialVelocity = {0.0f, 1.8f, 0.0f};
+    config.gravity = {0.0f, -0.45f, 0.0f};
+    config.emissionRate = 16.0f;
+    config.particleLifetime = 1.6f;
+    config.particleSize = 0.11f;
+    config.maximumParticles = 48;
+    config.seed = 73;
+    return config;
+}();
 static cinematic::ParticleEmitter vfxEmitter;
 static std::vector<cinematic::EntityId> vfxEntities;
 static cinematic::MeshAssetId vfxMeshId = 0;
@@ -1457,19 +1468,12 @@ Java_com_cinematic_engine_NativeBridge_toggleVfx(JNIEnv*, jclass) {
     if (!ensureVfxAssets())
         return JNI_FALSE;
 
-    cinematic::ParticleEmitterConfig config;
+    cinematic::ParticleEmitterConfig config = vfxConfig;
     if (selectedEntity) {
         const auto* selected = scene.find(selectedEntity);
         if (selected) config.position = selected->transform.position;
     }
-    config.initialVelocity = {0.0f, 1.8f, 0.0f};
-    config.gravity = {0.0f, -0.45f, 0.0f};
-    config.emissionRate = 16.0f;
-    config.particleLifetime = 1.6f;
-    config.particleSize = 0.11f;
-    config.maximumParticles = 48;
-    config.seed = 73;
-
+    vfxConfig = config;
     vfxEmitter = cinematic::ParticleEmitter(config);
     vfxEmitter.setEnabled(true);
     vfxEmitter.burst(20);
@@ -1999,5 +2003,54 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
     }
     logMessage(cinematic::LogLevel::Info, "animation",
         "Selected animation clip: " + activeRigClip.name);
+    return JNI_TRUE;
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getVfxConfig(JNIEnv* env, jclass) {
+    std::ostringstream output;
+    output << vfxConfig.emissionRate << "|"
+           << vfxConfig.particleLifetime << "|"
+           << vfxConfig.particleSize << "|"
+           << vfxConfig.gravity.y << "|"
+           << vfxConfig.maximumParticles << "|"
+           << vfxConfig.initialVelocity.x << "|"
+           << vfxConfig.initialVelocity.y << "|"
+           << vfxConfig.initialVelocity.z;
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setVfxConfig(
+    JNIEnv*, jclass, jfloat emissionRate, jfloat lifetime,
+    jfloat particleSize, jfloat gravityY, jint maximumParticles,
+    jfloat velocityX, jfloat velocityY, jfloat velocityZ) {
+    if (!ready || !std::isfinite(emissionRate) || !std::isfinite(lifetime) ||
+        !std::isfinite(particleSize) || !std::isfinite(gravityY) ||
+        !std::isfinite(velocityX) || !std::isfinite(velocityY) ||
+        !std::isfinite(velocityZ) || emissionRate < 0.0f ||
+        emissionRate > 240.0f || lifetime < 0.1f || lifetime > 10.0f ||
+        particleSize < 0.01f || particleSize > 1.0f ||
+        gravityY < -20.0f || gravityY > 20.0f ||
+        maximumParticles < 1 || maximumParticles > 256 ||
+        std::fabs(velocityX) > 20.0f || std::fabs(velocityY) > 20.0f ||
+        std::fabs(velocityZ) > 20.0f)
+        return JNI_FALSE;
+
+    vfxConfig.emissionRate = emissionRate;
+    vfxConfig.particleLifetime = lifetime;
+    vfxConfig.particleSize = particleSize;
+    vfxConfig.gravity.y = gravityY;
+    vfxConfig.maximumParticles = static_cast<std::size_t>(maximumParticles);
+    vfxConfig.initialVelocity = {velocityX, velocityY, velocityZ};
+    if (vfxEnabled) {
+        vfxEmitter.setConfig(vfxConfig);
+        vfxEmitter.setEnabled(true);
+        updateVfx();
+    }
+    logMessage(cinematic::LogLevel::Info, "vfx",
+        "Particle emitter settings updated");
     return JNI_TRUE;
 }
