@@ -1019,10 +1019,17 @@ public final class MainActivity extends Activity {
                 }
                 File root = staging;
                 if (!new File(root, "project.meta").isFile()) {
+                    File candidate = null;
                     File[] children = staging.listFiles(File::isDirectory);
-                    if (children != null && children.length == 1 &&
-                        new File(children[0], "project.meta").isFile())
-                        root = children[0];
+                    if (children != null) {
+                        for (File child : children) {
+                            if (!new File(child, "project.meta").isFile()) continue;
+                            if (candidate != null)
+                                throw new IOException("Archive contains multiple project roots");
+                            candidate = child;
+                        }
+                    }
+                    if (candidate != null) root = candidate;
                 }
                 if (!new File(root, "project.meta").isFile() ||
                     !new File(root, "scene/main.scene").isFile() ||
