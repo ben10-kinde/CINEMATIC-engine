@@ -1024,3 +1024,15 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
     env->ReleaseStringUTFChars(directory, path);
     return saved ? JNI_TRUE : JNI_FALSE;
 }
+
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_cinematic_engine_NativeBridge_setLightingIntensity(
+    JNIEnv*, jclass, jfloat intensity) {
+    if (!ready || !std::isfinite(intensity)) return;
+    const float direction[3] = {-0.4f, -0.8f, -0.5f};
+    const float color[3] = {1.0f, 0.92f, 0.80f};
+    const float ambient[3] = {0.22f, 0.24f, 0.30f};
+    renderer.setDirectionalLight(direction, color,
+        std::clamp(intensity, 0.0f, 3.0f), ambient);
+}
