@@ -196,7 +196,34 @@ public final class MainActivity extends Activity {
             public void onStopTrackingTouch(SeekBar bar) {}
         });
         panel.addView(lightIntensity, new LinearLayout.LayoutParams(-1, dp(32)));
-        addUnavailable(panel, "ADD VFX");
+        panel.addView(section("VFX"));
+        Button toggleVfx = actionButton("START PARTICLES", true);
+        toggleVfx.setOnClickListener(v -> {
+            if (view == null) return;
+            view.queueEvent(() -> {
+                final boolean enabled = NativeBridge.toggleVfx();
+                final int count = NativeBridge.getVfxCount();
+                runOnUiThread(() -> {
+                    toggleVfx.setText(enabled ? "STOP PARTICLES" : "START PARTICLES");
+                    Toast.makeText(this,
+                        enabled ? "Particle emitter active (" + count + ")" :
+                            "Particle emitter stopped",
+                        Toast.LENGTH_SHORT).show();
+                });
+            });
+        });
+        panel.addView(toggleVfx);
+        Button burstVfx = actionButton("BURST PARTICLES", false);
+        burstVfx.setOnClickListener(v -> {
+            if (view == null) return;
+            view.queueEvent(() -> {
+                NativeBridge.burstVfx();
+                final int count = NativeBridge.getVfxCount();
+                runOnUiThread(() -> Toast.makeText(this,
+                    "Live particles: " + count, Toast.LENGTH_SHORT).show());
+            });
+        });
+        panel.addView(burstVfx);
         panel.addView(section("PROJECT"));
         Button saveProject = actionButton("SAVE PROJECT", true);
         saveProject.setOnClickListener(v -> saveProject());
@@ -204,7 +231,6 @@ public final class MainActivity extends Activity {
         Button loadProject = actionButton("LOAD PROJECT", false);
         loadProject.setOnClickListener(v -> loadProject());
         panel.addView(loadProject);
-        addUnavailable(panel, "BUILD ANDROID APK");
         addUnavailable(panel, "EXPORT");
         return panel;
     }
