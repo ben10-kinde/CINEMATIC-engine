@@ -19,6 +19,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -112,13 +113,87 @@ public final class MainActivity extends Activity {
         TextView logo = label("◉  CINEMATIC Engine", 15, TEXT);
         logo.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(logo, new LinearLayout.LayoutParams(0, -1, 1));
-        TextView menus = label("File   Edit   Create   View   Help", 11, MUTED);
+        LinearLayout menus = new LinearLayout(this);
+        menus.setGravity(Gravity.CENTER_VERTICAL);
+        String[] menuNames = {"FILE", "EDIT", "CREATE", "VIEW", "HELP"};
+        for (String menuName : menuNames) {
+            TextView item = label(menuName, 10, MUTED);
+            item.setPadding(dp(5), 0, dp(5), 0);
+            item.setOnClickListener(v -> showEditorMenu(v, menuName));
+            menus.addView(item, new LinearLayout.LayoutParams(-2, -1));
+        }
         bar.addView(menus);
         status = label("READY", 10, 0xFF4DDB87);
         bar.addView(status);
         TextView version = label("   ● v1.3.0", 11, 0xFF4DDB87);
         bar.addView(version);
         return bar;
+    }
+
+    private void showEditorMenu(View anchor, String menuName) {
+        PopupMenu popup = new PopupMenu(this, anchor);
+        String[] items;
+        switch (menuName) {
+            case "FILE":
+                items = new String[]{"Save Project", "Load Project",
+                    "Export Project ZIP", "Import OBJ", "Export Selected OBJ",
+                    "Project Settings"};
+                break;
+            case "EDIT":
+                items = new String[]{"Undo", "Redo", "Duplicate", "Delete"};
+                break;
+            case "CREATE":
+                items = new String[]{"Cube", "Sphere", "Plane",
+                    "Rigged Character", "Procedural Terrain"};
+                break;
+            case "VIEW":
+                items = new String[]{"Console", "Asset Browser"};
+                break;
+            default:
+                items = new String[]{"About CINEMATIC"};
+                break;
+        }
+        for (String item : items) popup.getMenu().add(item);
+        popup.setOnMenuItemClickListener(item -> {
+            String action = item.getTitle().toString();
+            if (menuName.equals("FILE")) {
+                switch (action) {
+                    case "Save Project": saveProject(); break;
+                    case "Load Project": loadProject(); break;
+                    case "Export Project ZIP": startProjectExport(); break;
+                    case "Import OBJ": startObjImport(); break;
+                    case "Export Selected OBJ": startObjExport(); break;
+                    case "Project Settings": showProjectSettings(); break;
+                }
+            } else if (menuName.equals("EDIT")) {
+                switch (action) {
+                    case "Undo": runNative(() -> NativeBridge.undo()); break;
+                    case "Redo": runNative(() -> NativeBridge.redo()); break;
+                    case "Duplicate": runNative(() -> NativeBridge.duplicateSelected()); break;
+                    case "Delete": runNative(() -> NativeBridge.deleteSelected()); break;
+                }
+            } else if (menuName.equals("CREATE")) {
+                switch (action) {
+                    case "Cube": createPrimitive(0); break;
+                    case "Sphere": createPrimitive(1); break;
+                    case "Plane": createPrimitive(2); break;
+                    case "Rigged Character": runNative(() -> NativeBridge.createCharacter()); break;
+                    case "Procedural Terrain": runNative(() -> NativeBridge.createEnvironment()); break;
+                }
+            } else if (menuName.equals("VIEW")) {
+                if (action.equals("Console")) showConsole();
+                else if (action.equals("Asset Browser")) showAssetBrowser();
+            } else {
+                new AlertDialog.Builder(this)
+                    .setTitle("CINEMATIC ENGINE")
+                    .setMessage("Mobile-first 3D scene and animation editor.\n\n"
+                        + "Native C++ engine • OpenGL ES 3 • ARMv7 Android")
+                    .setPositiveButton("CLOSE", null)
+                    .show();
+            }
+            return true;
+        });
+        popup.show();
     }
 
     private View buildToolbar() {
