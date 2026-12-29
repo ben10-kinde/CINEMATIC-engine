@@ -263,13 +263,17 @@ public final class MainActivity extends Activity {
             final int axisIndex = axis;
             TextView axisLabel = label(axes[axis], 10, 0xFF72B5FF);
             axisLabel.setGravity(Gravity.CENTER);
-            bar.addView(axisLabel, new LinearLayout.LayoutParams(dp(18), dp(28)));
+            bar.addView(axisLabel, new LinearLayout.LayoutParams(dp(14), dp(28)));
             Button negative = toolButton("−", false);
             negative.setTextSize(12);
+            negative.setMinHeight(0);
+            negative.setMinimumHeight(0);
             negative.setOnClickListener(v -> applyAxisDelta(axisIndex, -1.0f));
-            bar.addView(negative, new LinearLayout.LayoutParams(dp(30), dp(28)));
+            bar.addView(negative, new LinearLayout.LayoutParams(dp(24), dp(28)));
             Button positive = toolButton("+", false);
             positive.setTextSize(12);
+            positive.setMinHeight(0);
+            positive.setMinimumHeight(0);
             positive.setOnClickListener(v -> applyAxisDelta(axisIndex, 1.0f));
             bar.addView(positive, new LinearLayout.LayoutParams(dp(30), dp(28)));
             if (axis < 2) {
