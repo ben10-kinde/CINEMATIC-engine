@@ -26,7 +26,8 @@ CINEMATIC/
 │   ├── gpu_resources/        # buffers, textures, lifetime and capability checks
 │   ├── input/                # normalized input events and gestures
 │   ├── audio/                # audio assets, playback and spatialization
-│   └── scripting/            # runtime, bindings, task execution
+│   ├── scripting/            # runtime and bindings
+│   └── task_system/          # bounded background jobs, cancellation and progress
 ├── editor/
 │   ├── viewport/             # camera, picking, render presentation
 │   ├── timeline/             # tracks, clips, keys, markers and playback
@@ -109,6 +110,7 @@ The repository currently uses a compact C++ layout rather than the logical folde
 |---|---|
 | Engine core / scene | `scene.*`, `math.hpp`, `transform.hpp`, `project.*`, `resource_manager.*` |
 | Renderer | `render_queue.*`, `render_graph.*`, `scene_renderer.*`, `platform/android/gles_renderer.*` |
+| Task orchestration | `task_system.*` — bounded worker pool, cancellation, progress and failure capture |
 | Materials / lighting | `material.*`, `lighting.hpp` |
 | Physics | `physics.*`, `advanced_simulation.*` |
 | Geometry / GPU | `mesh.*`, `mesh_operations.*`, `geometry_system.*`, `gpu_resources.*`, `graphics_foundation.*` |
