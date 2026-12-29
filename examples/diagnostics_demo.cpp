@@ -10,7 +10,7 @@ using namespace cinematic;
 
 static void check(bool condition, const char* message) {
     if (!condition) {
-        std::cerr << "FAILED: " << message << '\\n';
+        std::cerr << "FAILED: " << message << std::endl;
         std::exit(1);
     }
 }
@@ -63,6 +63,6 @@ int main() {
     check(concurrent.size() == 0, "clear removes retained entries");
     check(concurrent.droppedCount() == 0,
           "clear preserves lifetime drop count");
-    std::cout << "Diagnostics regression checks passed\\n";
+    std::cout << "Diagnostics regression checks passed" << std::endl;
     return 0;
 }
