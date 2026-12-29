@@ -8,8 +8,8 @@ android {
         applicationId 'com.cinematic.engine'
         minSdk 23
         targetSdk 28
-        versionCode 180
-        versionName '1.8.0'
+        versionCode 190
+        versionName '1.9.0'
         ndk { abiFilters 'armeabi-v7a' }
         externalNativeBuild {
             cmake { cppFlags '-std=c++20 -O2' }
