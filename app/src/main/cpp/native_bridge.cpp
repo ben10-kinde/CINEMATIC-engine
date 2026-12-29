@@ -935,7 +935,19 @@ Java_com_cinematic_engine_NativeBridge_getSelectedProperties(
            << " | Children: " << properties.childCount
            << " | Parent: " << properties.parent
            << " | Mesh: " << properties.meshAsset
-           << " | Material: " << properties.material;
+           << " | Material: " << properties.material
+           << "\\nPosition: "
+           << properties.transform.position.x << ", "
+           << properties.transform.position.y << ", "
+           << properties.transform.position.z
+           << "\\nRotation: "
+           << properties.transform.rotationEuler.x << ", "
+           << properties.transform.rotationEuler.y << ", "
+           << properties.transform.rotationEuler.z
+           << "\\nScale: "
+           << properties.transform.scale.x << ", "
+           << properties.transform.scale.y << ", "
+           << properties.transform.scale.z;
 
     const std::string value = output.str();
     return env->NewStringUTF(value.c_str());
