@@ -75,6 +75,14 @@ int main() {
     check(terrain.biomeAt(10, 10) <= Biome::Snow,
           "terrain biome classification");
 
+    TerrainConfig maximumResolution = tc;
+    maximumResolution.width = 128;
+    maximumResolution.depth = 128;
+    ProceduralTerrain maximumTerrain(maximumResolution);
+    check(maximumTerrain.generate(), "maximum supported terrain resolution");
+    check(maximumTerrain.vertexCount() == 128 * 128,
+          "maximum terrain vertex count");
+
     TerrainConfig invalid = tc;
     invalid.width = 1;
     terrain.setConfig(invalid);
