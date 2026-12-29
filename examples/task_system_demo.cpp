@@ -61,7 +61,7 @@ int main() {
     check(!tasks.submit("", [](const TaskContext&) {}).valid(),
           "reject unnamed task");
     tasks.shutdown();
-    check(!tasks.submit("after-shutdown", [](const TaskContext&) {}),
+    check(!tasks.submit("after-shutdown", [](const TaskContext&) {}).valid(),
           "reject work after shutdown");
 
     std::cout << "TASK SYSTEM: ALL CHECKS PASSED\n";
