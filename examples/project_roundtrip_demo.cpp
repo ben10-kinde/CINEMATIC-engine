@@ -151,7 +151,7 @@ int main() {
         Project invalidVfx = source;
         invalidVfx.vfxEmitter.maximumParticles = 257;
         if (invalidVfx.valid() || invalidVfx.save(path)) {
-            std::cerr << "Invalid VFX settings validation failed.\\n";
+            std::cerr << "Invalid VFX settings validation failed.\n";
             return 17;
         }
     }
