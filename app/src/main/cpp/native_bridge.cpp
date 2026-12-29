@@ -55,6 +55,7 @@ static cinematic::Mesh activeRigBindMesh;
 static std::vector<cinematic::Transform> activeRigPose;
 static cinematic::MeshAssetId activeRigMeshId = 0;
 static cinematic::EntityId activeRigEntity = 0;
+static std::uint64_t activeRigGeneration = 0;
 
 
 static cinematic::Mesh makeSphere(
@@ -282,6 +283,7 @@ static bool createDefaultScene() {
     activeRigPose.clear();
     activeRigMeshId = 0;
     activeRigEntity = 0;
+    ++activeRigGeneration;
     vfxEntities.clear();
     vfxEmitter.clear();
     vfxEmitter.setEnabled(false);
@@ -1254,6 +1256,7 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     activeRigBindMesh = *stored;
     activeRigMeshId = node->meshAsset;
     activeRigEntity = selectedEntity;
+    ++activeRigGeneration;
     activeRigPose.clear();
     for (const auto& bone : activeRig.bones)
         activeRigPose.push_back(bone.bindLocal);
@@ -1461,6 +1464,7 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     activeRigPose.clear();
     activeRigMeshId = 0;
     activeRigEntity = 0;
+    ++activeRigGeneration;
     meshLibrary = std::move(parsed.meshes);
     materialLibrary = std::move(parsed.materials);
     defaultMaterial = materialLibrary.all().empty() ? 0 : materialLibrary.all().front().id;
@@ -1513,8 +1517,10 @@ Java_com_cinematic_engine_NativeBridge_getRigHierarchy(JNIEnv* env, jclass) {
 }
 
 static bool applyRigBoneRotationSnapshot(std::size_t boneIndex,
-                                            const cinematic::Vec3& rotation) {
-    if (boneIndex >= activeRigPose.size()) return false;
+                                            const cinematic::Vec3& rotation,
+                                            std::uint64_t generation) {
+    if (generation != activeRigGeneration || !scene.find(activeRigEntity) ||
+        boneIndex >= activeRigPose.size()) return false;
     activeRigPose[boneIndex].rotationEuler = rotation;
     cinematic::Mesh deformed;
     if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig,
@@ -1534,13 +1540,14 @@ Java_com_cinematic_engine_NativeBridge_setRigBoneRotation(
     const auto index = static_cast<std::size_t>(boneIndex);
     const cinematic::Vec3 before = activeRigPose[index].rotationEuler;
     const cinematic::Vec3 after{x, y, z};
+    const std::uint64_t generation = activeRigGeneration;
     cinematic::EditorCommand command;
     command.label = "Rotate rig bone";
-    command.redo = [index, after]() {
-        return applyRigBoneRotationSnapshot(index, after);
+    command.redo = [index, after, generation]() {
+        return applyRigBoneRotationSnapshot(index, after, generation);
     };
-    command.undo = [index, before]() {
-        return applyRigBoneRotationSnapshot(index, before);
+    command.undo = [index, before, generation]() {
+        return applyRigBoneRotationSnapshot(index, before, generation);
     };
     return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
 }
