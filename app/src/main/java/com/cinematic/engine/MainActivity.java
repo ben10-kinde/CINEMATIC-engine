@@ -989,14 +989,13 @@ public final class MainActivity extends Activity {
                             if (part.equals("..") || part.equals("."))
                                 throw new IOException("Unsafe project archive path");
                         }
-                        String normalized = name.endsWith("/") ?
-                            name.substring(0, name.length() - 1) : name;
-                        if (!paths.add(normalized))
-                            throw new IOException("Duplicate project archive entry");
                         File target = new File(staging, name);
                         String rootPath = staging.getCanonicalPath() + File.separator;
-                        if (!target.getCanonicalPath().startsWith(rootPath))
+                        String canonicalPath = target.getCanonicalPath();
+                        if (!canonicalPath.startsWith(rootPath))
                             throw new IOException("Project archive path escapes staging directory");
+                        if (!paths.add(canonicalPath))
+                            throw new IOException("Duplicate project archive entry");
                         if (entry.isDirectory()) {
                             if (!target.mkdirs() && !target.isDirectory())
                                 throw new IOException("Could not create project directory");
