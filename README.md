@@ -20,7 +20,7 @@ The Android app is a landscape editor with a native GLES viewport and the follow
 - Create a procedural eleven-bone humanoid with normalized skin weights, edit individual bone rotations in the rig editor, preview CPU-skinned deformation, solve left/right two-bone arm IK, create and select named animation clips, record rig pose keyframes on the timeline, and undo/redo bone edits.
 - Create procedural terrain.
 - Edit selected material base color, roughness, and metallic response.
-- Set directional-light intensity and configure particle emission rate, lifetime, size, gravity, velocity and mobile-safe particle cap, with live preview and burst controls.
+- Set directional-light intensity and configure particle emission rate, lifetime, size, gravity, velocity and mobile-safe particle cap, with live preview and burst controls; VFX settings are stored with the project.
 - Add transform keyframes, play/pause the timeline, and scrub frames.
 - Import Wavefront OBJ meshes (positions, normals, UVs and polygon faces) and export the selected mesh as OBJ through Android's document picker. OBJ material-library and texture-file import is not included.
 - Browse mesh assets, inspect runtime status and native diagnostic logs in the console, save/load a project package in app-private storage, and import/export project ZIP archives through Android's document picker with bounded extraction and path-traversal checks.
