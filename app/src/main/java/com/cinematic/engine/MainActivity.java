@@ -84,6 +84,8 @@ public final class MainActivity extends Activity {
         bar.addView(logo, new LinearLayout.LayoutParams(0, -1, 1));
         TextView menus = label("File   Edit   Create   View   Help", 11, MUTED);
         bar.addView(menus);
+        status = label("READY", 10, 0xFF4DDB87);
+        bar.addView(status);
         TextView version = label("   ● v1.1.0", 11, 0xFF4DDB87);
         bar.addView(version);
         return bar;
@@ -252,6 +254,13 @@ public final class MainActivity extends Activity {
         row.setPadding(dp(5), dp(5), dp(2), dp(5));
         if (selected) row.setBackgroundColor(0xFF245A99);
         return row;
+    }
+
+    private void addUnavailable(LinearLayout panel, String name) {
+        Button button = actionButton(name, false);
+        button.setEnabled(false);
+        button.setAlpha(0.48f);
+        panel.addView(button);
     }
 
     private TextView section(String name) {
