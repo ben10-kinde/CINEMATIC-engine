@@ -65,3 +65,8 @@ Not yet complete as Android editor workflows: full skeletal rig/weight-paint edi
 ## Diagnostics
 
 The diagnostics foundation provides a bounded, thread-safe log buffer with severity, category and message filtering. It is suitable as the data source for the editor console; the interactive console UI remains a separate integration task.
+
+
+## Skeleton retargeting
+
+The portable animation foundation includes a validated, name-based skeleton mapping and local-pose retargeter. It applies source bind-pose deltas to matching target bones, preserves target-only bones at bind pose, reports unmatched bones, and rejects ambiguous names or invalid transforms. It is a baseline retargeting layer; limb-length correction, IK fitting, and an interactive retargeting editor remain separate work.
