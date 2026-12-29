@@ -42,7 +42,6 @@ static std::unordered_map<cinematic::MeshAssetId,
 static cinematic::EntityId selectedEntity = 0;
 static cinematic::MaterialId defaultMaterial = 0;
 static int editMode = 0;
-static int meshSelectionMode = -1;
 static int viewWidth = 1;
 static int viewHeight = 1;
 static bool ready = false;
@@ -472,12 +471,6 @@ Java_com_cinematic_engine_NativeBridge_pickViewport(
     return pickViewport(x, y, selectionMode) ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_com_cinematic_engine_NativeBridge_setMeshSelectionMode(
-    JNIEnv*, jclass, jint selectionMode) {
-    meshSelectionMode =
-        selectionMode >= -1 && selectionMode <= 2 ? selectionMode : -1;
-}
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_setEditMode(
