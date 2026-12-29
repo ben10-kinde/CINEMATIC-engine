@@ -2,6 +2,7 @@
 #include <unordered_map>
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <string>
 #include <utility>
 
@@ -43,6 +44,7 @@ static int editMode = 0;
 static int viewWidth = 1;
 static int viewHeight = 1;
 static bool ready = false;
+static std::chrono::steady_clock::time_point lastRenderTime{};
 
 static cinematic::Mesh makeSphere(
     const std::string& name, float radius = 1.0f) {
@@ -373,6 +375,8 @@ Java_com_cinematic_engine_NativeBridge_init(JNIEnv*, jclass) {
         5.0f, 0.35f, 0.18f, fogColor,
         0.015f, 1.08f, 1.10f);
 
+    lastRenderTime = std::chrono::steady_clock::now();
+    transformTimeline.setDuration(300.0f);
     ready = true;
     if (!createDefaultScene()) {
         ready = false;
@@ -394,6 +398,15 @@ Java_com_cinematic_engine_NativeBridge_resize(
 extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_render(JNIEnv*, jclass) {
     if (!ready) return;
+
+    const auto now = std::chrono::steady_clock::now();
+    float deltaSeconds = std::chrono::duration<float>(now - lastRenderTime).count();
+    lastRenderTime = now;
+    if (!std::isfinite(deltaSeconds) || deltaSeconds < 0.0f)
+        deltaSeconds = 0.0f;
+    deltaSeconds = std::min(deltaSeconds, 0.1f);
+    if (transformTimeline.playing())
+        transformTimeline.advance(deltaSeconds, scene);
 
     renderer.beginFrame();
 
