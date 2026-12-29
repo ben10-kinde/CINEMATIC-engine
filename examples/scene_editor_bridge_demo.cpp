@@ -32,11 +32,15 @@ int main() {
     if (hierarchy.size() != 2)
         return 3;
 
-    if (!bridge.selectSceneEntities({first, second}))
+    if (bridge.selectSceneEntities({first, first}))
         return 4;
+    if (bridge.selectSceneEntities({}))
+        return 5;
+    if (!bridge.selectSceneEntities({first, second}))
+        return 6;
 
     if (!bridge.selectionMatchesScene())
-        return 5;
+        return 7;
 
     EditorTransformDelta delta;
     delta.translation = {2.0f, 3.0f, 4.0f};
@@ -44,7 +48,7 @@ int main() {
     if (!bridge.applyGroupTransform(
             EditorPivotMode::MedianPoint,
             delta))
-        return 6;
+        return 8;
 
     const SceneNode* a = scene.find(first);
     const SceneNode* b = scene.find(second);
@@ -52,10 +56,10 @@ int main() {
     if (!a || !b ||
         !near(a->transform.position.x, 2.0f) ||
         !near(b->transform.position.y, 3.0f))
-        return 7;
+        return 9;
 
     if (!editor.undo())
-        return 8;
+        return 10;
 
     a = scene.find(first);
     b = scene.find(second);
@@ -63,31 +67,31 @@ int main() {
     if (!a || !b ||
         !near(a->transform.position.x, 0.0f) ||
         !near(b->transform.position.y, 0.0f))
-        return 9;
+        return 11;
 
     if (!editor.redo())
-        return 10;
+        return 12;
 
     if (!bridge.reparentSceneEntity(second, first))
-        return 11;
+        return 13;
 
     if (scene.find(second)->parent != first ||
         !hierarchy.isAncestor(first, second))
-        return 12;
+        return 14;
 
     if (!editor.undo())
-        return 13;
+        return 15;
 
     if (scene.find(second)->parent != 0 ||
         hierarchy.isAncestor(first, second))
-        return 14;
+        return 16;
 
     if (!editor.redo())
-        return 15;
+        return 17;
 
     if (scene.find(second)->parent != first ||
         !bridge.selectionMatchesScene())
-        return 16;
+        return 18;
 
     std::cout
         << "Scene editor bridge integration passed\n"
