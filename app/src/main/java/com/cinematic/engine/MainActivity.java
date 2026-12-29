@@ -265,11 +265,11 @@ public final class MainActivity extends Activity {
             Button b = toolButton(tab, tab.startsWith("▣"));
             b.setOnClickListener(v -> {
                 if (tab.contains("CONSOLE")) {
-                    Toast.makeText(this, "Console: native engine status is shown above.", Toast.LENGTH_SHORT).show();
+                    showConsole();
                 } else if (tab.contains("ASSET")) {
                     showAssetBrowser();
                 } else if (tab.contains("PROJECT")) {
-                    Toast.makeText(this, "Project package system is linked; project browser UI is not yet connected.", Toast.LENGTH_SHORT).show();
+                    showProjectSettings();
                 } else if (tab.contains("TIMELINE")) {
                     Toast.makeText(this, "Timeline dock is directly above.", Toast.LENGTH_SHORT).show();
                 }
@@ -456,6 +456,61 @@ public final class MainActivity extends Activity {
                     .show();
             });
         });
+    }
+
+    private void showConsole() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String name = NativeBridge.getSelectedName();
+            final String properties = NativeBridge.getSelectedProperties();
+            final String hierarchy = NativeBridge.getSceneHierarchy();
+            final String assets = NativeBridge.getAssetList();
+            final float frame = NativeBridge.getTimelineFrame();
+            runOnUiThread(() -> {
+                int objects = hierarchy == null || hierarchy.isEmpty()
+                    ? 0 : hierarchy.split("\\n").length;
+                int meshAssets = assets == null || assets.isEmpty()
+                    ? 0 : assets.split("\\n").length;
+                String report = "RUNTIME STATUS: " + (name == null ? "Unavailable" : "Ready")
+                    + "\\nRenderer: OpenGL ES 3"
+                    + "\\nSelected: " + name
+                    + "\\nScene nodes: " + objects
+                    + "\\nMesh assets: " + meshAssets
+                    + "\\nTimeline frame: " + Math.round(frame)
+                    + "\\n\\nSELECTED OBJECT\\n" + properties;
+                new AlertDialog.Builder(this)
+                    .setTitle("ENGINE CONSOLE")
+                    .setMessage(report)
+                    .setPositiveButton("CLOSE", null)
+                    .show();
+            });
+        });
+    }
+
+    private void showProjectSettings() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(8), dp(14), dp(8));
+        TextView location = label(
+            "Project storage\\n" + getFilesDir().getAbsolutePath() +
+            "/CINEMATIC_Project", 12, TEXT);
+        location.setPadding(0, dp(8), 0, dp(12));
+        content.addView(location);
+        TextView format = label("Native project package • scene, mesh and material data",
+            11, MUTED);
+        format.setPadding(0, 0, 0, dp(12));
+        content.addView(format);
+        Button save = actionButton("SAVE CURRENT PROJECT", true);
+        save.setOnClickListener(v -> saveProject());
+        content.addView(save);
+        Button load = actionButton("LOAD SAVED PROJECT", false);
+        load.setOnClickListener(v -> loadProject());
+        content.addView(load);
+        new AlertDialog.Builder(this)
+            .setTitle("PROJECT SETTINGS")
+            .setView(content)
+            .setPositiveButton("CLOSE", null)
+            .show();
     }
 
     private void showAssetBrowser() {
