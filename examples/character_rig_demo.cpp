@@ -9,7 +9,7 @@ using namespace cinematic;
 int main() {
     Mesh character=makeStylizedHumanoid();
     Skeleton rig=makeStylizedHumanoidSkeleton();
-    assert(character.valid() && rig.valid() && rig.bones.size()==9);
+    assert(character.valid() && rig.valid() && rig.bones.size()==11);
     assert(bindMeshToSkeleton(character,rig));
     for(const auto& v:character.vertices) {
         assert(v.skin.count>0 && v.skin.count<=4);
