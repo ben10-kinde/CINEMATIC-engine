@@ -42,6 +42,9 @@ static cinematic::SceneEditorBridge sceneEditorBridge(
 static cinematic::ScriptingSystem scriptingSystem;
 static bool scriptingInitialized = false;
 static bool initializeScriptConsole();
+static bool ensureVfxAssets();
+static void updateVfx();
+static void clearVfxEntities(bool synchronize);
 static cinematic::MeshAssetLibrary meshLibrary;
 static cinematic::MaterialLibrary materialLibrary;
 static cinematic::SceneRenderFrame renderFrame;
@@ -346,7 +349,7 @@ static bool initializeScriptConsole() {
         !registerCommand("stop_vfx", 2,
         [](cinematic::ScriptInstance&, const auto& args) {
             if (!args.empty()) return false;
-            if (vfxEnabled) clearVfxEntities();
+            if (vfxEnabled) clearVfxEntities(true);
             return true;
         }) ||
         !registerCommand("burst_particles", 2,
