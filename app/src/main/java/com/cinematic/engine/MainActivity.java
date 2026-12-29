@@ -401,6 +401,26 @@ public final class MainActivity extends Activity {
         Button groupTransform = actionButton("GROUP TRANSFORM", false);
         groupTransform.setOnClickListener(v -> showGroupTransformDialog());
         panel.addView(groupTransform);
+        Button groupSelected = actionButton("GROUP SELECTED", false);
+        groupSelected.setOnClickListener(v -> {
+            if (view == null) return;
+            view.queueEvent(() -> {
+                final long groupId = NativeBridge.groupSelectedSceneEntities();
+                runOnUiThread(() -> {
+                    if (groupId > 0) {
+                        multiSelectedEntities.clear();
+                        if (multiSelectEnabled) multiSelectedEntities.add(groupId);
+                    }
+                });
+                refreshStatusOnGlThread();
+                refreshPropertiesOnGlThread();
+                if (groupId == 0) runOnUiThread(() ->
+                    Toast.makeText(this,
+                        "Select two or more sibling objects to group",
+                        Toast.LENGTH_LONG).show());
+            });
+        });
+        panel.addView(groupSelected);
         panel.addView(new View(this), new LinearLayout.LayoutParams(1, dp(5)));
         Button next = actionButton("SELECT NEXT OBJECT", true);
         next.setOnClickListener(v -> runNative(() -> NativeBridge.selectNext()));
@@ -1968,6 +1988,7 @@ public final class MainActivity extends Activity {
         popup.getMenu().add("Rename");
         popup.getMenu().add("Duplicate");
         popup.getMenu().add("Reparent");
+        popup.getMenu().add("Ungroup");
         popup.getMenu().add("Delete");
         popup.setOnMenuItemClickListener(item -> {
             String action = item.getTitle().toString();
@@ -2009,6 +2030,17 @@ public final class MainActivity extends Activity {
                 });
             } else if (action.equals("Reparent")) {
                 showReparentDialog(entityId);
+            } else if (action.equals("Ungroup")) {
+                if (view != null) view.queueEvent(() -> {
+                    final boolean ungrouped = NativeBridge.ungroupSceneEntity(entityId);
+                    runOnUiThread(() -> multiSelectedEntities.clear());
+                    refreshStatusOnGlThread();
+                    refreshPropertiesOnGlThread();
+                    if (!ungrouped) runOnUiThread(() ->
+                        Toast.makeText(this,
+                            "Ungroup failed; select a group with children",
+                            Toast.LENGTH_LONG).show());
+                });
             } else if (action.equals("Delete")) {
                 new AlertDialog.Builder(this)
                     .setTitle("DELETE SCENE OBJECT")
