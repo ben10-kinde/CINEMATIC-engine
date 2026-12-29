@@ -57,6 +57,8 @@ public final class MainActivity extends Activity {
     private TextView status;
     private TextView inspector;
     private TextView frameLabel;
+    private TextView projectionLabel;
+    private int projectionMode = 0;
     private LinearLayout hierarchyContent;
     private int mode = 3;
     private int meshSelectionMode = -1;
@@ -90,13 +92,14 @@ public final class MainActivity extends Activity {
         viewport.setBackgroundColor(0xFF080D14);
         view = new EngineView();
         viewport.addView(view, new FrameLayout.LayoutParams(-1, -1));
-        TextView perspective = label("PERSPECTIVE  ▾", 11, TEXT);
-        perspective.setPadding(dp(9), dp(5), dp(9), dp(5));
-        perspective.setBackgroundColor(0xCC182638);
+        projectionLabel = label("PERSPECTIVE  ▾", 11, TEXT);
+        projectionLabel.setPadding(dp(9), dp(5), dp(9), dp(5));
+        projectionLabel.setBackgroundColor(0xCC182638);
+        projectionLabel.setOnClickListener(v -> showCameraProjectionMenu(v));
         FrameLayout.LayoutParams perspectiveParams = new FrameLayout.LayoutParams(
             -2, -2, Gravity.TOP | Gravity.LEFT);
         perspectiveParams.setMargins(dp(7), dp(7), 0, 0);
-        viewport.addView(perspective, perspectiveParams);
+        viewport.addView(projectionLabel, perspectiveParams);
         FrameLayout.LayoutParams axisParams = new FrameLayout.LayoutParams(
             -2, dp(34), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         axisParams.setMargins(dp(4), 0, dp(4), dp(6));
@@ -200,6 +203,32 @@ public final class MainActivity extends Activity {
                     .setPositiveButton("CLOSE", null)
                     .show();
             }
+            return true;
+        });
+        popup.show();
+    }
+
+    private void showCameraProjectionMenu(View anchor) {
+        PopupMenu popup = new PopupMenu(this, anchor);
+        popup.getMenu().add("Perspective");
+        popup.getMenu().add("Orthographic");
+        popup.setOnMenuItemClickListener(item -> {
+            final int requested = item.getTitle().toString().equals("Orthographic") ? 1 : 0;
+            if (view == null) return true;
+            view.queueEvent(() -> {
+                final boolean applied = NativeBridge.setCameraProjection(requested);
+                runOnUiThread(() -> {
+                    if (!applied) {
+                        Toast.makeText(this, "Camera projection change failed",
+                            Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    projectionMode = requested;
+                    if (projectionLabel != null)
+                        projectionLabel.setText(requested == 1 ?
+                            "ORTHOGRAPHIC  ▾" : "PERSPECTIVE  ▾");
+                });
+            });
             return true;
         });
         popup.show();
