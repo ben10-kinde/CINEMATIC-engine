@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 
 using namespace cinematic;
 
@@ -57,7 +58,7 @@ int main() {
 
     check(tasks.forget(first), "forget completed task");
     check(!tasks.get(first, snapshot), "forgotten task is unavailable");
-    check(!tasks.submit("", [](const TaskContext&) {}),
+    check(!tasks.submit("", [](const TaskContext&) {}).valid(),
           "reject unnamed task");
     tasks.shutdown();
     check(!tasks.submit("after-shutdown", [](const TaskContext&) {}),
