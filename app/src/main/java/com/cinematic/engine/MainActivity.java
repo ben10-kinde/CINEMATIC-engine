@@ -11,10 +11,14 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.SeekBar;
 
 public final class MainActivity extends Activity {
     private EngineView view;
     private TextView status;
+    private TextView properties;
+    private TextView frameStatus;
+    private SeekBar timelineSeek;
     private int mode = 0;
     private boolean facePickMode = false;
 
@@ -167,6 +171,42 @@ public final class MainActivity extends Activity {
 
         top.addView(modelling);
 
+        LinearLayout timeline = new LinearLayout(this);
+        timeline.setGravity(Gravity.CENTER_VERTICAL);
+        timeline.setOrientation(LinearLayout.HORIZONTAL);
+        Button keyframe = makeButton("KEY");
+        keyframe.setOnClickListener(v -> view.queueEvent(() -> {
+            NativeBridge.addTransformKeyframe();
+            refreshStatusOnGlThread();
+        }));
+        timeline.addView(keyframe);
+        Button play = makeButton("PLAY");
+        play.setOnClickListener(v -> view.queueEvent(NativeBridge::playTimeline));
+        timeline.addView(play);
+        Button pause = makeButton("PAUSE");
+        pause.setOnClickListener(v -> view.queueEvent(NativeBridge::pauseTimeline));
+        timeline.addView(pause);
+        frameStatus = new TextView(this);
+        frameStatus.setTextColor(Color.WHITE);
+        frameStatus.setTextSize(10);
+        frameStatus.setText("F 0");
+        timeline.addView(frameStatus);
+        timelineSeek = new SeekBar(this);
+        timelineSeek.setMax(300);
+        timelineSeek.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
+        timelineSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                if (fromUser) view.queueEvent(() -> {
+                    NativeBridge.seekTimeline(progress);
+                    refreshStatusOnGlThread();
+                });
+                if (frameStatus != null) frameStatus.setText("F " + progress);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        timeline.addView(timelineSeek);
+        top.addView(timeline);
 
         FrameLayout.LayoutParams topParams =
             new FrameLayout.LayoutParams(
@@ -188,6 +228,12 @@ public final class MainActivity extends Activity {
         status.setGravity(Gravity.CENTER);
         status.setText("Selected: Cube | MOVE");
         bottom.addView(status);
+        properties = new TextView(this);
+        properties.setTextColor(0xFFD1D9E0);
+        properties.setTextSize(10);
+        properties.setGravity(Gravity.CENTER);
+        properties.setText("Properties: Cube");
+        bottom.addView(properties);
 
         LinearLayout axes = new LinearLayout(this);
         axes.setGravity(Gravity.CENTER);
@@ -271,10 +317,16 @@ public final class MainActivity extends Activity {
 
     private void refreshStatusOnGlThread() {
         final String name = NativeBridge.getSelectedName();
+        final String details = NativeBridge.getSelectedProperties();
+        final int frame = Math.round(NativeBridge.getTimelineFrame());
         runOnUiThread(() -> {
             if (status != null)
                 status.setText("Selected: " + name +
                     " | " + new String[]{"MOVE", "ROTATE", "SCALE"}[mode]);
+            if (properties != null) properties.setText(details);
+            if (frameStatus != null) frameStatus.setText("F " + frame);
+            if (timelineSeek != null && !timelineSeek.isPressed())
+                timelineSeek.setProgress(Math.max(0, Math.min(300, frame)));
         });
     }
 
