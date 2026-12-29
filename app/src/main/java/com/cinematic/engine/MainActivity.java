@@ -365,9 +365,14 @@ public final class MainActivity extends Activity {
         multiSelectButton = actionButton("MULTI SELECT", false);
         multiSelectButton.setOnClickListener(v -> {
             multiSelectEnabled = !multiSelectEnabled;
-            if (!multiSelectEnabled) multiSelectedEntities.clear();
+            final Long primary = multiSelectEnabled || multiSelectedEntities.isEmpty()
+                ? null : multiSelectedEntities.iterator().next();
+            multiSelectedEntities.clear();
             multiSelectButton.setText(multiSelectEnabled ? "MULTI SELECT: ON" :
                 "MULTI SELECT");
+            if (primary != null && view != null)
+                view.queueEvent(() -> NativeBridge.selectSceneEntity(primary));
+            refreshProperties();
         });
         selectionActions.addView(multiSelectButton,
             new LinearLayout.LayoutParams(0, dp(32), 1));
@@ -1888,13 +1893,21 @@ public final class MainActivity extends Activity {
 
                 String icon = kind == 1 ? "◇ " : kind == 2 ? "◉ " :
                     kind == 3 ? "☀ " : "◈ ";
-                Button item = toolButton(icon + fields[2], false);
+                String selectionMark = multiSelectEnabled
+                    ? (multiSelectedEntities.contains(entityId) ? "☑ " : "☐ ") : "";
+                Button item = toolButton(selectionMark + icon + fields[2], false);
                 item.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
                 item.setTextSize(10);
                 item.setPadding(dp(parentId == 0 ? 5 : 14), 0, dp(3), 0);
                 item.setOnClickListener(v -> {
                     if (view == null) return;
                     if (multiSelectEnabled) {
+                        if (!multiSelectedEntities.contains(entityId) &&
+                            multiSelectedEntities.size() >= 64) {
+                            Toast.makeText(this, "Select up to 64 scene objects",
+                                Toast.LENGTH_SHORT).show();
+                            return;
+                        }
                         if (!multiSelectedEntities.add(entityId))
                             multiSelectedEntities.remove(entityId);
                         final long[] selectedIds = new long[multiSelectedEntities.size()];
