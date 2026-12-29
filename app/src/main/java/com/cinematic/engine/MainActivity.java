@@ -36,7 +36,7 @@ public final class MainActivity extends Activity {
     private TextView frameLabel;
     private LinearLayout hierarchyContent;
     private int mode = 3;
-    private boolean facePickMode = false;
+    private int meshSelectionMode = -1;
     private boolean timelinePlaying = false;
     private SeekBar timelineScrubber;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -361,10 +361,35 @@ public final class MainActivity extends Activity {
 
     private void handleTool(String name) {
         switch (name) {
-            case "SELECT": mode = 3; refreshProperties(); break;
-            case "MOVE": mode = 0; view.queueEvent(() -> NativeBridge.setEditMode(0)); break;
-            case "ROTATE": mode = 1; view.queueEvent(() -> NativeBridge.setEditMode(1)); break;
-            case "SCALE": mode = 2; view.queueEvent(() -> NativeBridge.setEditMode(2)); break;
+            case "SELECT":
+                mode = 3;
+                meshSelectionMode = -1;
+                view.queueEvent(() -> NativeBridge.setMeshSelectionMode(-1));
+                break;
+            case "MOVE":
+                mode = 0;
+                meshSelectionMode = -1;
+                view.queueEvent(() -> {
+                    NativeBridge.setEditMode(0);
+                    NativeBridge.setMeshSelectionMode(-1);
+                });
+                break;
+            case "ROTATE":
+                mode = 1;
+                meshSelectionMode = -1;
+                view.queueEvent(() -> {
+                    NativeBridge.setEditMode(1);
+                    NativeBridge.setMeshSelectionMode(-1);
+                });
+                break;
+            case "SCALE":
+                mode = 2;
+                meshSelectionMode = -1;
+                view.queueEvent(() -> {
+                    NativeBridge.setEditMode(2);
+                    NativeBridge.setMeshSelectionMode(-1);
+                });
+                break;
             case "CUBE": createPrimitive(0); return;
             case "SPHERE": createPrimitive(1); return;
             case "PLANE": createPrimitive(2); return;
@@ -372,9 +397,18 @@ public final class MainActivity extends Activity {
             case "DELETE": runNative(() -> NativeBridge.deleteSelected()); return;
             case "UNDO": runNative(() -> NativeBridge.undo()); return;
             case "REDO": runNative(() -> NativeBridge.redo()); return;
-            case "VERT": facePickMode = false; runNative(() -> NativeBridge.selectMeshElement(0, 0, false)); return;
-            case "EDGE": facePickMode = false; runNative(() -> NativeBridge.selectMeshElement(1, 0, false)); return;
-            case "FACE": facePickMode = true; runNative(() -> NativeBridge.selectMeshElement(2, 0, false)); return;
+            case "VERT":
+                mode = 4; meshSelectionMode = 0;
+                view.queueEvent(() -> NativeBridge.setMeshSelectionMode(0));
+                break;
+            case "EDGE":
+                mode = 4; meshSelectionMode = 1;
+                view.queueEvent(() -> NativeBridge.setMeshSelectionMode(1));
+                break;
+            case "FACE":
+                mode = 4; meshSelectionMode = 2;
+                view.queueEvent(() -> NativeBridge.setMeshSelectionMode(2));
+                break;
             case "EXTRUDE": runNative(() -> NativeBridge.extrudeSelectedFace(0.25f)); return;
             case "INSET": runNative(() -> NativeBridge.insetSelectedFace(0.2f)); return;
             case "SUBDIV": runNative(() -> NativeBridge.subdivideSelectedMesh()); return;
@@ -588,7 +622,7 @@ public final class MainActivity extends Activity {
         final String name = NativeBridge.getSelectedName();
         runOnUiThread(() -> {
             if (status != null) status.setText("Selected: " + name + "  |  " +
-                new String[]{"MOVE", "ROTATE", "SCALE", "SELECT"}[mode]);
+                new String[]{"MOVE", "ROTATE", "SCALE", "SELECT", "MESH"}[mode]);
         });
     }
 
@@ -781,6 +815,9 @@ public final class MainActivity extends Activity {
                                     float amount = (dx - dy) * 0.005f;
                                     NativeBridge.editSelected(amount, amount, amount);
                                 }
+                                if (activeMode == 4)
+                                    NativeBridge.moveMeshSelection(
+                                        dx * 0.01f, -dy * 0.01f, 0.0f);
                                 refreshPropertiesOnGlThread();
                             });
                         }
@@ -790,9 +827,9 @@ public final class MainActivity extends Activity {
                 case MotionEvent.ACTION_UP:
                     if (dragging && !touchMoved) {
                         final float x = event.getX(), y = event.getY();
-                        final boolean faces = facePickMode;
+                        final int selectionMode = meshSelectionMode;
                         queueEvent(() -> {
-                            NativeBridge.pickViewport(x, y, faces);
+                            NativeBridge.pickViewport(x, y, selectionMode);
                             refreshStatusOnGlThread();
                             refreshPropertiesOnGlThread();
                         });
