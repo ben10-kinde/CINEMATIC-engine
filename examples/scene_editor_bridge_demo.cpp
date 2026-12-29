@@ -72,26 +72,40 @@ int main() {
     if (!editor.redo())
         return 12;
 
-    if (!bridge.reparentSceneEntity(second, first))
+    EntityId group = 0;
+    if (!bridge.createSceneEntity("Group", 0, NodeKind::Empty, group) || !group)
         return 13;
-
-    if (scene.find(second)->parent != first ||
-        !hierarchy.isAncestor(first, second))
+    if (!bridge.reparentSceneEntity(first, group) ||
+        !bridge.reparentSceneEntity(second, group))
         return 14;
-
-    if (!editor.undo())
+    if (scene.find(first)->parent != group ||
+        scene.find(second)->parent != group)
         return 15;
-
-    if (scene.find(second)->parent != 0 ||
-        hierarchy.isAncestor(first, second))
+    if (!bridge.reparentSceneEntity(first, 0) ||
+        !bridge.reparentSceneEntity(second, 0) ||
+        !bridge.deleteSceneEntity(group))
         return 16;
 
-    if (!editor.redo())
+    if (!bridge.reparentSceneEntity(second, first))
         return 17;
 
     if (scene.find(second)->parent != first ||
-        !bridge.selectionMatchesScene())
+        !hierarchy.isAncestor(first, second))
         return 18;
+
+    if (!editor.undo())
+        return 19;
+
+    if (scene.find(second)->parent != 0 ||
+        hierarchy.isAncestor(first, second))
+        return 20;
+
+    if (!editor.redo())
+        return 21;
+
+    if (scene.find(second)->parent != first ||
+        !bridge.selectionMatchesScene())
+        return 22;
 
     std::cout
         << "Scene editor bridge integration passed\n"
