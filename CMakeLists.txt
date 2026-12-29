@@ -601,6 +601,7 @@ target_include_directories(cinematic_diagnostics_foundation PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
 )
 target_compile_features(cinematic_diagnostics_foundation PUBLIC cxx_std_17)
+target_link_libraries(cinematic_diagnostics_foundation PUBLIC Threads::Threads)
 
 add_executable(cinematic_diagnostics_demo examples/diagnostics_demo.cpp)
 target_link_libraries(cinematic_diagnostics_demo PRIVATE cinematic_diagnostics_foundation)
