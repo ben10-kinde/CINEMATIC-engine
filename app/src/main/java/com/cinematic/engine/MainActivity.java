@@ -31,7 +31,7 @@ public final class MainActivity extends Activity {
     private TextView status;
     private TextView inspector;
     private TextView frameLabel;
-    private TextView hierarchyContent;
+    private LinearLayout hierarchyContent;
     private int mode = 0;
     private boolean facePickMode = false;
     private boolean timelinePlaying = false;
@@ -116,8 +116,12 @@ public final class MainActivity extends Activity {
     private View buildHierarchy() {
         LinearLayout panel = panelColumn("SCENE HIERARCHY");
         panel.addView(treeRow("▾  ◈  Scene", true));
-        hierarchyContent = label("Waiting for native scene…", 10, MUTED);
-        hierarchyContent.setPadding(dp(5), dp(5), dp(2), dp(5));
+        hierarchyContent = new LinearLayout(this);
+        hierarchyContent.setOrientation(LinearLayout.VERTICAL);
+        hierarchyContent.setPadding(dp(2), dp(5), dp(2), dp(5));
+        TextView waiting = label("Waiting for native scene…", 10, MUTED);
+        waiting.setPadding(dp(4), dp(4), dp(4), dp(4));
+        hierarchyContent.addView(waiting);
         panel.addView(hierarchyContent);
         panel.addView(new View(this), new LinearLayout.LayoutParams(1, dp(5)));
         Button next = actionButton("SELECT NEXT OBJECT", true);
@@ -466,21 +470,53 @@ public final class MainActivity extends Activity {
         final String hierarchy = NativeBridge.getSceneHierarchy();
         runOnUiThread(() -> {
             if (hierarchyContent == null) return;
+            hierarchyContent.removeAllViews();
             if (hierarchy == null || hierarchy.isEmpty()) {
-                hierarchyContent.setText("Scene is empty");
+                TextView empty = label("Scene is empty", 10, MUTED);
+                empty.setPadding(dp(4), dp(5), dp(4), dp(5));
+                hierarchyContent.addView(empty);
                 return;
             }
-            StringBuilder display = new StringBuilder();
-            String[] rows = hierarchy.split("\\n");
-            for (String row : rows) {
+
+            for (String row : hierarchy.split("\\n")) {
                 String[] fields = row.split("\\|", 4);
                 if (fields.length < 4) continue;
+
+                final long entityId;
+                final long parentId;
                 int kind = 0;
-                try { kind = Integer.parseInt(fields[3]); } catch (NumberFormatException ignored) {}
-                String icon = kind == 1 ? "◇ " : kind == 2 ? "◉ " : kind == 3 ? "☀ " : "◈ ";
-                display.append(icon).append(fields[2]).append("  #").append(fields[0]).append("\n");
+                try {
+                    entityId = Long.parseLong(fields[0]);
+                    parentId = Long.parseLong(fields[1]);
+                    kind = Integer.parseInt(fields[3]);
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+
+                String icon = kind == 1 ? "◇ " : kind == 2 ? "◉ " :
+                    kind == 3 ? "☀ " : "◈ ";
+                Button item = toolButton(icon + fields[2], false);
+                item.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+                item.setTextSize(10);
+                item.setPadding(dp(parentId == 0 ? 5 : 14), 0, dp(3), 0);
+                item.setOnClickListener(v -> {
+                    view.queueEvent(() -> {
+                        final boolean selected = NativeBridge.selectSceneEntity(entityId);
+                        refreshStatusOnGlThread();
+                        refreshPropertiesOnGlThread();
+                        if (!selected) runOnUiThread(() ->
+                            Toast.makeText(this, "Could not select scene object",
+                                Toast.LENGTH_SHORT).show());
+                    });
+                });
+                hierarchyContent.addView(item,
+                    new LinearLayout.LayoutParams(-1, dp(30)));
             }
-            hierarchyContent.setText(display.length() == 0 ? "Scene is empty" : display.toString());
+
+            if (hierarchyContent.getChildCount() == 0) {
+                TextView empty = label("No selectable scene objects", 10, MUTED);
+                hierarchyContent.addView(empty);
+            }
         });
     }
 
