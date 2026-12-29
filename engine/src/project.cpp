@@ -200,7 +200,7 @@ bool writeVfxConfig(const ParticleEmitterConfig& config,
     if (!validVfxConfig(config)) return false;
     std::ofstream out(path);
     if (!out) return false;
-    out << "CINEMATIC_VFX 1\\n"
+    out << "CINEMATIC_VFX 1\n"
         << std::setprecision(std::numeric_limits<float>::max_digits10)
         << config.emissionRate << ' ' << config.particleLifetime << ' '
         << config.particleSize << ' ' << config.maximumParticles << ' '
@@ -209,7 +209,7 @@ bool writeVfxConfig(const ParticleEmitterConfig& config,
         << config.gravity.x << ' ' << config.gravity.y << ' '
         << config.gravity.z << ' '
         << config.position.x << ' ' << config.position.y << ' '
-        << config.position.z << ' ' << config.seed << '\\n';
+        << config.position.z << ' ' << config.seed << '\n';
     return static_cast<bool>(out);
 }
 
