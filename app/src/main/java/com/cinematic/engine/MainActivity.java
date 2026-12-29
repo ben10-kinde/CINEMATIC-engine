@@ -1038,7 +1038,7 @@ public final class MainActivity extends Activity {
                 }
                 new AlertDialog.Builder(this)
                     .setTitle("PARTICLE EMITTER SETTINGS")
-                    .setMessage("Limits: 240 particles/sec, 10 sec lifetime, 512 particles.")
+                    .setMessage("Limits: 240 particles/sec, 10 sec lifetime, 256 particles.")
                     .setView(content)
                     .setNegativeButton("CANCEL", null)
                     .setPositiveButton("APPLY", (dialog, which) -> {
