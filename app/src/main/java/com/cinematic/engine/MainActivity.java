@@ -52,7 +52,7 @@ public final class MainActivity extends Activity {
         workspace.setPadding(dp(3), dp(2), dp(3), dp(2));
         root.addView(workspace, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        workspace.addView(buildHierarchy(), new LinearLayout.LayoutParams(dp(142), -1));
+        workspace.addView(wrapPanel(buildHierarchy()), new LinearLayout.LayoutParams(dp(142), -1));
 
         FrameLayout viewport = new FrameLayout(this);
         viewport.setBackgroundColor(0xFF080D14);
@@ -67,7 +67,7 @@ public final class MainActivity extends Activity {
         viewport.addView(perspective, perspectiveParams);
         workspace.addView(viewport, new LinearLayout.LayoutParams(0, -1, 1));
 
-        workspace.addView(buildInspector(), new LinearLayout.LayoutParams(dp(190), -1));
+        workspace.addView(wrapPanel(buildInspector()), new LinearLayout.LayoutParams(dp(190), -1));
 
         root.addView(buildTimeline(), new LinearLayout.LayoutParams(-1, dp(112)));
         root.addView(buildBottomNavigation(), new LinearLayout.LayoutParams(-1, dp(34)));
@@ -245,6 +245,14 @@ public final class MainActivity extends Activity {
             nav.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
         }
         return nav;
+    }
+
+    private ScrollView wrapPanel(View content) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(content);
+        return scroll;
     }
 
     private LinearLayout panelColumn(String title) {
