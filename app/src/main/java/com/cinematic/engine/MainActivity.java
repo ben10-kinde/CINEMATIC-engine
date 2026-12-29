@@ -407,7 +407,7 @@ public final class MainActivity extends Activity {
                 int kind = 0;
                 try { kind = Integer.parseInt(fields[3]); } catch (NumberFormatException ignored) {}
                 String icon = kind == 1 ? "◇ " : kind == 2 ? "◉ " : kind == 3 ? "☀ " : "◈ ";
-                display.append(icon).append(fields[2]).append("  #").append(fields[0]).append("\\n");
+                display.append(icon).append(fields[2]).append("  #").append(fields[0]).append("\n");
             }
             hierarchyContent.setText(display.length() == 0 ? "Scene is empty" : display.toString());
         });
