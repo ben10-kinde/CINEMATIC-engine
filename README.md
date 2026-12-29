@@ -106,3 +106,10 @@ a procedural layout tool, not a cloud or machine-learning scene generator.
 The viewport projection menu also provides Front, Back, Left, Right, Top, and
 Bottom camera presets. Presets change the orbit camera orientation without
 changing the current target or zoom distance.
+
+
+## Android asset browser
+
+The project asset browser includes live text filtering by asset name or ID and
+shows matching mesh vertex and face counts. OBJ import and selected-mesh export
+remain available from the same panel.

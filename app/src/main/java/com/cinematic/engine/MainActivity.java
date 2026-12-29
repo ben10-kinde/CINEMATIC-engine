@@ -1356,22 +1356,67 @@ public final class MainActivity extends Activity {
         view.queueEvent(() -> {
             final String assets = NativeBridge.getAssetList();
             runOnUiThread(() -> {
-                StringBuilder content = new StringBuilder();
-                if (assets == null || assets.isEmpty()) {
-                    content.append("No mesh assets in this project.");
-                } else {
-                    for (String row : assets.split("\n")) {
+                LinearLayout content = new LinearLayout(this);
+                content.setOrientation(LinearLayout.VERTICAL);
+                content.setPadding(dp(12), dp(6), dp(12), dp(4));
+
+                EditText search = new EditText(this);
+                search.setSingleLine(true);
+                search.setTextColor(TEXT);
+                search.setHint("Search asset name or ID");
+                content.addView(search, new LinearLayout.LayoutParams(-1, dp(44)));
+
+                TextView list = label("", 11, TEXT);
+                list.setGravity(Gravity.TOP | Gravity.LEFT);
+                list.setPadding(dp(5), dp(8), dp(5), dp(8));
+                android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+                scroll.addView(list);
+                content.addView(scroll, new LinearLayout.LayoutParams(-1, dp(155)));
+
+                final String[] rows = assets == null || assets.isEmpty()
+                    ? new String[0] : assets.split("\\n");
+                final Runnable refresh = () -> {
+                    String query = search.getText().toString().trim()
+                        .toLowerCase(java.util.Locale.ROOT);
+                    StringBuilder output = new StringBuilder();
+                    int shown = 0;
+                    for (String row : rows) {
                         String[] fields = row.split("\\|", 4);
-                        if (fields.length == 4)
-                            content.append(fields[1]).append("\n")
-                                .append("ID ").append(fields[0])
-                                .append("  •  ").append(fields[2]).append(" vertices")
-                                .append("  •  ").append(fields[3]).append(" faces\n\n");
+                        if (fields.length != 4) continue;
+                        String searchable = (fields[0] + " " + fields[1])
+                            .toLowerCase(java.util.Locale.ROOT);
+                        if (!query.isEmpty() && !searchable.contains(query)) continue;
+                        output.append(fields[1]).append("\n")
+                            .append("ID ").append(fields[0])
+                            .append("  •  ").append(fields[2]).append(" vertices")
+                            .append("  •  ").append(fields[3]).append(" faces\n\n");
+                        shown++;
                     }
-                }
+                    if (shown == 0) {
+                        output.append(query.isEmpty()
+                            ? "No mesh assets in this project."
+                            : "No assets match “" + query + "”.");
+                    } else {
+                        output.append(shown).append(" asset")
+                            .append(shown == 1 ? "" : "s").append(" shown");
+                    }
+                    list.setText(output.toString());
+                };
+                search.addTextChangedListener(new android.text.TextWatcher() {
+                    @Override public void beforeTextChanged(
+                        CharSequence text, int start, int count, int after) {}
+                    @Override public void onTextChanged(
+                        CharSequence text, int start, int before, int count) {
+                        refresh.run();
+                    }
+                    @Override public void afterTextChanged(
+                        android.text.Editable editable) {}
+                });
+                refresh.run();
+
                 new AlertDialog.Builder(this)
                     .setTitle("PROJECT ASSETS")
-                    .setMessage(content.toString())
+                    .setView(content)
                     .setNegativeButton("EXPORT SELECTED OBJ", (dialog, which) -> startObjExport())
                     .setNeutralButton("IMPORT OBJ", (dialog, which) -> startObjImport())
                     .setPositiveButton("CLOSE", null)
