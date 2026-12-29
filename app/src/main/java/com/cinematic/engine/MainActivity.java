@@ -287,6 +287,9 @@ public final class MainActivity extends Activity {
         Button rigEditor = actionButton("OPEN RIG EDITOR", false);
         rigEditor.setOnClickListener(v -> showRigEditor());
         panel.addView(rigEditor);
+        Button rigKeyframe = actionButton("ADD RIG KEYFRAME", false);
+        rigKeyframe.setOnClickListener(v -> recordRigKeyframe());
+        panel.addView(rigKeyframe);
         Button environment = actionButton("GENERATE TERRAIN", true);
         environment.setOnClickListener(v -> runNative(() -> NativeBridge.createEnvironment()));
         panel.addView(environment);
@@ -590,6 +593,17 @@ public final class MainActivity extends Activity {
             case "SUBDIV": runNative(() -> NativeBridge.subdivideSelectedMesh()); return;
         }
         refreshProperties();
+    }
+
+    private void recordRigKeyframe() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final boolean added = NativeBridge.addRigKeyframe();
+            runOnUiThread(() -> Toast.makeText(this,
+                added ? "Rig keyframe recorded" :
+                    "Select a rigged character before adding a keyframe",
+                Toast.LENGTH_LONG).show());
+        });
     }
 
     private void showRigEditor() {

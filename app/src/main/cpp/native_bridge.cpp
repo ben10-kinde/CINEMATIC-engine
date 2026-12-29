@@ -61,6 +61,8 @@ static std::vector<cinematic::Transform> activeRigPose;
 static cinematic::MeshAssetId activeRigMeshId = 0;
 static cinematic::EntityId activeRigEntity = 0;
 static std::uint64_t activeRigGeneration = 0;
+static cinematic::AnimationClip activeRigClip;
+static bool applyRigAnimationFrame(float frame);
 
 
 
@@ -309,6 +311,7 @@ static bool createDefaultScene() {
     activeRigPose.clear();
     activeRigMeshId = 0;
     activeRigEntity = 0;
+    activeRigClip = cinematic::AnimationClip{};
     ++activeRigGeneration;
     vfxEntities.clear();
     vfxEmitter.clear();
@@ -1083,7 +1086,7 @@ Java_com_cinematic_engine_NativeBridge_seekTimeline(
 
     transformTimeline.seek(frame);
     transformTimeline.evaluate(scene);
-    return JNI_TRUE;
+    return applyRigAnimationFrame(frame) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -1106,7 +1109,11 @@ Java_com_cinematic_engine_NativeBridge_advanceTimeline(
         return transformTimeline.currentFrame();
 
     transformTimeline.advance(deltaSeconds, scene);
-    return transformTimeline.currentFrame();
+    const float frame = transformTimeline.currentFrame();
+    if (!applyRigAnimationFrame(frame))
+        logMessage(cinematic::LogLevel::Warning, "animation",
+            "Could not apply rig animation pose");
+    return frame;
 }
 
 extern "C" JNIEXPORT jfloat JNICALL
@@ -1290,6 +1297,8 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     activeRigBindMesh = *stored;
     activeRigMeshId = node->meshAsset;
     activeRigEntity = selectedEntity;
+    activeRigClip = cinematic::AnimationClip{};
+    activeRigClip.name = "Hero Animation";
     ++activeRigGeneration;
     activeRigPose.clear();
     for (const auto& bone : activeRig.bones)
@@ -1413,6 +1422,8 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
         project.skeletons.push_back(activeRig);
         // Persist the bind mesh and skin weights; transient preview pose resets on reload.
         rigReady = project.meshes.update(activeRigMeshId, activeRigBindMesh);
+        if (!activeRigClip.tracks.empty())
+            project.animations.push_back(activeRigClip);
     }
     const bool saved = rigReady && project.save(path);
     env->ReleaseStringUTFChars(directory, path);
@@ -1515,11 +1526,14 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     activeRigPose.clear();
     activeRigMeshId = 0;
     activeRigEntity = 0;
+    activeRigClip = cinematic::AnimationClip{};
     ++activeRigGeneration;
     meshLibrary = std::move(parsed.meshes);
     materialLibrary = std::move(parsed.materials);
     defaultMaterial = materialLibrary.all().empty() ? 0 : materialLibrary.all().front().id;
 
+    if (!parsed.animations.empty())
+        activeRigClip = parsed.animations.front();
     if (!parsed.skeletons.empty()) {
         activeRig = parsed.skeletons.front();
         ++activeRigGeneration;
@@ -1630,6 +1644,46 @@ Java_com_cinematic_engine_NativeBridge_exportSelectedObj(JNIEnv* env, jclass) {
 }
 
 
+static bool applyRigPoseSnapshot(
+    const std::vector<cinematic::Transform>& pose,
+    std::uint64_t generation) {
+    if (generation != activeRigGeneration || !scene.find(activeRigEntity) ||
+        pose.size() != activeRig.bones.size())
+        return false;
+    cinematic::Mesh deformed;
+    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig, pose, deformed))
+        return false;
+    if (!applyMeshSnapshot(activeRigMeshId, deformed)) return false;
+    activeRigPose = pose;
+    return true;
+}
+
+static bool applyRigAnimationFrame(float frame) {
+    if (!activeRigEntity || !scene.find(activeRigEntity) ||
+        activeRigClip.tracks.empty())
+        return true;
+    if (!std::isfinite(frame) || frame < 0.0f) return false;
+
+    std::vector<cinematic::Transform> pose;
+    pose.reserve(activeRig.bones.size());
+    for (const auto& bone : activeRig.bones)
+        pose.push_back(bone.bindLocal);
+    bool sampled = false;
+    const float frameRate = transformTimeline.frameRate();
+    if (frameRate <= 0.0f) return false;
+    const float time = frame / frameRate;
+    for (const auto& track : activeRigClip.tracks) {
+        if (track.bone >= pose.size()) return false;
+        cinematic::Transform value;
+        if (activeRigClip.sample(track.bone, time, value)) {
+            pose[track.bone] = value;
+            sampled = true;
+        }
+    }
+    if (!sampled) return true;
+    return applyRigPoseSnapshot(pose, activeRigGeneration);
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_cinematic_engine_NativeBridge_getRigHierarchy(JNIEnv* env, jclass) {
     if (!ready || !activeRigEntity || activeRigEntity != selectedEntity ||
@@ -1646,17 +1700,57 @@ Java_com_cinematic_engine_NativeBridge_getRigHierarchy(JNIEnv* env, jclass) {
     return env->NewStringUTF(value.c_str());
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_addRigKeyframe(JNIEnv*, jclass) {
+    if (!ready || !activeRigEntity || activeRigEntity != selectedEntity ||
+        activeRig.bones.empty() || activeRigPose.size() != activeRig.bones.size())
+        return JNI_FALSE;
+
+    const float frameRate = transformTimeline.frameRate();
+    if (frameRate <= 0.0f) return JNI_FALSE;
+    const float time = transformTimeline.currentFrame() / frameRate;
+    const cinematic::AnimationClip before = activeRigClip;
+    cinematic::AnimationClip after = activeRigClip;
+    if (after.name.empty()) after.name = "Character Animation";
+    for (std::size_t i = 0; i < activeRigPose.size(); ++i) {
+        if (!after.addKey(static_cast<cinematic::BoneId>(i), time,
+                          activeRigPose[i], activeRig.bones.size()))
+            return JNI_FALSE;
+    }
+
+    const std::uint64_t generation = activeRigGeneration;
+    cinematic::EditorCommand command;
+    command.label = "Add rig keyframe";
+    command.redo = [after, generation]() {
+        if (generation != activeRigGeneration) return false;
+        activeRigClip = after;
+        return applyRigAnimationFrame(transformTimeline.currentFrame());
+    };
+    command.undo = [before, generation]() {
+        if (generation != activeRigGeneration) return false;
+        activeRigClip = before;
+        return applyRigAnimationFrame(transformTimeline.currentFrame());
+    };
+    const bool added = sceneEditor.execute(std::move(command));
+    logMessage(added ? cinematic::LogLevel::Info : cinematic::LogLevel::Error,
+        "animation", added ? "Recorded rig pose keyframe" : "Rig keyframe failed");
+    return added ? JNI_TRUE : JNI_FALSE;
+}
+
+
 static bool applyRigBoneRotationSnapshot(std::size_t boneIndex,
                                             const cinematic::Vec3& rotation,
                                             std::uint64_t generation) {
     if (generation != activeRigGeneration || !scene.find(activeRigEntity) ||
         boneIndex >= activeRigPose.size()) return false;
-    activeRigPose[boneIndex].rotationEuler = rotation;
+    auto pose = activeRigPose;
+    pose[boneIndex].rotationEuler = rotation;
     cinematic::Mesh deformed;
-    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig,
-                                  activeRigPose, deformed))
+    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig, pose, deformed))
         return false;
-    return applyMeshSnapshot(activeRigMeshId, deformed);
+    if (!applyMeshSnapshot(activeRigMeshId, deformed)) return false;
+    activeRigPose = std::move(pose);
+    return true;
 }
 
 static bool applyRigBonePairSnapshot(
@@ -1666,13 +1760,15 @@ static bool applyRigBonePairSnapshot(
     if (generation != activeRigGeneration || !scene.find(activeRigEntity) ||
         firstIndex >= activeRigPose.size() || secondIndex >= activeRigPose.size())
         return false;
-    activeRigPose[firstIndex].rotationEuler = firstRotation;
-    activeRigPose[secondIndex].rotationEuler = secondRotation;
+    auto pose = activeRigPose;
+    pose[firstIndex].rotationEuler = firstRotation;
+    pose[secondIndex].rotationEuler = secondRotation;
     cinematic::Mesh deformed;
-    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig,
-                                  activeRigPose, deformed))
+    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig, pose, deformed))
         return false;
-    return applyMeshSnapshot(activeRigMeshId, deformed);
+    if (!applyMeshSnapshot(activeRigMeshId, deformed)) return false;
+    activeRigPose = std::move(pose);
+    return true;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
