@@ -15,9 +15,9 @@ The Android app is a landscape editor with a native GLES viewport and the follow
 - Select mesh vertices, edges, and faces; move selected mesh elements, extrude/inset faces, and subdivide meshes.
 - Create a procedural humanoid mesh and procedural terrain.
 - Edit selected material base color, roughness, and metallic response.
-- Set directional-light intensity.
+- Set directional-light intensity and run a small particle-emitter VFX preview with burst controls.
 - Add transform keyframes, play/pause the timeline, and scrub frames.
-- Browse mesh assets, inspect runtime status, and save/load a project package in app-private storage.
+- Browse mesh assets, inspect runtime status, save/load a project package in app-private storage, and export a project ZIP through Android's document picker.
 
 The Android application is currently built for `armeabi-v7a`, with a minimum Android API level of 23. The CI workflow produces a debug APK artifact; a signed production release and physical-device validation are separate release checks.
 
@@ -55,4 +55,4 @@ The Android app's native target is defined in `app/src/main/cpp/CMakeLists.txt`.
 
 CI verifies compilation and portable regression demos. It does not replace runtime testing on the target phone, visual inspection of every editor panel, performance profiling, or verification of long project save/load sessions on-device.
 
-Not yet complete as Android editor workflows: full skeletal rig/weight-paint editing, IK and facial-animation authoring UI, rendered particle/VFX controls, general-purpose asset import/export, and an integrated scripting/node-graph authoring interface. These should not be treated as finished merely because their C++ foundations compile.
+Not yet complete as Android editor workflows: full skeletal rig/weight-paint editing, IK and facial-animation authoring UI, advanced particle/VFX authoring and general-purpose asset import/export, and an integrated scripting/node-graph authoring interface. These should not be treated as finished merely because their C++ foundations compile.
