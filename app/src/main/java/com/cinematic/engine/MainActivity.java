@@ -609,10 +609,10 @@ public final class MainActivity extends Activity {
                         Toast.LENGTH_SHORT).show();
                     return;
                 }
-                String[] lines = encoded.split("\\n");
+                String[] lines = encoded.split("\n");
                 java.util.ArrayList<String> rows = new java.util.ArrayList<>();
                 for (String line : lines) {
-                    String[] fields = line.split("\\\\|", 4);
+                    String[] fields = line.split("\\|", 4);
                     if (fields.length == 4)
                         rows.add(fields[1] + "  •  " + fields[3] +
                             " tracks  •  " + fields[2] + " s");
@@ -620,7 +620,7 @@ public final class MainActivity extends Activity {
                 new AlertDialog.Builder(this)
                     .setTitle("RIG ANIMATION CLIPS")
                     .setItems(rows.toArray(new String[0]), (dialog, which) -> {
-                        String[] fields = lines[which].split("\\\\|", 4);
+                        String[] fields = lines[which].split("\\|", 4);
                         if (fields.length != 4) return;
                         final int index = Integer.parseInt(fields[0]);
                         if (view == null) return;
