@@ -930,18 +930,18 @@ Java_com_cinematic_engine_NativeBridge_getSelectedProperties(
         return env->NewStringUTF("Selected object unavailable");
 
     output << properties.name
-           << "\\nID: " << properties.id
-           << "\\nChildren: " << properties.childCount
-           << "\\nParent: " << properties.parent
-           << "\\nMesh: " << properties.meshAsset
-           << "\\nMaterial: " << properties.material
-           << "\\nPosition: " << node->transform.position.x << ", "
+           << "\nID: " << properties.id
+           << "\nChildren: " << properties.childCount
+           << "\nParent: " << properties.parent
+           << "\nMesh: " << properties.meshAsset
+           << "\nMaterial: " << properties.material
+           << "\nPosition: " << node->transform.position.x << ", "
            << node->transform.position.y << ", "
            << node->transform.position.z
-           << "\\nRotation: " << node->transform.rotationEuler.x << ", "
+           << "\nRotation: " << node->transform.rotationEuler.x << ", "
            << node->transform.rotationEuler.y << ", "
            << node->transform.rotationEuler.z
-           << "\\nScale: " << node->transform.scale.x << ", "
+           << "\nScale: " << node->transform.scale.x << ", "
            << node->transform.scale.y << ", "
            << node->transform.scale.z;
 
