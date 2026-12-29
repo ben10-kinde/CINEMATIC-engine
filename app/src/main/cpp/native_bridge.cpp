@@ -1774,8 +1774,12 @@ Java_com_cinematic_engine_NativeBridge_solveRigTwoBoneIK(
     if (firstLength <= 1e-5f || secondLength <= 1e-5f)
         return JNI_FALSE;
 
+    const cinematic::simulation::Vec3 ikRoot{
+        rootPosition.x, rootPosition.y, rootPosition.z};
+    const cinematic::simulation::Vec3 ikTarget{
+        target.x, target.y, target.z};
     const auto solved = cinematic::simulation::TwoBoneIK::solve(
-        rootPosition, target, firstLength, secondLength, bendPositive == JNI_TRUE);
+        ikRoot, ikTarget, firstLength, secondLength, bendPositive == JNI_TRUE);
     if (!solved.reachable) {
         logMessage(cinematic::LogLevel::Warning, "ik",
             "Two-bone IK target is outside the arm reach");
