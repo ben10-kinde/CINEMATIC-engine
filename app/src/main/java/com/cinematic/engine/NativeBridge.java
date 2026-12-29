@@ -57,6 +57,7 @@ final class NativeBridge {
     static native boolean redo();
     static native String getSelectedName();
     static native String getConsoleLog();
+    static native String runScriptCommand(String source);
     static native void clearConsoleLog();
 
     static native boolean selectMeshElement(
