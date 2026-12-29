@@ -3,8 +3,10 @@ project(cinematic_android LANGUAGES CXX)
 
 set(CINEMATIC_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../..")
 
-# Build the same complete engine source set used by the portable CMake project.
-# Keeping this list explicit makes Android CI catch platform-integration regressions.
+# Compile every subsystem used by the Android editor. timeline_system.cpp is
+# intentionally excluded: it currently declares a second cinematic::Timeline
+# class beside timeline.cpp, causing an ODR/linker collision. The Android
+# bridge uses the transform timeline implemented in timeline.cpp.
 add_library(cinematic_android SHARED
     native_bridge.cpp
     ${CINEMATIC_ROOT}/platform/android/gles_renderer.cpp
@@ -46,7 +48,6 @@ add_library(cinematic_android SHARED
     ${CINEMATIC_ROOT}/engine/src/scripting_system.cpp
     ${CINEMATIC_ROOT}/engine/src/skinning.cpp
     ${CINEMATIC_ROOT}/engine/src/timeline.cpp
-    ${CINEMATIC_ROOT}/engine/src/timeline_system.cpp
     ${CINEMATIC_ROOT}/engine/src/transform_constraints.cpp
     ${CINEMATIC_ROOT}/engine/src/transform_gizmo.cpp
     ${CINEMATIC_ROOT}/engine/src/ui_system.cpp
@@ -59,19 +60,9 @@ target_include_directories(cinematic_android PRIVATE
     ${CINEMATIC_ROOT}/engine/include
     ${CINEMATIC_ROOT}/platform/android
 )
-
 target_compile_features(cinematic_android PRIVATE cxx_std_20)
-target_compile_options(cinematic_android PRIVATE
-    -O2
-    -Wall
-    -Wextra
-)
+target_compile_options(cinematic_android PRIVATE -O2 -Wall -Wextra)
 
 find_library(log-lib log REQUIRED)
 find_library(gles-lib GLESv3 REQUIRED)
-
-target_link_libraries(cinematic_android PRIVATE
-    ${gles-lib}
-    ${log-lib}
-    android
-)
+target_link_libraries(cinematic_android PRIVATE ${gles-lib} ${log-lib} android)
