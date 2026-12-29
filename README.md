@@ -90,3 +90,12 @@ The viewport projection menu switches between perspective and orthographic views
 Camera lens settings expose vertical field of view, near/far clipping planes, and
 orthographic view height. Both the Android UI and native bridge enforce bounded,
 finite values before changing the active camera.
+
+
+## Android procedural scene generator
+
+The Android Create menu and Properties panel include a scene-layout generator.
+It uses the engine's deterministic scene suggestion system to create bounded
+primitive-based layouts for forest, city, space, and village prompts. Layout
+count is limited to 32 and spacing is validated at the native boundary. This is
+a procedural layout tool, not a cloud or machine-learning scene generator.
