@@ -3,6 +3,8 @@ package com.cinematic.engine;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.opengl.GLSurfaceView;
@@ -35,6 +37,8 @@ public final class MainActivity extends Activity {
     private int mode = 3;
     private boolean facePickMode = false;
     private boolean timelinePlaying = false;
+    private SeekBar timelineScrubber;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -212,6 +216,7 @@ public final class MainActivity extends Activity {
         addTimelineButton(head, "PLAY", () -> {
             timelinePlaying = true;
             runNative(() -> NativeBridge.playTimeline());
+            scheduleTimelineRefresh();
         });
         addTimelineButton(head, "PAUSE", () -> {
             timelinePlaying = false;
@@ -223,10 +228,10 @@ public final class MainActivity extends Activity {
         head.addView(frameLabel);
         panel.addView(head);
 
-        SeekBar scrub = new SeekBar(this);
-        scrub.setMax(300);
-        scrub.setProgress(0);
-        scrub.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        timelineScrubber = new SeekBar(this);
+        timelineScrubber.setMax(300);
+        timelineScrubber.setProgress(0);
+        timelineScrubber.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s, int p, boolean user) {
                 if (user) frameLabel.setText("FRAME " + p);
             }
@@ -239,7 +244,7 @@ public final class MainActivity extends Activity {
                 });
             }
         });
-        panel.addView(scrub, new LinearLayout.LayoutParams(-1, dp(32)));
+        panel.addView(timelineScrubber, new LinearLayout.LayoutParams(-1, dp(32)));
         TextView tracks = label("◉  Selected Object Transform       ◆ Position       ◆ Rotation       ◆ Scale",
             10, MUTED);
         tracks.setPadding(dp(5), 0, 0, 0);
@@ -520,10 +525,23 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void scheduleTimelineRefresh() {
+        uiHandler.postDelayed(() -> {
+            if (!timelinePlaying || view == null) return;
+            view.queueEvent(this::refreshTimeline);
+            scheduleTimelineRefresh();
+        }, 200);
+    }
+
     private void refreshTimeline() {
         final float frame = NativeBridge.getTimelineFrame();
         runOnUiThread(() -> {
-            if (frameLabel != null) frameLabel.setText("FRAME " + Math.round(frame));
+            int value = Math.max(0, Math.min(300, Math.round(frame)));
+            if (frameLabel != null) frameLabel.setText("FRAME " + value);
+            if (timelineScrubber != null &&
+                !timelineScrubber.isPressed() &&
+                timelineScrubber.getProgress() != value)
+                timelineScrubber.setProgress(value);
         });
     }
 
