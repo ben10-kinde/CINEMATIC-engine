@@ -1769,8 +1769,8 @@ Java_com_cinematic_engine_NativeBridge_solveRigTwoBoneIK(
 
     const auto& firstOffset = activeRig.bones[jointIndex].bindLocal.position;
     const auto& secondOffset = activeRig.bones[endIndex].bindLocal.position;
-    const float firstLength = cinematic::length(firstOffset);
-    const float secondLength = cinematic::length(secondOffset);
+    const float firstLength = firstOffset.length();
+    const float secondLength = secondOffset.length();
     if (firstLength <= 1e-5f || secondLength <= 1e-5f)
         return JNI_FALSE;
 
