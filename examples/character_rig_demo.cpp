@@ -37,6 +37,17 @@ int main() {
     assert(std::fabs(simulation::length(ik.joint - ik.root) - 0.12f) < 1e-3f);
     assert(std::fabs(simulation::length(ik.end - ik.joint) - 0.12f) < 1e-3f);
 
+    AnimationClip clip;
+    clip.name = "Rig Keyframe Regression";
+    Transform startPose;
+    Transform endPose;
+    endPose.position.x = 1.0f;
+    assert(clip.addKey(0, 0.0f, startPose, rig.bones.size()));
+    assert(clip.addKey(0, 1.0f, endPose, rig.bones.size()));
+    Transform interpolated;
+    assert(clip.sample(0, 0.5f, interpolated));
+    assert(std::fabs(interpolated.position.x - 0.5f) < 1e-4f);
+
     const std::string path = "character_rig_roundtrip_test";
     std::error_code ec;
     std::filesystem::remove_all(path, ec);
@@ -47,11 +58,16 @@ int main() {
     const auto entity = project.scene.createNode("Rigged Hero", 0, NodeKind::Mesh);
     assert(entity != 0 && project.scene.setMeshAsset(entity, meshId));
     project.skeletons.push_back(rig);
+    project.animations.push_back(clip);
     assert(project.save(path));
 
     Project loaded;
     assert(loaded.load(path));
     assert(loaded.skeletons.size() == 1);
+    assert(loaded.animations.size() == 1);
+    Transform loadedSample;
+    assert(loaded.animations.front().sample(0, 0.5f, loadedSample));
+    assert(std::fabs(loadedSample.position.x - 0.5f) < 1e-4f);
     assert(loaded.meshes.size() == 1);
     const auto* loadedMesh = loaded.meshes.find(meshId);
     assert(loadedMesh && loadedMesh->vertices.size() == character.vertices.size());
