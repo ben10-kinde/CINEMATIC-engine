@@ -41,6 +41,13 @@ int main() {
     assert(roundTrip.vertices.size() == unchanged.vertices.size());
     assert(!error.empty());
 
+    assert(!importWavefrontObj(
+        "v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1/0 2/0 3/0\\n",
+        "Zero index", roundTrip, &error));
+    assert(!importWavefrontObj(
+        "v nan 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 3\\n",
+        "Non-finite", roundTrip, &error));
+
     assert(!exportWavefrontObj(Mesh{}, exported, &error));
     std::cout << "OBJ import/export regression checks passed\n";
     return 0;
