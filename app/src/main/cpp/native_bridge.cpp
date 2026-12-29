@@ -1321,6 +1321,7 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
     if (!ready || !directory) return JNI_FALSE;
     const char* path = env->GetStringUTFChars(directory, nullptr);
     if (!path) return JNI_FALSE;
+    clearVfxEntities();
     cinematic::Project project;
     project.name = "CINEMATIC Project";
     project.scene = scene;
@@ -1331,6 +1332,49 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
     return saved ? JNI_TRUE : JNI_FALSE;
 }
 
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_toggleVfx(JNIEnv*, jclass) {
+    if (!ready) return JNI_FALSE;
+    if (vfxEnabled) {
+        clearVfxEntities();
+        return JNI_FALSE;
+    }
+    if (!ensureVfxAssets())
+        return JNI_FALSE;
+
+    cinematic::ParticleEmitterConfig config;
+    if (selectedEntity) {
+        const auto* selected = scene.find(selectedEntity);
+        if (selected) config.position = selected->transform.position;
+    }
+    config.initialVelocity = {0.0f, 1.8f, 0.0f};
+    config.gravity = {0.0f, -0.45f, 0.0f};
+    config.emissionRate = 16.0f;
+    config.particleLifetime = 1.6f;
+    config.particleSize = 0.11f;
+    config.maximumParticles = 48;
+    config.seed = 73;
+
+    vfxEmitter = cinematic::ParticleEmitter(config);
+    vfxEmitter.setEnabled(true);
+    vfxEmitter.burst(20);
+    vfxEnabled = true;
+    updateVfx();
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_cinematic_engine_NativeBridge_burstVfx(JNIEnv*, jclass) {
+    if (ready && vfxEnabled)
+        vfxEmitter.burst(16);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_cinematic_engine_NativeBridge_getVfxCount(JNIEnv*, jclass) {
+    return ready && vfxEnabled
+        ? static_cast<jint>(vfxEmitter.aliveCount()) : 0;
+}
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_setLightingIntensity(
@@ -1356,6 +1400,9 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     env->ReleaseStringUTFChars(directory, path);
     if (!loaded) return JNI_FALSE;
 
+    clearVfxEntities(false);
+    vfxMeshId = 0;
+    vfxMaterialId = 0;
     std::unordered_map<cinematic::MeshAssetId, cinematic::GpuMesh> replacement;
     for (const auto& asset : parsed.meshes.all()) {
         cinematic::GpuMesh gpu;
