@@ -612,6 +612,21 @@ endif()
 
 
 
+# CINEMATIC 0.58 - Name-mapped skeleton animation retargeting
+add_library(cinematic_retargeting_foundation STATIC
+    engine/src/retargeting.cpp
+)
+target_include_directories(cinematic_retargeting_foundation PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+target_compile_features(cinematic_retargeting_foundation PUBLIC cxx_std_17)
+target_link_libraries(cinematic_retargeting_foundation PUBLIC cinematic_engine)
+add_executable(cinematic_retargeting_demo examples/retargeting_demo.cpp)
+target_link_libraries(cinematic_retargeting_demo PRIVATE cinematic_retargeting_foundation)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_retargeting_demo PRIVATE -UNDEBUG)
+endif()
+
 # Run the portable regression demos through CTest instead of reporting an empty suite.
 include(CTest)
 if(BUILD_TESTING)
@@ -670,6 +685,7 @@ if(BUILD_TESTING)
         cinematic_gpu_resources_demo
         cinematic_task_system_demo
         cinematic_diagnostics_demo
+        cinematic_retargeting_demo
     )
 
     foreach(test_target IN LISTS CINEMATIC_DEMO_TESTS)
