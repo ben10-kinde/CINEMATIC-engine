@@ -110,6 +110,35 @@ public final class MainActivity extends Activity {
 
         top.addView(history);
 
+        LinearLayout timeline = new LinearLayout(this);
+        timeline.setGravity(Gravity.CENTER);
+
+        addModelButton(timeline, "KEY", () -> view.queueEvent(() -> {
+            NativeBridge.addTransformKeyframe();
+            refreshStatusOnGlThread();
+        }));
+        addModelButton(timeline, "PLAY", () -> view.queueEvent(
+            NativeBridge::playTimeline));
+        addModelButton(timeline, "PAUSE", () -> view.queueEvent(
+            NativeBridge::pauseTimeline));
+        addModelButton(timeline, "-10F", () -> view.queueEvent(() -> {
+            NativeBridge.seekTimeline(
+                Math.max(0.0f, NativeBridge.getTimelineFrame() - 10.0f));
+            refreshTimelineStatusOnGlThread();
+        }));
+        addModelButton(timeline, "+10F", () -> view.queueEvent(() -> {
+            NativeBridge.seekTimeline(
+                NativeBridge.getTimelineFrame() + 10.0f);
+            refreshTimelineStatusOnGlThread();
+        }));
+        addModelButton(timeline, "PROPS", () -> view.queueEvent(() -> {
+            final String properties = NativeBridge.getSelectedProperties();
+            runOnUiThread(() -> {
+                if (status != null) status.setText(properties);
+            });
+        }));
+        top.addView(timeline);
+
         LinearLayout modelling = new LinearLayout(this);
         modelling.setGravity(Gravity.CENTER);
 
@@ -267,6 +296,16 @@ public final class MainActivity extends Activity {
         if (status != null)
             status.setText("Selected: " +
                 NativeBridge.getSelectedName() + " | " + operation);
+    }
+
+    private void refreshTimelineStatusOnGlThread() {
+        final float frame = NativeBridge.getTimelineFrame();
+        final String name = NativeBridge.getSelectedName();
+        runOnUiThread(() -> {
+            if (status != null)
+                status.setText("Selected: " + name +
+                    " | Frame: " + Math.round(frame));
+        });
     }
 
     private void refreshStatusOnGlThread() {

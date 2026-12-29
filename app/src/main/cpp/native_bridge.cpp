@@ -395,6 +395,9 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_render(JNIEnv*, jclass) {
     if (!ready) return;
 
+    if (transformTimeline.playing())
+        transformTimeline.advance(1.0f / 60.0f, scene);
+
     renderer.beginFrame();
 
     const float aspect =
