@@ -29,6 +29,8 @@ final class NativeBridge {
     static native boolean solveRigTwoBoneIK(int rootBone, int jointBone, int endBone,
         float targetX, float targetY, float targetZ, boolean bendPositive);
     static native boolean createEnvironment();
+    static native boolean createEnvironmentConfigured(int resolution, float spacing,
+        float amplitude, float frequency, int seed);
     static native String getSceneHierarchy();
     static native boolean selectSceneEntity(long entityId);
     static native boolean renameSceneEntity(long entityId, String name);
