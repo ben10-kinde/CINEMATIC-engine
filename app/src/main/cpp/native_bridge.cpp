@@ -2027,14 +2027,14 @@ Java_com_cinematic_engine_NativeBridge_setVfxConfig(
     JNIEnv*, jclass, jfloat emissionRate, jfloat lifetime,
     jfloat particleSize, jfloat gravityY, jint maximumParticles,
     jfloat velocityX, jfloat velocityY, jfloat velocityZ) {
-    if (!std::isfinite(emissionRate) || !std::isfinite(lifetime) ||
+    if (!ready || !std::isfinite(emissionRate) || !std::isfinite(lifetime) ||
         !std::isfinite(particleSize) || !std::isfinite(gravityY) ||
         !std::isfinite(velocityX) || !std::isfinite(velocityY) ||
         !std::isfinite(velocityZ) || emissionRate < 0.0f ||
         emissionRate > 240.0f || lifetime < 0.1f || lifetime > 10.0f ||
         particleSize < 0.01f || particleSize > 1.0f ||
         gravityY < -20.0f || gravityY > 20.0f ||
-        maximumParticles < 1 || maximumParticles > 512 ||
+        maximumParticles < 1 || maximumParticles > 256 ||
         std::fabs(velocityX) > 20.0f || std::fabs(velocityY) > 20.0f ||
         std::fabs(velocityZ) > 20.0f)
         return JNI_FALSE;
