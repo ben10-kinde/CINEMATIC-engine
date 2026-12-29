@@ -1,29 +1,57 @@
-# CINEMATIC Engine 0.12.0
+# CINEMATIC Engine
 
-Character rigging and deformation foundation, built on 0.11.0.
+CINEMATIC is a mobile-first 3D scene and animation editor with a C++20 engine core and an Android OpenGL ES 3 application.
 
-## New in 0.12.0
-- A procedural nine-bone humanoid skeleton with a parent-before-child hierarchy.
-- Per-vertex skin influence data stored with mesh vertices.
-- Automatic two-nearest-bone weight assignment with normalized weights.
-- Bind-pose inverse matrices and pose skin-matrix integration.
-- CPU mesh deformation using the existing linear-blend skinning core.
-- A portable character-rig regression demo.
+## Android editor
 
-## Portable build
+The Android app is a landscape editor with a native GLES viewport and the following connected workflows:
+
+- Create cube, sphere, and plane primitives.
+- Orbit and zoom the viewport; tap objects to select them.
+- Select objects from the scene hierarchy and rename them with a long press.
+- Move, rotate, and scale selected objects with viewport gestures.
+- Edit exact position, rotation, and scale values in the Properties inspector.
+- Duplicate and delete objects, with undo and redo for supported editor operations.
+- Select mesh vertices, edges, and faces; move selected mesh elements, extrude/inset faces, and subdivide meshes.
+- Create a procedural humanoid mesh and procedural terrain.
+- Set directional-light intensity.
+- Add transform keyframes, play/pause the timeline, and scrub frames.
+- Browse mesh assets, inspect runtime status, and save/load a project package in app-private storage.
+
+The Android application is currently built for `armeabi-v7a`, with a minimum Android API level of 23. The CI workflow produces a debug APK artifact; a signed production release and physical-device validation are separate release checks.
+
+## Engine foundations
+
+The portable C++ engine and subsystem demos cover:
+
+- Scene graph, camera, viewport control, raycasting, render submission, and scene rendering.
+- Mesh creation and operations, material and asset identity, GPU resource abstractions, and project persistence.
+- Editor selection, hierarchy, command history, transactions, group transforms, and properties inspection.
+- Physics simulation, constraints, animation blending, skinning, two-bone IK, and facial animation channels.
+- Procedural terrain and particle simulation, camera systems, asset pipeline, AI-creation primitives, audio, input, UI, workspace, node graph, timeline, scripting, project packaging, and resource management.
+
+These foundations are not all exposed as finished Android UI workflows yet.
+
+## Build
+
+Portable native build:
+
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j2
-./build/cinematic_character_rig_demo
-./build/cinematic_mesh_demo
-./build/cinematic_skinning_demo
-./build/cinematic_animation_demo
-./build/cinematic_scene_demo
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
 ```
 
-## Scope and limitations
-This is a procedural rigging and CPU deformation foundation, not a finished character editor.
-Automatic weights use a simple nearest-bone distance heuristic and are not artist-quality
-weights; production characters need editable weight painting and better topology. CPU
-skinning is implemented; GPU skinning, joint constraints, IK, quaternion animation,
-rigging UI, and Android runtime validation are not included.
+Android debug APK (requires Android SDK, NDK, and Gradle):
+
+```sh
+gradle --no-daemon :app:assembleDebug
+```
+
+The Android app's native target is defined in `app/src/main/cpp/CMakeLists.txt`. GitHub Actions builds both the portable C++ engine and Android debug APK, and uploads the APK as a workflow artifact.
+
+## Current validation boundaries
+
+CI verifies compilation and portable regression demos. It does not replace runtime testing on the target phone, visual inspection of every editor panel, performance profiling, or verification of long project save/load sessions on-device.
+
+Not yet complete as Android editor workflows: full skeletal rig/weight-paint editing, IK and facial-animation authoring UI, rendered particle/VFX controls, general-purpose asset import/export, and an integrated scripting/node-graph authoring interface. These should not be treated as finished merely because their C++ foundations compile.
