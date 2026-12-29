@@ -68,6 +68,13 @@ final class NativeBridge {
     static native String getSelectedName();
     static native String getConsoleLog();
     static native String runScriptCommand(String source);
+    static native String getMaterialGraphSummary();
+    static native long addMaterialGraphNode(String type);
+    static native boolean connectMaterialGraphPins(long sourceNode, String sourcePin,
+        long destinationNode, String destinationPin);
+    static native boolean removeMaterialGraphNode(long nodeId);
+    static native void clearMaterialGraph();
+    static native String validateMaterialGraph();
     static native void clearConsoleLog();
 
     static native boolean selectMeshElement(
