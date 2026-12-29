@@ -83,6 +83,10 @@ public final class MainActivity extends Activity {
             -2, -2, Gravity.TOP | Gravity.LEFT);
         perspectiveParams.setMargins(dp(7), dp(7), 0, 0);
         viewport.addView(perspective, perspectiveParams);
+        FrameLayout.LayoutParams axisParams = new FrameLayout.LayoutParams(
+            -2, dp(34), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        axisParams.setMargins(dp(4), 0, dp(4), dp(6));
+        viewport.addView(buildAxisControls(), axisParams);
         workspace.addView(viewport, new LinearLayout.LayoutParams(0, -1, 1));
 
         workspace.addView(wrapPanel(buildInspector()), new LinearLayout.LayoutParams(dp(190), -1));
@@ -246,6 +250,63 @@ public final class MainActivity extends Activity {
         exportProject.setOnClickListener(v -> startProjectExport());
         panel.addView(exportProject);
         return panel;
+    }
+
+    private View buildAxisControls() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER);
+        bar.setPadding(dp(4), dp(2), dp(4), dp(2));
+        bar.setBackgroundColor(0xDD172231);
+        String[] axes = {"X", "Y", "Z"};
+        for (int axis = 0; axis < 3; axis++) {
+            final int axisIndex = axis;
+            TextView axisLabel = label(axes[axis], 10, 0xFF72B5FF);
+            axisLabel.setGravity(Gravity.CENTER);
+            bar.addView(axisLabel, new LinearLayout.LayoutParams(dp(14), dp(28)));
+            Button negative = toolButton("−", false);
+            negative.setTextSize(12);
+            negative.setMinHeight(0);
+            negative.setMinimumHeight(0);
+            negative.setOnClickListener(v -> applyAxisDelta(axisIndex, -1.0f));
+            bar.addView(negative, new LinearLayout.LayoutParams(dp(24), dp(28)));
+            Button positive = toolButton("+", false);
+            positive.setTextSize(12);
+            positive.setMinHeight(0);
+            positive.setMinimumHeight(0);
+            positive.setOnClickListener(v -> applyAxisDelta(axisIndex, 1.0f));
+            bar.addView(positive, new LinearLayout.LayoutParams(dp(30), dp(28)));
+            if (axis < 2) {
+                View separator = new View(this);
+                separator.setBackgroundColor(0xFF40536A);
+                bar.addView(separator,
+                    new LinearLayout.LayoutParams(dp(1), dp(20)));
+            }
+        }
+        return bar;
+    }
+
+    private void applyAxisDelta(int axis, float direction) {
+        if (view == null) return;
+        final int activeMode = mode;
+        if (activeMode == 3) {
+            Toast.makeText(this, "Choose MOVE, ROTATE, SCALE or a mesh mode first",
+                Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final float amount = direction *
+            (activeMode == 1 ? 0.08726646f : 0.1f);
+        view.queueEvent(() -> {
+            float x = axis == 0 ? amount : 0.0f;
+            float y = axis == 1 ? amount : 0.0f;
+            float z = axis == 2 ? amount : 0.0f;
+            if (activeMode == 4)
+                NativeBridge.moveMeshSelection(x, y, z);
+            else
+                NativeBridge.editSelected(x, y, z);
+            refreshPropertiesOnGlThread();
+        });
     }
 
     private View buildTimeline() {
