@@ -381,10 +381,10 @@ public final class MainActivity extends Activity {
                     for (String row : assets.split("\\n")) {
                         String[] fields = row.split("\\|", 4);
                         if (fields.length == 4)
-                            content.append(fields[1]).append("\\n")
+                            content.append(fields[1]).append("\n")
                                 .append("ID ").append(fields[0])
                                 .append("  •  ").append(fields[2]).append(" vertices")
-                                .append("  •  ").append(fields[3]).append(" faces\\n\\n");
+                                .append("  •  ").append(fields[3]).append(" faces\n\n");
                     }
                 }
                 new AlertDialog.Builder(this)
