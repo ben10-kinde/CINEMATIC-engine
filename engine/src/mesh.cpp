@@ -46,9 +46,11 @@ Skeleton makeStylizedHumanoidSkeleton() {
     t={}; t.position={0,0.50f,0}; s.addBone("Spine",0,t);
     t={}; t.position={0,0.73f,0}; s.addBone("Head",1,t);
     t={}; t.position={-0.40f,0.40f,0}; s.addBone("LeftShoulder",1,t);
-    t={}; t.position={-0.12f,-0.02f,0}; s.addBone("LeftHand",3,t);
+    t={}; t.position={-0.12f,-0.02f,0}; s.addBone("LeftElbow",3,t);
+    t={}; t.position={-0.12f,-0.02f,0}; s.addBone("LeftHand",4,t);
     t={}; t.position={0.40f,0.40f,0}; s.addBone("RightShoulder",1,t);
-    t={}; t.position={0.12f,-0.02f,0}; s.addBone("RightHand",5,t);
+    t={}; t.position={0.12f,-0.02f,0}; s.addBone("RightElbow",6,t);
+    t={}; t.position={0.12f,-0.02f,0}; s.addBone("RightHand",7,t);
     t={}; t.position={-0.19f,-0.47f,0}; s.addBone("LeftFoot",0,t);
     t={}; t.position={0.19f,-0.47f,0}; s.addBone("RightFoot",0,t);
     return s;
