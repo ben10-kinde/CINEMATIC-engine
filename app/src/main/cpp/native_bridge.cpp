@@ -21,6 +21,7 @@
 #include "cinematic/timeline.hpp"
 #include "cinematic/world_fx.hpp"
 #include "cinematic/project.hpp"
+#include "cinematic/scripting_system.hpp"
 #include "cinematic/obj_importer.hpp"
 #include "cinematic/diagnostics.hpp"
 #include "cinematic/advanced_simulation.hpp"
@@ -37,6 +38,9 @@ static cinematic::SceneEditor sceneEditor;
 static cinematic::SceneHierarchy sceneHierarchy;
 static cinematic::SceneEditorBridge sceneEditorBridge(
     scene, sceneEditor, sceneHierarchy);
+static cinematic::ScriptingSystem scriptingSystem;
+static bool scriptingInitialized = false;
+static bool initializeScriptConsole();
 static cinematic::MeshAssetLibrary meshLibrary;
 static cinematic::MaterialLibrary materialLibrary;
 static cinematic::SceneRenderFrame renderFrame;
@@ -209,6 +213,151 @@ static bool addObject(cinematic::Mesh mesh,
         "Created mesh object: " + objectName);
     return true;
 }
+ 
+static bool scriptNumber(const std::vector<cinematic::ScriptValue>& args,
+                         std::size_t index, double& value) {
+    if (index >= args.size()) return false;
+    const auto* number = std::get_if<double>(&args[index]);
+    if (!number || !std::isfinite(*number)) return false;
+    value = *number;
+    return true;
+}
+
+static bool scriptString(const std::vector<cinematic::ScriptValue>& args,
+                         std::size_t index, std::string& value) {
+    if (index >= args.size()) return false;
+    const auto* string = std::get_if<std::string>(&args[index]);
+    if (!string || string->empty()) return false;
+    value = *string;
+    return true;
+}
+
+static bool initializeScriptConsole() {
+    if (scriptingInitialized) return true;
+    const auto registerCommand = [](const std::string& name,
+                                    std::uint64_t cost,
+                                    std::function<bool(
+                                        cinematic::ScriptInstance&,
+                                        const std::vector<cinematic::ScriptValue>&)> execute) {
+        cinematic::ScriptCommand command;
+        command.name = name;
+        command.cost = cost;
+        command.execute = std::move(execute);
+        return scriptingSystem.registerCommand(command);
+    };
+
+    if (!registerCommand("help", 1,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            logMessage(cinematic::LogLevel::Info, "scripting",
+                "Commands: help, create_cube, duplicate_selected, delete_selected, "
+                "rename_selected NAME, select_next, set_light_intensity VALUE, "
+                "start_vfx, stop_vfx, burst_particles");
+            return true;
+        }) ||
+        !registerCommand("create_cube", 10,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            return addObject(cinematic::makeBox("Script Cube", {0, 0, 0}, {1, 1, 1}),
+                             "Script Cube");
+        }) ||
+        !registerCommand("duplicate_selected", 10,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty() || !selectedEntity) return false;
+            cinematic::EntityId duplicate = 0;
+            if (!sceneEditorBridge.duplicateSceneEntity(selectedEntity, duplicate))
+                return false;
+            selectedEntity = duplicate;
+            sceneEditorBridge.selectSceneEntity(duplicate);
+            return true;
+        }) ||
+        !registerCommand("delete_selected", 10,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty() || !selectedEntity) return false;
+            const auto deleted = selectedEntity;
+            if (!sceneEditorBridge.deleteSceneEntity(deleted)) return false;
+            selectedEntity = 0;
+            return true;
+        }) ||
+        !registerCommand("rename_selected", 2,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            std::string name;
+            if (args.size() != 1 || !scriptString(args, 0, name) || !selectedEntity)
+                return false;
+            return sceneEditorBridge.renameSceneEntity(selectedEntity, name);
+        }) ||
+        !registerCommand("select_next", 1,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty() || scene.nodes().empty()) return false;
+            const auto& nodes = scene.nodes();
+            std::size_t next = 0;
+            for (std::size_t i = 0; i < nodes.size(); ++i) {
+                if (nodes[i].id == selectedEntity) {
+                    next = (i + 1) % nodes.size();
+                    break;
+                }
+            }
+            selectedEntity = nodes[next].id;
+            return sceneEditorBridge.selectSceneEntity(selectedEntity);
+        }) ||
+        !registerCommand("set_light_intensity", 1,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            double value = 0.0;
+            if (args.size() != 1 || !scriptNumber(args, 0, value) ||
+                value < 0.0 || value > 3.0)
+                return false;
+            const float direction[3] = {-0.4f, -0.8f, -0.5f};
+            const float color[3] = {1.0f, 0.92f, 0.80f};
+            const float ambient[3] = {0.22f, 0.24f, 0.30f};
+            renderer.setDirectionalLight(direction, color,
+                static_cast<float>(value), ambient);
+            return true;
+        }) ||
+        !registerCommand("start_vfx", 5,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            if (vfxEnabled) return true;
+            if (!ensureVfxAssets()) return false;
+            auto config = vfxConfig;
+            if (selectedEntity) {
+                const auto* selected = scene.find(selectedEntity);
+                if (selected) config.position = selected->transform.position;
+            }
+            vfxConfig = config;
+            vfxEmitter = cinematic::ParticleEmitter(config);
+            vfxEmitter.setEnabled(true);
+            vfxEmitter.burst(20);
+            vfxEnabled = true;
+            updateVfx();
+            return true;
+        }) ||
+        !registerCommand("stop_vfx", 2,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            if (vfxEnabled) clearVfxEntities();
+            return true;
+        }) ||
+        !registerCommand("burst_particles", 2,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty() || !vfxEnabled) return false;
+            vfxEmitter.burst(16);
+            updateVfx();
+            return true;
+        }))
+        return false;
+
+    cinematic::ScriptExtension extension;
+    extension.name = "android_editor";
+    extension.capabilities = {"scene.create", "scene.edit", "scene.select",
+                              "lighting.configure", "vfx.control"};
+    if (!scriptingSystem.registerExtension(extension) ||
+        !scriptingSystem.createScript(1, "Android Editor Console", 10000) ||
+        !scriptingSystem.start(1))
+        return false;
+    scriptingInitialized = true;
+    return true;
+}
+
 
 static void clearVfxEntities(bool synchronize = true) {
     for (cinematic::EntityId id : vfxEntities) {
@@ -595,6 +744,9 @@ Java_com_cinematic_engine_NativeBridge_init(JNIEnv*, jclass) {
     } else {
         logMessage(cinematic::LogLevel::Info, "engine",
             "CINEMATIC native renderer initialized");
+        if (!initializeScriptConsole())
+            logMessage(cinematic::LogLevel::Warning, "scripting",
+                "Editor scripting commands could not be initialized");
     }
 }
 
