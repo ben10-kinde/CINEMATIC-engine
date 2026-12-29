@@ -37,7 +37,7 @@ int main() {
     if (!scalarA || !scalarB || !addNode ||
         !source.materialGraph.connect(scalarA, "Value", addNode, "A") ||
         !source.materialGraph.connect(scalarB, "Value", addNode, "B")) {
-        std::cerr << "Could not build test material graph.\\n";
+        std::cerr << "Could not build test material graph.\n";
         return 18;
     }
 
@@ -103,7 +103,7 @@ int main() {
     if (loaded.materialGraph.nodeCount() != 3 ||
         loaded.materialGraph.connectionCount() != 2 ||
         !loaded.materialGraph.validate()) {
-        std::cerr << "Material node graph round trip failed.\\n";
+        std::cerr << "Material node graph round trip failed.\n";
         return 19;
     }
 
