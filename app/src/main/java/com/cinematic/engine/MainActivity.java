@@ -30,6 +30,7 @@ public final class MainActivity extends Activity {
     private TextView status;
     private TextView inspector;
     private TextView frameLabel;
+    private TextView hierarchyContent;
     private int mode = 0;
     private boolean facePickMode = false;
     private boolean timelinePlaying = false;
@@ -113,15 +114,9 @@ public final class MainActivity extends Activity {
     private View buildHierarchy() {
         LinearLayout panel = panelColumn("SCENE HIERARCHY");
         panel.addView(treeRow("▾  ◈  Scene", true));
-        panel.addView(treeRow("    ◉  Environment · pending", false));
-        panel.addView(treeRow("       ☼  Sky · pending", false));
-        panel.addView(treeRow("       ▧  Terrain · pending", false));
-        panel.addView(treeRow("    ♟  Characters · pending", false));
-        panel.addView(treeRow("       ◉  Hero · pending", false));
-        panel.addView(treeRow("    ◫  Props", false));
-        panel.addView(treeRow("       ◇  Cube", false));
-        panel.addView(treeRow("    ◉  Camera", false));
-        panel.addView(treeRow("    ☀  Lights · pending", false));
+        hierarchyContent = label("Waiting for native scene…", 10, MUTED);
+        hierarchyContent.setPadding(dp(5), dp(5), dp(2), dp(5));
+        panel.addView(hierarchyContent);
         panel.addView(new View(this), new LinearLayout.LayoutParams(1, dp(5)));
         Button next = actionButton("SELECT NEXT OBJECT", true);
         next.setOnClickListener(v -> runNative(() -> NativeBridge.selectNext()));
@@ -164,8 +159,12 @@ public final class MainActivity extends Activity {
         quick.addView(quickActions, new LinearLayout.LayoutParams(0, dp(32), 1));
         panel.addView(quick);
         panel.addView(section("CREATION TOOLS"));
-        addUnavailable(panel, "CREATE CHARACTER");
-        addUnavailable(panel, "ADD ENVIRONMENT");
+        Button character = actionButton("CREATE CHARACTER", true);
+        character.setOnClickListener(v -> runNative(() -> NativeBridge.createCharacter()));
+        panel.addView(character);
+        Button environment = actionButton("GENERATE TERRAIN", true);
+        environment.setOnClickListener(v -> runNative(() -> NativeBridge.createEnvironment()));
+        panel.addView(environment);
         addUnavailable(panel, "ADD LIGHT");
         addUnavailable(panel, "ADD VFX");
         panel.addView(section("PROJECT"));
@@ -385,9 +384,32 @@ public final class MainActivity extends Activity {
     private void refreshPropertiesOnGlThread() {
         final String properties = NativeBridge.getSelectedProperties();
         final String name = NativeBridge.getSelectedName();
+        refreshHierarchyOnGlThread();
         runOnUiThread(() -> {
             if (inspector != null) inspector.setText(name + "\n" + properties);
             if (status != null) status.setText("Selected: " + name);
+        });
+    }
+
+    private void refreshHierarchyOnGlThread() {
+        final String hierarchy = NativeBridge.getSceneHierarchy();
+        runOnUiThread(() -> {
+            if (hierarchyContent == null) return;
+            if (hierarchy == null || hierarchy.isEmpty()) {
+                hierarchyContent.setText("Scene is empty");
+                return;
+            }
+            StringBuilder display = new StringBuilder();
+            String[] rows = hierarchy.split("\\n");
+            for (String row : rows) {
+                String[] fields = row.split("\\|", 4);
+                if (fields.length < 4) continue;
+                int kind = 0;
+                try { kind = Integer.parseInt(fields[3]); } catch (NumberFormatException ignored) {}
+                String icon = kind == 1 ? "◇ " : kind == 2 ? "◉ " : kind == 3 ? "☀ " : "◈ ";
+                display.append(icon).append(fields[2]).append("  #").append(fields[0]).append("\\n");
+            }
+            hierarchyContent.setText(display.length() == 0 ? "Scene is empty" : display.toString());
         });
     }
 
