@@ -25,7 +25,7 @@ int main() {
     assert(physics.addBody(b));
     assert(!physics.addBody(a));
 
-    assert(physics.addConstraint({1, 2, 1.0f, 0.5f, true}));
+    assert(physics.addConstraint({1, 2, 0.5f, 0.5f, true}));
     assert(!physics.addConstraint({1, 2, 1.0f, 1.0f, true}));
 
     physics.setGravity({0, 0, 0});
