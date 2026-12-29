@@ -3,446 +3,463 @@ package com.cinematic.engine;
 import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.opengl.GLSurfaceView;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 public final class MainActivity extends Activity {
+    private static final int BG = 0xFF101722;
+    private static final int PANEL = 0xFF192433;
+    private static final int PANEL_ALT = 0xFF202E40;
+    private static final int BLUE = 0xFF2678D8;
+    private static final int TEXT = 0xFFE7EEF8;
+    private static final int MUTED = 0xFF9AAABD;
+
     private EngineView view;
     private TextView status;
+    private TextView inspector;
+    private TextView frameLabel;
     private int mode = 0;
     private boolean facePickMode = false;
+    private boolean timelinePlaying = false;
 
-    @Override
-    public void onCreate(Bundle state) {
+    @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        );
 
-        FrameLayout root = new FrameLayout(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+
+        root.addView(buildHeader(), new LinearLayout.LayoutParams(-1, dp(34)));
+        root.addView(buildToolbar(), new LinearLayout.LayoutParams(-1, dp(40)));
+
+        LinearLayout workspace = new LinearLayout(this);
+        workspace.setOrientation(LinearLayout.HORIZONTAL);
+        workspace.setPadding(dp(3), dp(2), dp(3), dp(2));
+        root.addView(workspace, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        workspace.addView(buildHierarchy(), new LinearLayout.LayoutParams(dp(142), -1));
+
+        FrameLayout viewport = new FrameLayout(this);
+        viewport.setBackgroundColor(0xFF080D14);
         view = new EngineView();
-        root.addView(view);
+        viewport.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        TextView perspective = label("PERSPECTIVE  ▾", 11, TEXT);
+        perspective.setPadding(dp(9), dp(5), dp(9), dp(5));
+        perspective.setBackgroundColor(0xCC182638);
+        FrameLayout.LayoutParams perspectiveParams = new FrameLayout.LayoutParams(
+            -2, -2, Gravity.TOP | Gravity.LEFT);
+        perspectiveParams.setMargins(dp(7), dp(7), 0, 0);
+        viewport.addView(perspective, perspectiveParams);
+        workspace.addView(viewport, new LinearLayout.LayoutParams(0, -1, 1));
 
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.VERTICAL);
-        top.setPadding(5, 5, 5, 5);
-        top.setBackgroundColor(0xDD17212B);
+        workspace.addView(buildInspector(), new LinearLayout.LayoutParams(dp(190), -1));
 
-        LinearLayout modes = new LinearLayout(this);
-        modes.setGravity(Gravity.CENTER);
-
-        String[] modeNames = {"MOVE", "ROTATE", "SCALE"};
-
-        for (int i = 0; i < modeNames.length; i++) {
-            final int selectedMode = i;
-            Button button = makeButton(modeNames[i]);
-            button.setOnClickListener(v -> {
-                mode = selectedMode;
-                view.queueEvent(
-                    () -> NativeBridge.setEditMode(selectedMode)
-                );
-                view.queueEvent(this::refreshStatusOnGlThread);
-            });
-            modes.addView(button);
-        }
-
-        top.addView(modes);
-
-        LinearLayout objects = new LinearLayout(this);
-        objects.setGravity(Gravity.CENTER);
-
-        addObjectButton(objects, "CUBE", 0);
-        addObjectButton(objects, "SPHERE", 1);
-        addObjectButton(objects, "PLANE", 2);
-
-        Button duplicate = makeButton("DUP");
-        duplicate.setOnClickListener(v -> {
-            view.queueEvent(() -> {
-                NativeBridge.duplicateSelected();
-                refreshStatusOnGlThread();
-            });
-        });
-        objects.addView(duplicate);
-
-        Button delete = makeButton("DELETE");
-        delete.setOnClickListener(v -> {
-            view.queueEvent(() -> {
-                NativeBridge.deleteSelected();
-                refreshStatusOnGlThread();
-            });
-        });
-        objects.addView(delete);
-
-        Button next = makeButton("NEXT");
-        next.setOnClickListener(v -> {
-            view.queueEvent(() -> {
-                NativeBridge.selectNext();
-                refreshStatusOnGlThread();
-            });
-        });
-        objects.addView(next);
-
-        top.addView(objects);
-
-        LinearLayout history = new LinearLayout(this);
-        history.setGravity(Gravity.CENTER);
-
-        Button undo = makeButton("UNDO");
-        undo.setOnClickListener(v -> {
-            view.queueEvent(() -> {
-                NativeBridge.undo();
-                refreshStatusOnGlThread();
-            });
-        });
-        history.addView(undo);
-
-        Button redo = makeButton("REDO");
-        redo.setOnClickListener(v -> {
-            view.queueEvent(() -> {
-                NativeBridge.redo();
-                refreshStatusOnGlThread();
-            });
-        });
-        history.addView(redo);
-
-        top.addView(history);
-
-        LinearLayout timeline = new LinearLayout(this);
-        timeline.setGravity(Gravity.CENTER);
-
-        addModelButton(timeline, "KEY", () -> view.queueEvent(() -> {
-            NativeBridge.addTransformKeyframe();
-            refreshStatusOnGlThread();
-        }));
-        addModelButton(timeline, "PLAY", () -> view.queueEvent(
-            NativeBridge::playTimeline));
-        addModelButton(timeline, "PAUSE", () -> view.queueEvent(
-            NativeBridge::pauseTimeline));
-        addModelButton(timeline, "-10F", () -> view.queueEvent(() -> {
-            NativeBridge.seekTimeline(
-                Math.max(0.0f, NativeBridge.getTimelineFrame() - 10.0f));
-            refreshTimelineStatusOnGlThread();
-        }));
-        addModelButton(timeline, "+10F", () -> view.queueEvent(() -> {
-            NativeBridge.seekTimeline(
-                NativeBridge.getTimelineFrame() + 10.0f);
-            refreshTimelineStatusOnGlThread();
-        }));
-        addModelButton(timeline, "PROPS", () -> view.queueEvent(() -> {
-            final String properties = NativeBridge.getSelectedProperties();
-            runOnUiThread(() -> {
-                if (status != null) status.setText(properties);
-            });
-        }));
-        top.addView(timeline);
-
-        LinearLayout modelling = new LinearLayout(this);
-        modelling.setGravity(Gravity.CENTER);
-
-        addModelButton(modelling, "VERT", () -> {
-            facePickMode = false;
-            view.queueEvent(() -> {
-                NativeBridge.selectMeshElement(0, 0, false);
-                refreshStatusOnGlThread();
-            });
-        });
-
-        addModelButton(modelling, "EDGE", () -> {
-            facePickMode = false;
-            view.queueEvent(() -> {
-                NativeBridge.selectMeshElement(1, 0, false);
-                refreshStatusOnGlThread();
-            });
-        });
-
-        addModelButton(modelling, "FACE", () -> {
-            facePickMode = true;
-            view.queueEvent(() -> {
-                NativeBridge.selectMeshElement(2, 0, false);
-                refreshStatusOnGlThread();
-            });
-        });
-
-        addModelButton(modelling, "EXTRUDE", () -> {
-            view.queueEvent(() -> {
-                boolean ok = NativeBridge.extrudeSelectedFace(0.25f);
-                refreshStatusOnGlThread();
-            });
-        });
-
-        addModelButton(modelling, "INSET", () -> {
-            view.queueEvent(() -> {
-                NativeBridge.insetSelectedFace(0.2f);
-                refreshStatusOnGlThread();
-            });
-        });
-
-        addModelButton(modelling, "SUBDIV", () -> {
-            view.queueEvent(() -> {
-                NativeBridge.subdivideSelectedMesh();
-                refreshStatusOnGlThread();
-            });
-        });
-
-        addModelButton(modelling, "NORMALS", () -> {
-            view.queueEvent(() -> {
-                NativeBridge.recalculateMeshNormals();
-                refreshStatusOnGlThread();
-            });
-        });
-
-        top.addView(modelling);
-
-
-        FrameLayout.LayoutParams topParams =
-            new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP
-            );
-        root.addView(top, topParams);
-
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setGravity(Gravity.CENTER);
-        bottom.setPadding(5, 5, 5, 5);
-        bottom.setBackgroundColor(0xDD17212B);
-
-        status = new TextView(this);
-        status.setTextColor(Color.WHITE);
-        status.setTextSize(13);
-        status.setGravity(Gravity.CENTER);
-        status.setText("Selected: Cube | MOVE");
-        bottom.addView(status);
-
-        LinearLayout axes = new LinearLayout(this);
-        axes.setGravity(Gravity.CENTER);
-
-        addAxisButton(axes, "-X", -1, 0, 0);
-        addAxisButton(axes, "+X", 1, 0, 0);
-        addAxisButton(axes, "-Y", 0, -1, 0);
-        addAxisButton(axes, "+Y", 0, 1, 0);
-        addAxisButton(axes, "-Z", 0, 0, -1);
-        addAxisButton(axes, "+Z", 0, 0, 1);
-
-        bottom.addView(axes);
-
-        FrameLayout.LayoutParams bottomParams =
-            new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM
-            );
-        root.addView(bottom, bottomParams);
-
+        root.addView(buildTimeline(), new LinearLayout.LayoutParams(-1, dp(112)));
+        root.addView(buildBottomNavigation(), new LinearLayout.LayoutParams(-1, dp(34)));
         setContentView(root);
     }
 
-    private Button makeButton(String label) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setTextSize(10);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setPadding(3, 0, 3, 0);
-        return button;
+    private View buildHeader() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(10), 0, dp(10), 0);
+        bar.setBackgroundColor(0xFF0B111A);
+        TextView logo = label("◉  CINEMATIC Engine", 15, TEXT);
+        logo.setTypeface(Typeface.DEFAULT_BOLD);
+        bar.addView(logo, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView menus = label("File   Edit   Create   View   Help", 11, MUTED);
+        bar.addView(menus);
+        TextView version = label("   ● v1.1.0", 11, 0xFF4DDB87);
+        bar.addView(version);
+        return bar;
     }
 
-
-    private void addModelButton(
-        LinearLayout parent, String label, Runnable action) {
-
-        Button button = makeButton(label);
-        button.setOnClickListener(v -> action.run());
-        parent.addView(button);
+    private View buildToolbar() {
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setBackgroundColor(0xFF172231);
+        LinearLayout tools = new LinearLayout(this);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        tools.setPadding(dp(4), 0, dp(4), 0);
+        String[] names = {"SELECT", "MOVE", "ROTATE", "SCALE", "CUBE", "SPHERE",
+            "PLANE", "DUPLICATE", "DELETE", "UNDO", "REDO", "VERT", "EDGE",
+            "FACE", "EXTRUDE", "INSET", "SUBDIV"};
+        for (String name : names) {
+            Button b = toolButton(name, name.equals("SELECT") || name.equals("MOVE"));
+            b.setOnClickListener(v -> handleTool(name));
+            tools.addView(b);
+        }
+        scroll.addView(tools);
+        return scroll;
     }
 
-    private void addObjectButton(
-        LinearLayout parent, String label, int type) {
+    private View buildHierarchy() {
+        LinearLayout panel = panelColumn("SCENE HIERARCHY");
+        panel.addView(treeRow("▾  ◈  Scene", true));
+        panel.addView(treeRow("    ◉  Environment", false));
+        panel.addView(treeRow("       ☼  Sky", false));
+        panel.addView(treeRow("       ▧  Terrain", false));
+        panel.addView(treeRow("    ♟  Characters", false));
+        panel.addView(treeRow("       ◉  Hero", true));
+        panel.addView(treeRow("    ◫  Props", false));
+        panel.addView(treeRow("       ◇  Cube", false));
+        panel.addView(treeRow("    ◉  Camera", false));
+        panel.addView(treeRow("    ☀  Lights", false));
+        panel.addView(new View(this), new LinearLayout.LayoutParams(1, dp(5)));
+        Button next = actionButton("SELECT NEXT OBJECT", true);
+        next.setOnClickListener(v -> runNative(() -> NativeBridge.selectNext()));
+        panel.addView(next);
+        Button add = actionButton("+ ADD PRIMITIVE", false);
+        add.setOnClickListener(v -> createPrimitive(0));
+        panel.addView(add);
+        return panel;
+    }
 
-        Button button = makeButton(label);
-        button.setOnClickListener(v -> {
-            view.queueEvent(() -> {
-                NativeBridge.createPrimitive(type);
-                refreshStatusOnGlThread();
-            });
+    private View buildInspector() {
+        LinearLayout panel = panelColumn("PROPERTIES");
+        TextView selected = label("◉  SELECTED OBJECT", 11, 0xFF72B5FF);
+        selected.setPadding(dp(7), dp(7), dp(7), dp(4));
+        panel.addView(selected);
+        inspector = label("Loading selected object…", 10, TEXT);
+        inspector.setPadding(dp(7), dp(5), dp(7), dp(8));
+        panel.addView(inspector);
+        panel.addView(section("TRANSFORM"));
+        panel.addView(label("Position   X   Y   Z", 10, MUTED));
+        panel.addView(label("Rotation   X   Y   Z", 10, MUTED));
+        panel.addView(label("Scale      X   Y   Z", 10, MUTED));
+        panel.addView(section("ANIMATION"));
+        panel.addView(label("Clip: Current transform", 10, TEXT));
+        panel.addView(label("Playback: 60 FPS timeline", 10, MUTED));
+        panel.addView(section("MATERIALS"));
+        panel.addView(label("Material controls are exposed by the engine inspector.", 10, MUTED));
+        panel.addView(section("PHYSICS"));
+        panel.addView(label("Physics subsystem linked", 10, MUTED));
+        Button refresh = actionButton("REFRESH PROPERTIES", false);
+        refresh.setOnClickListener(v -> refreshProperties());
+        panel.addView(refresh);
+        LinearLayout quick = new LinearLayout(this);
+        quick.setOrientation(LinearLayout.HORIZONTAL);
+        quick.addView(actionButton("TOOLBOX", false), new LinearLayout.LayoutParams(0, dp(32), 1));
+        quick.addView(actionButton("QUICK ACTIONS", false), new LinearLayout.LayoutParams(0, dp(32), 1));
+        panel.addView(quick);
+        return panel;
+    }
+
+    private View buildTimeline() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(7), dp(3), dp(7), dp(3));
+        panel.setBackgroundColor(PANEL);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = label("◷  TIMELINE", 13, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        head.addView(title, new LinearLayout.LayoutParams(0, dp(30), 1));
+        addTimelineButton(head, "KEY", () -> runNative(() -> NativeBridge.addTransformKeyframe()));
+        addTimelineButton(head, "PLAY", () -> {
+            timelinePlaying = true;
+            runNative(() -> NativeBridge.playTimeline());
         });
-        parent.addView(button);
-    }
-
-    private void addAxisButton(
-        LinearLayout parent, String label,
-        float x, float y, float z) {
-
-        Button button = makeButton(label);
-        button.setOnClickListener(v -> {
-            final float step = mode == 1 ? 0.1f :
-                               mode == 2 ? 0.1f : 0.25f;
-
-            view.queueEvent(() -> {
-                NativeBridge.editSelected(
-                    x * step, y * step, z * step
-                );
-                refreshStatusOnGlThread();
-            });
+        addTimelineButton(head, "PAUSE", () -> {
+            timelinePlaying = false;
+            runNative(() -> NativeBridge.pauseTimeline());
         });
-        parent.addView(button);
+        addTimelineButton(head, "−10F", () -> seekFrame(-10));
+        addTimelineButton(head, "+10F", () -> seekFrame(10));
+        frameLabel = label("FRAME 0", 10, 0xFF72B5FF);
+        head.addView(frameLabel);
+        panel.addView(head);
+
+        SeekBar scrub = new SeekBar(this);
+        scrub.setMax(300);
+        scrub.setProgress(0);
+        scrub.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int p, boolean user) {
+                if (user) frameLabel.setText("FRAME " + p);
+            }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {
+                final float frame = s.getProgress();
+                view.queueEvent(() -> {
+                    NativeBridge.seekTimeline(frame);
+                    refreshTimeline();
+                });
+            }
+        });
+        panel.addView(scrub, new LinearLayout.LayoutParams(-1, dp(32)));
+        TextView tracks = label("◉  Selected Object Transform       ◆ Position       ◆ Rotation       ◆ Scale",
+            10, MUTED);
+        tracks.setPadding(dp(5), 0, 0, 0);
+        panel.addView(tracks);
+        return panel;
     }
 
-    private void updateStatus(String operation) {
-        if (status != null)
-            status.setText("Selected: " +
-                NativeBridge.getSelectedName() + " | " + operation);
+    private View buildBottomNavigation() {
+        LinearLayout nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.setBackgroundColor(0xFF0B111A);
+        String[] tabs = {"▣ VIEWPORT", "◷ TIMELINE", "›_ CONSOLE", "⬡ ASSET BROWSER", "⚙ PROJECT SETTINGS"};
+        for (String tab : tabs) {
+            Button b = toolButton(tab, tab.startsWith("▣"));
+            b.setOnClickListener(v -> {
+                if (tab.contains("CONSOLE")) {
+                    Toast.makeText(this, "Console: native engine status is shown above.", Toast.LENGTH_SHORT).show();
+                } else if (tab.contains("ASSET")) {
+                    Toast.makeText(this, "Asset pipeline is linked; asset import UI is not yet connected.", Toast.LENGTH_SHORT).show();
+                } else if (tab.contains("PROJECT")) {
+                    Toast.makeText(this, "Project package system is linked; project browser UI is not yet connected.", Toast.LENGTH_SHORT).show();
+                } else if (tab.contains("TIMELINE")) {
+                    Toast.makeText(this, "Timeline dock is directly above.", Toast.LENGTH_SHORT).show();
+                }
+            });
+            nav.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
+        }
+        return nav;
     }
 
-    private void refreshTimelineStatusOnGlThread() {
-        final float frame = NativeBridge.getTimelineFrame();
-        final String name = NativeBridge.getSelectedName();
-        runOnUiThread(() -> {
-            if (status != null)
-                status.setText("Selected: " + name +
-                    " | Frame: " + Math.round(frame));
+    private LinearLayout panelColumn(String title) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(4), dp(4), dp(4), dp(4));
+        panel.setBackgroundColor(PANEL);
+        TextView heading = label(title, 11, TEXT);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setPadding(dp(6), dp(5), dp(3), dp(7));
+        panel.addView(heading);
+        View line = new View(this);
+        line.setBackgroundColor(0xFF34465B);
+        panel.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+        return panel;
+    }
+
+    private TextView treeRow(String text, boolean selected) {
+        TextView row = label(text, 10, selected ? Color.WHITE : MUTED);
+        row.setPadding(dp(5), dp(5), dp(2), dp(5));
+        if (selected) row.setBackgroundColor(0xFF245A99);
+        return row;
+    }
+
+    private TextView section(String name) {
+        TextView t = label(name, 10, 0xFF72B5FF);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setBackgroundColor(PANEL_ALT);
+        t.setPadding(dp(7), dp(5), dp(4), dp(5));
+        return t;
+    }
+
+    private TextView label(String text, int size, int color) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        return t;
+    }
+
+    private Button toolButton(String text, boolean active) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextSize(9);
+        b.setTextColor(active ? Color.WHITE : TEXT);
+        b.setAllCaps(false);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(5), 0, dp(5), 0);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+            active ? BLUE : PANEL_ALT));
+        return b;
+    }
+
+    private Button actionButton(String text, boolean primary) {
+        Button b = toolButton(text, primary);
+        b.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(34)));
+        return b;
+    }
+
+    private void addTimelineButton(LinearLayout row, String text, Runnable action) {
+        Button b = toolButton(text, text.equals("PLAY"));
+        b.setOnClickListener(v -> action.run());
+        row.addView(b, new LinearLayout.LayoutParams(-2, dp(30)));
+    }
+
+    private void handleTool(String name) {
+        switch (name) {
+            case "SELECT": mode = 0; view.queueEvent(() -> NativeBridge.setEditMode(0)); break;
+            case "MOVE": mode = 0; view.queueEvent(() -> NativeBridge.setEditMode(0)); break;
+            case "ROTATE": mode = 1; view.queueEvent(() -> NativeBridge.setEditMode(1)); break;
+            case "SCALE": mode = 2; view.queueEvent(() -> NativeBridge.setEditMode(2)); break;
+            case "CUBE": createPrimitive(0); return;
+            case "SPHERE": createPrimitive(1); return;
+            case "PLANE": createPrimitive(2); return;
+            case "DUPLICATE": runNative(() -> NativeBridge.duplicateSelected()); return;
+            case "DELETE": runNative(() -> NativeBridge.deleteSelected()); return;
+            case "UNDO": runNative(() -> NativeBridge.undo()); return;
+            case "REDO": runNative(() -> NativeBridge.redo()); return;
+            case "VERT": facePickMode = false; runNative(() -> NativeBridge.selectMeshElement(0, 0, false)); return;
+            case "EDGE": facePickMode = false; runNative(() -> NativeBridge.selectMeshElement(1, 0, false)); return;
+            case "FACE": facePickMode = true; runNative(() -> NativeBridge.selectMeshElement(2, 0, false)); return;
+            case "EXTRUDE": runNative(() -> NativeBridge.extrudeSelectedFace(0.25f)); return;
+            case "INSET": runNative(() -> NativeBridge.insetSelectedFace(0.2f)); return;
+            case "SUBDIV": runNative(() -> NativeBridge.subdivideSelectedMesh()); return;
+        }
+        refreshProperties();
+    }
+
+    private void createPrimitive(int type) {
+        runNative(() -> NativeBridge.createPrimitive(type));
+    }
+
+    private void seekFrame(int delta) {
+        view.queueEvent(() -> {
+            NativeBridge.seekTimeline(Math.max(0, NativeBridge.getTimelineFrame() + delta));
+            refreshTimeline();
+        });
+    }
+
+    private void runNative(NativeAction action) {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            action.run();
+            refreshStatusOnGlThread();
+            refreshPropertiesOnGlThread();
         });
     }
 
     private void refreshStatusOnGlThread() {
         final String name = NativeBridge.getSelectedName();
         runOnUiThread(() -> {
-            if (status != null)
-                status.setText("Selected: " + name +
-                    " | " + new String[]{"MOVE", "ROTATE", "SCALE"}[mode]);
+            if (status != null) status.setText("Selected: " + name + "  |  " +
+                new String[]{"MOVE", "ROTATE", "SCALE"}[mode]);
         });
     }
 
-    @Override
-    protected void onResume() {
+    private void refreshProperties() {
+        if (view != null) view.queueEvent(this::refreshPropertiesOnGlThread);
+    }
+
+    private void refreshPropertiesOnGlThread() {
+        final String properties = NativeBridge.getSelectedProperties();
+        final String name = NativeBridge.getSelectedName();
+        runOnUiThread(() -> {
+            if (inspector != null) inspector.setText(name + "\n" + properties);
+            if (status != null) status.setText("Selected: " + name);
+        });
+    }
+
+    private void refreshTimeline() {
+        final float frame = NativeBridge.getTimelineFrame();
+        runOnUiThread(() -> {
+            if (frameLabel != null) frameLabel.setText("FRAME " + Math.round(frame));
+        });
+    }
+
+    private int dp(float value) {
+        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    @Override protected void onResume() {
         super.onResume();
         if (view != null) view.onResume();
     }
 
-    @Override
-    protected void onPause() {
+    @Override protected void onPause() {
         if (view != null) view.onPause();
         super.onPause();
     }
 
+    private interface NativeAction { void run(); }
+
     final class EngineView extends GLSurfaceView {
         private final ScaleGestureDetector scale;
-        private float lastX, lastY;
-        private float downX, downY;
-        private boolean dragging;
-        private boolean touchMoved;
+        private float lastX, lastY, downX, downY;
+        private boolean dragging, touchMoved;
 
         EngineView() {
             super(MainActivity.this);
             setEGLContextClientVersion(3);
             setRenderer(new EngineRenderer());
             setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
-
-            scale = new ScaleGestureDetector(
-                MainActivity.this,
+            scale = new ScaleGestureDetector(MainActivity.this,
                 new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                    @Override
-                    public boolean onScale(ScaleGestureDetector detector) {
+                    @Override public boolean onScale(ScaleGestureDetector detector) {
                         final float factor = detector.getScaleFactor();
                         queueEvent(() -> NativeBridge.zoom(factor));
                         return true;
                     }
-                }
-            );
+                });
         }
 
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
+        @Override public boolean onTouchEvent(MotionEvent event) {
             scale.onTouchEvent(event);
-
             if (event.getPointerCount() > 1) {
                 dragging = false;
                 touchMoved = true;
                 return true;
             }
-
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    lastX = event.getX();
-                    lastY = event.getY();
-                    downX = lastX;
-                    downY = lastY;
+                    lastX = downX = event.getX();
+                    lastY = downY = event.getY();
                     dragging = true;
                     touchMoved = false;
                     return true;
-
                 case MotionEvent.ACTION_MOVE:
                     if (dragging && !scale.isInProgress()) {
-                        float x = event.getX();
-                        float y = event.getY();
-
-                        float totalX = x - downX;
-                        float totalY = y - downY;
-
-                        if (!touchMoved &&
-                            totalX * totalX + totalY * totalY > 64.0f) {
-                            touchMoved = true;
-                        }
-
+                        float x = event.getX(), y = event.getY();
+                        float tx = x - downX, ty = y - downY;
+                        if (!touchMoved && tx * tx + ty * ty > 64.0f) touchMoved = true;
                         if (touchMoved) {
-                            final float dx = x - lastX;
-                            final float dy = y - lastY;
-                            queueEvent(() ->
-                                NativeBridge.orbit(dx, dy));
+                            final float dx = x - lastX, dy = y - lastY;
+                            queueEvent(() -> NativeBridge.orbit(dx, dy));
                         }
-
-                        lastX = x;
-                        lastY = y;
+                        lastX = x; lastY = y;
                     }
                     return true;
-
                 case MotionEvent.ACTION_UP:
                     if (dragging && !touchMoved) {
-                        final float x = event.getX();
-                        final float y = event.getY();
+                        final float x = event.getX(), y = event.getY();
                         final boolean faces = facePickMode;
-
                         queueEvent(() -> {
                             NativeBridge.pickViewport(x, y, faces);
                             refreshStatusOnGlThread();
+                            refreshPropertiesOnGlThread();
                         });
                     }
-
                     dragging = false;
                     return true;
-
                 case MotionEvent.ACTION_CANCEL:
-                    dragging = false;
-                    touchMoved = false;
-                    return true;
-
-                default:
-                    return true;
+                    dragging = false; touchMoved = false; return true;
+                default: return true;
             }
         }
     }
 
     static final class EngineRenderer implements GLSurfaceView.Renderer {
-        @Override
-        public void onSurfaceCreated(
+        @Override public void onSurfaceCreated(
             javax.microedition.khronos.opengles.GL10 gl,
             javax.microedition.khronos.egl.EGLConfig config) {
             NativeBridge.init();
         }
-
-        @Override
-        public void onSurfaceChanged(
-            javax.microedition.khronos.opengles.GL10 gl,
-            int width, int height) {
+        @Override public void onSurfaceChanged(
+            javax.microedition.khronos.opengles.GL10 gl, int width, int height) {
             NativeBridge.resize(width, height);
         }
-
-        @Override
-        public void onDrawFrame(
+        @Override public void onDrawFrame(
             javax.microedition.khronos.opengles.GL10 gl) {
             NativeBridge.render();
         }
