@@ -1,4 +1,6 @@
 #include "cinematic/mesh.hpp"
+#include "cinematic/project.hpp"
+#include <filesystem>
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -26,5 +28,28 @@ int main() {
     assert(changed);
     std::vector<BoneLine> lines;
     assert(buildSkeletonLines(rig,lines) && lines.size()==8);
-    std::cout<<"Character rig OK: procedural 9-bone humanoid, normalized vertex weights, bind matrices and CPU pose deformation passed.\\n";
+
+    const std::string path = "character_rig_roundtrip_test";
+    std::error_code ec;
+    std::filesystem::remove_all(path, ec);
+    Project project;
+    project.name = "Rig persistence regression";
+    const auto meshId = project.meshes.create(character);
+    assert(meshId != 0);
+    const auto entity = project.scene.createNode("Rigged Hero", 0, NodeKind::Mesh);
+    assert(entity != 0 && project.scene.setMeshAsset(entity, meshId));
+    project.skeletons.push_back(rig);
+    assert(project.save(path));
+
+    Project loaded;
+    assert(loaded.load(path));
+    assert(loaded.skeletons.size() == 1);
+    assert(loaded.meshes.size() == 1);
+    const auto* loadedMesh = loaded.meshes.find(meshId);
+    assert(loadedMesh && loadedMesh->vertices.size() == character.vertices.size());
+    for (const auto& vertex : loadedMesh->vertices)
+        assert(vertex.skin.count > 0 && vertex.skin.count <= 4);
+    std::filesystem::remove_all(path, ec);
+
+    std::cout<<"Character rig OK: 9-bone binding, normalized weights, CPU deformation and project persistence passed.\\n";
 }
