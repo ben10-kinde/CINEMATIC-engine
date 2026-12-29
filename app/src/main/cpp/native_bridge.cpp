@@ -1036,3 +1036,49 @@ Java_com_cinematic_engine_NativeBridge_setLightingIntensity(
     renderer.setDirectionalLight(direction, color,
         std::clamp(intensity, 0.0f, 3.0f), ambient);
 }
+
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_loadProject(
+    JNIEnv* env, jclass, jstring directory) {
+    if (!ready || !directory) return JNI_FALSE;
+    const char* path = env->GetStringUTFChars(directory, nullptr);
+    if (!path) return JNI_FALSE;
+
+    cinematic::Project parsed;
+    const bool loaded = parsed.load(path);
+    env->ReleaseStringUTFChars(directory, path);
+    if (!loaded) return JNI_FALSE;
+
+    std::unordered_map<cinematic::MeshAssetId, cinematic::GpuMesh> replacement;
+    for (const auto& asset : parsed.meshes.all()) {
+        cinematic::GpuMesh gpu;
+        if (!renderer.uploadMesh(asset.mesh, gpu)) {
+            for (auto& entry : replacement) renderer.releaseMesh(entry.second);
+            return JNI_FALSE;
+        }
+        replacement.emplace(asset.id, gpu);
+    }
+
+    for (auto& entry : gpuMeshes) renderer.releaseMesh(entry.second);
+    gpuMeshes = std::move(replacement);
+    scene = std::move(parsed.scene);
+    meshLibrary = std::move(parsed.meshes);
+    materialLibrary = std::move(parsed.materials);
+    defaultMaterial = materialLibrary.all().empty() ? 0 : materialLibrary.all().front().id;
+
+    sceneEditor.clearHistory();
+    sceneEditor.clearSelection();
+    sceneHierarchy.clear();
+    selectedEntity = 0;
+    if (!sceneEditorBridge.synchronize()) return JNI_FALSE;
+
+    for (const auto& node : scene.nodes()) {
+        if (node.kind == cinematic::NodeKind::Mesh) {
+            selectedEntity = node.id;
+            sceneEditorBridge.selectSceneEntity(selectedEntity);
+            break;
+        }
+    }
+    return JNI_TRUE;
+}
