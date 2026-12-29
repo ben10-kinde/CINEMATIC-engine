@@ -332,8 +332,14 @@ public final class MainActivity extends Activity {
             try { id = Long.parseLong(fields[0]); }
             catch (NumberFormatException ignored) { continue; }
             final String objectName = fields[1].isEmpty() ? "Object" : fields[1];
+            final String[] kinds = {"EMPTY", "MESH", "CAMERA", "LIGHT"};
+            int kindIndex = 0;
+            try { kindIndex = Integer.parseInt(fields[2]); }
+            catch (NumberFormatException ignored) { }
+            final String kind = kindIndex >= 0 && kindIndex < kinds.length
+                ? kinds[kindIndex] : "OBJECT";
             final boolean selected = "1".equals(fields[3]);
-            Button item = button((selected ? "◆  " : "   ") + objectName);
+            Button item = button((selected ? "◆ " : "  ") + objectName + "  ·  " + kind);
             item.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
             item.setTextColor(selected ? ACCENT : 0xFFD5E0E8);
             item.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
