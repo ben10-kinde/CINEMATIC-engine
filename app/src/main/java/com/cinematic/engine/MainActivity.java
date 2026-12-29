@@ -1070,7 +1070,7 @@ public final class MainActivity extends Activity {
     private void showScriptConsole() {
         EditText source = new EditText(this);
         source.setTextColor(TEXT);
-        source.setHint("help\\ncreate_cube\\nset_light_intensity 1.5");
+        source.setHint("help\ncreate_cube\nset_light_intensity 1.5");
         source.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
         source.setMinLines(5);
         source.setMaxLines(10);
