@@ -69,6 +69,9 @@ public final class MainActivity extends Activity {
     private boolean timelinePlaying = false;
     private SeekBar timelineScrubber;
     private Button vfxToggleButton;
+    private Button physicsToggleButton;
+    private TextView physicsStatusLabel;
+    private boolean physicsRunning = false;
     private String pendingObjExport = null;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
@@ -1293,6 +1296,18 @@ public final class MainActivity extends Activity {
                     .show();
             });
         });
+    }
+
+    private void updatePhysicsStatus(String encoded) {
+        if (encoded == null) return;
+        String[] values = encoded.split("\\|", -1);
+        if (values.length != 3) return;
+        physicsRunning = values[0].equals("RUNNING");
+        if (physicsToggleButton != null)
+            physicsToggleButton.setText(physicsRunning ? "PAUSE PHYSICS" : "START PHYSICS");
+        if (physicsStatusLabel != null)
+            physicsStatusLabel.setText(values[0] + " • " + values[1] +
+                " BODIES • " + values[2] + " COLLISIONS");
     }
 
     private void showSceneGeneratorDialog() {
