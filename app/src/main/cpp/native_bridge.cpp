@@ -675,6 +675,15 @@ Java_com_cinematic_engine_NativeBridge_getCameraLens(JNIEnv* env, jclass) {
     return env->NewStringUTF(values.c_str());
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setCameraView(
+    JNIEnv*, jclass, jint preset) {
+    if (!ready || preset < 0 || preset > 5)
+        return JNI_FALSE;
+    return orbitCamera.setPreset(
+        static_cast<cinematic::ViewPreset>(preset)) ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_orbit(
     JNIEnv*, jclass, jfloat dx, jfloat dy) {
