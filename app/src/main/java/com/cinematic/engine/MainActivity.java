@@ -131,9 +131,9 @@ public final class MainActivity extends Activity {
         addPanelButton(panel, "Subdivide", () -> runNative(NativeBridge::subdivideSelectedMesh));
         addPanelButton(panel, "Recalculate normals", () -> runNative(NativeBridge::recalculateMeshNormals));
         panel.addView(sectionTitle("TRANSFORM"));
-        addPanelButton(panel, "−X   +X", () -> transformAxis(1, 0, 0));
-        addPanelButton(panel, "−Y   +Y", () -> transformAxis(0, 1, 0));
-        addPanelButton(panel, "−Z   +Z", () -> transformAxis(0, 0, 1));
+        addAxisPair(panel, "-X", -1, 0, 0, "+X", 1, 0, 0);
+        addAxisPair(panel, "-Y", 0, -1, 0, "+Y", 0, 1, 0);
+        addAxisPair(panel, "-Z", 0, 0, -1, "+Z", 0, 0, 1);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.addView(panel);
@@ -254,6 +254,24 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams.MATCH_PARENT, dp(32));
         lp.bottomMargin = dp(3);
         parent.addView(b, lp);
+    }
+
+    private void addAxisPair(LinearLayout parent,
+        String negativeLabel, float nx, float ny, float nz,
+        String positiveLabel, float px, float py, float pz) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button negative = button(negativeLabel);
+        Button positive = button(positiveLabel);
+        negative.setOnClickListener(v -> transformAxis(nx, ny, nz));
+        positive.setOnClickListener(v -> transformAxis(px, py, pz));
+        LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, dp(32), 1);
+        cell.setMargins(0, 0, dp(3), dp(3));
+        row.addView(negative, cell);
+        LinearLayout.LayoutParams other = new LinearLayout.LayoutParams(0, dp(32), 1);
+        other.setMargins(dp(3), 0, 0, dp(3));
+        row.addView(positive, other);
+        parent.addView(row);
     }
 
     private void togglePanel(View panel) {
