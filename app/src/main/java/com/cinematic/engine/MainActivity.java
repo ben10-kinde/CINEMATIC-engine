@@ -594,6 +594,34 @@ public final class MainActivity extends Activity {
                                 Toast.LENGTH_SHORT).show());
                     });
                 });
+                item.setOnLongClickListener(v -> {
+                    EditText nameInput = new EditText(this);
+                    nameInput.setSingleLine(true);
+                    nameInput.setText(fields[2]);
+                    nameInput.setSelection(nameInput.length());
+                    new AlertDialog.Builder(this)
+                        .setTitle("RENAME SCENE OBJECT")
+                        .setView(nameInput)
+                        .setNegativeButton("CANCEL", null)
+                        .setPositiveButton("RENAME", (dialog, which) -> {
+                            String newName = nameInput.getText().toString().trim();
+                            if (newName.isEmpty()) {
+                                Toast.makeText(this, "Name cannot be empty",
+                                    Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                            view.queueEvent(() -> {
+                                final boolean renamed =
+                                    NativeBridge.renameSceneEntity(entityId, newName);
+                                refreshPropertiesOnGlThread();
+                                if (!renamed) runOnUiThread(() ->
+                                    Toast.makeText(this, "Rename failed",
+                                        Toast.LENGTH_SHORT).show());
+                            });
+                        })
+                        .show();
+                    return true;
+                });
                 hierarchyContent.addView(item,
                     new LinearLayout.LayoutParams(-1, dp(30)));
             }
