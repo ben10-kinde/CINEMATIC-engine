@@ -17,6 +17,7 @@
 #include "cinematic/viewport_controller.hpp"
 #include "cinematic/raycast.hpp"
 #include <sstream>
+#include <iomanip>
 #include "cinematic/properties_inspector.hpp"
 #include "cinematic/timeline.hpp"
 #include "cinematic/world_fx.hpp"
@@ -1594,4 +1595,37 @@ Java_com_cinematic_engine_NativeBridge_importObjMesh(
     if (!mesh.valid() || mesh.triangles.empty()) return JNI_FALSE;
     if (!suppliedNormals && !mesh.recalculateNormals()) return JNI_FALSE;
     return addObject(std::move(mesh), name) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_exportSelectedObj(JNIEnv* env, jclass) {
+    if (!ready || !selectedEntity) return env->NewStringUTF("");
+    const auto* node = scene.find(selectedEntity);
+    if (!node || !node->meshAsset) return env->NewStringUTF("");
+    const auto* mesh = meshLibrary.find(node->meshAsset);
+    if (!mesh || !mesh->valid()) return env->NewStringUTF("");
+
+    std::ostringstream output;
+    output << "# CINEMATIC Engine Wavefront OBJ export\n";
+    output << std::fixed << std::setprecision(7);
+    for (const auto& vertex : mesh->vertices)
+        output << "v " << vertex.position.x << " " << vertex.position.y
+               << " " << vertex.position.z << "\n";
+    for (const auto& vertex : mesh->vertices)
+        output << "vt " << vertex.uv.x << " " << vertex.uv.y << "\n";
+    for (const auto& vertex : mesh->vertices)
+        output << "vn " << vertex.normal.x << " " << vertex.normal.y
+               << " " << vertex.normal.z << "\n";
+    for (const auto& triangle : mesh->triangles) {
+        const std::uint32_t a = triangle.a + 1;
+        const std::uint32_t b = triangle.b + 1;
+        const std::uint32_t c = triangle.c + 1;
+        output << "f " << a << "/" << a << "/" << a << " "
+               << b << "/" << b << "/" << b << " "
+               << c << "/" << c << "/" << c << "\n";
+        if (output.tellp() > static_cast<std::streampos>(32u * 1024u * 1024u))
+            return env->NewStringUTF("");
+    }
+    const std::string result = output.str();
+    return env->NewStringUTF(result.c_str());
 }
