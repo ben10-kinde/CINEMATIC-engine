@@ -1636,6 +1636,31 @@ Java_com_cinematic_engine_NativeBridge_selectSceneEntity(
     return JNI_TRUE;
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_applyGroupTransform(
+    JNIEnv*, jclass, jint pivotMode,
+    jfloat tx, jfloat ty, jfloat tz,
+    jfloat rx, jfloat ry, jfloat rz,
+    jfloat sx, jfloat sy, jfloat sz) {
+    if (!ready || pivotMode < 0 || pivotMode > 2 ||
+        !std::isfinite(tx) || !std::isfinite(ty) || !std::isfinite(tz) ||
+        !std::isfinite(rx) || !std::isfinite(ry) || !std::isfinite(rz) ||
+        !std::isfinite(sx) || !std::isfinite(sy) || !std::isfinite(sz) ||
+        sx == 0.0f || sy == 0.0f || sz == 0.0f)
+        return JNI_FALSE;
+    cinematic::EditorTransformDelta delta;
+    delta.translation = {tx, ty, tz};
+    delta.rotation = {rx, ry, rz};
+    delta.scaleFactor = {sx, sy, sz};
+    const bool applied = sceneEditorBridge.applyGroupTransform(
+        static_cast<cinematic::EditorPivotMode>(pivotMode),
+        delta, "Android group transform");
+    logMessage(applied ? cinematic::LogLevel::Info : cinematic::LogLevel::Warning,
+        "editor", applied ? "Group transform applied" :
+                            "Group transform rejected");
+    return applied ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_cinematic_engine_NativeBridge_duplicateSceneEntity(
     JNIEnv* env, jclass, jlong entityId) {
