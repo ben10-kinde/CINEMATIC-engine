@@ -1739,19 +1739,19 @@ Java_com_cinematic_engine_NativeBridge_addRigKeyframe(JNIEnv*, jclass) {
     cinematic::EditorCommand command;
     command.label = "Add rig keyframe";
     command.redo = [after, generation, clipIndex]() {
-        if (generation != activeRigGeneration || clipIndex != activeRigClipIndex)
+        if (generation != activeRigGeneration || clipIndex >= rigAnimationClips.size())
             return false;
+        rigAnimationClips[clipIndex] = after;
+        if (activeRigClipIndex != clipIndex) return true;
         activeRigClip = after;
-        if (activeRigClipIndex < rigAnimationClips.size())
-            rigAnimationClips[activeRigClipIndex] = activeRigClip;
         return applyRigAnimationFrame(transformTimeline.currentFrame());
     };
     command.undo = [before, generation, clipIndex]() {
-        if (generation != activeRigGeneration || clipIndex != activeRigClipIndex)
+        if (generation != activeRigGeneration || clipIndex >= rigAnimationClips.size())
             return false;
+        rigAnimationClips[clipIndex] = before;
+        if (activeRigClipIndex != clipIndex) return true;
         activeRigClip = before;
-        if (activeRigClipIndex < rigAnimationClips.size())
-            rigAnimationClips[activeRigClipIndex] = activeRigClip;
         return applyRigAnimationFrame(transformTimeline.currentFrame());
     };
     const bool added = sceneEditor.execute(std::move(command));
