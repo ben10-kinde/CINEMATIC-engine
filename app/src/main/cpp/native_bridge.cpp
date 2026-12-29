@@ -478,11 +478,11 @@ Java_com_cinematic_engine_NativeBridge_editSelected(
         std::isfinite(transform.scale.y) &&
         std::isfinite(transform.scale.z)) {
 
-        const EntityId entity = selectedEntity;
-        const Transform previous = node->transform;
-        const Transform updated = transform;
+        const cinematic::EntityId entity = selectedEntity;
+        const cinematic::Transform previous = node->transform;
+        const cinematic::Transform updated = transform;
 
-        EditorCommand command;
+        cinematic::EditorCommand command;
         command.label = editMode == 0 ? "Move object" :
                         editMode == 1 ? "Rotate object" :
                                         "Scale object";
@@ -527,7 +527,7 @@ Java_com_cinematic_engine_NativeBridge_duplicateSelected(
 
     if (!ready || !selectedEntity) return JNI_FALSE;
 
-    EntityId copy = 0;
+    cinematic::EntityId copy = 0;
     if (!sceneEditorBridge.duplicateSceneEntity(
             selectedEntity, copy))
         return JNI_FALSE;
