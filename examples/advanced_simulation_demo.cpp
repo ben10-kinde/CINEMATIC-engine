@@ -17,7 +17,7 @@ int main() {
 
     SimulationBody b;
     b.id = 2;
-    b.position = {1.5f, 0, 0};
+    b.position = {0.9f, 0, 0}; // Overlap the sphere so the contact assertion is meaningful.
     b.inverseMass = 0;
     b.shape.type = CollisionShapeType::Box;
 
@@ -25,7 +25,7 @@ int main() {
     assert(physics.addBody(b));
     assert(!physics.addBody(a));
 
-    assert(physics.addConstraint({1, 2, 1.0f, 0.5f, true}));
+    assert(physics.addConstraint({1, 2, 0.5f, 0.5f, true}));
     assert(!physics.addConstraint({1, 2, 1.0f, 1.0f, true}));
 
     physics.setGravity({0, 0, 0});

@@ -11,12 +11,21 @@ final class NativeBridge {
     static native void orbit(float dx, float dy);
     static native void zoom(float factor);
 
-    static native boolean pickViewport(float x, float y, boolean faceMode);
+    static native boolean pickViewport(float x, float y, int selectionMode);
 
     static native void setEditMode(int mode);
     static native void editSelected(float x, float y, float z);
 
     static native boolean createPrimitive(int type);
+    static native boolean createCharacter();
+    static native boolean createEnvironment();
+    static native String getSceneHierarchy();
+    static native boolean selectSceneEntity(long entityId);
+    static native boolean renameSceneEntity(long entityId, String name);
+    static native String getAssetList();
+    static native boolean saveProject(String directory);
+    static native boolean loadProject(String directory);
+    static native void setLightingIntensity(float intensity);
     static native boolean duplicateSelected();
     static native boolean deleteSelected();
     static native boolean selectNext();
@@ -40,4 +49,9 @@ final class NativeBridge {
     static native float advanceTimeline(float deltaSeconds);
     static native float getTimelineFrame();
     static native String getSelectedProperties();
+    static native String getSelectedTransform();
+    static native String getSelectedMaterial();
+    static native boolean setSelectedMaterial(float r, float g, float b, float roughness, float metallic);
+    static native boolean setSelectedTransform(float px, float py, float pz,
+        float rx, float ry, float rz, float sx, float sy, float sz);
 }

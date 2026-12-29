@@ -4,12 +4,9 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "cinematic/math.hpp"
 
 namespace cinematic {
-
-struct Vec3 {
-    float x = 0, y = 0, z = 0;
-};
 
 struct Particle {
     Vec3 position;

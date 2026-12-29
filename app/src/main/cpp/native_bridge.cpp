@@ -19,6 +19,8 @@
 #include <sstream>
 #include "cinematic/properties_inspector.hpp"
 #include "cinematic/timeline.hpp"
+#include "cinematic/world_fx.hpp"
+#include "cinematic/project.hpp"
 
 static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
@@ -234,7 +236,7 @@ static bool buildPickingWorldMatrix(
 static bool pickViewport(
     float screenX,
     float screenY,
-    bool selectFace) {
+    int selectionMode) {
 
     using namespace cinematic;
 
@@ -245,16 +247,13 @@ static bool pickViewport(
     const float aspect =
         static_cast<float>(viewWidth) /
         static_cast<float>(viewHeight);
-
     const float ndcX = 2.0f * screenX /
         static_cast<float>(viewWidth) - 1.0f;
-
     const float ndcY = 1.0f - 2.0f * screenY /
         static_cast<float>(viewHeight);
 
     const Mat4 viewProjection =
         orbitCamera.viewProjection(camera, aspect);
-
     Mat4 inverseViewProjection;
     if (!finite(viewProjection) ||
         !inverse(viewProjection, inverseViewProjection))
@@ -262,10 +261,8 @@ static bool pickViewport(
 
     const Vec3 nearPoint = transformPoint(
         inverseViewProjection, {ndcX, ndcY, -1.0f});
-
     const Vec3 farPoint = transformPoint(
         inverseViewProjection, {ndcX, ndcY, 1.0f});
-
     const Vec3 worldDirection =
         (farPoint - nearPoint).normalized();
 
@@ -276,6 +273,7 @@ static bool pickViewport(
     float closestDistance = 1.0e30f;
     EntityId closestEntity = 0;
     std::uint32_t closestFace = 0;
+    Vec3 closestLocalHit{};
 
     for (const SceneNode& node : scene.nodes()) {
         if (node.kind != NodeKind::Mesh || !node.meshAsset)
@@ -288,35 +286,28 @@ static bool pickViewport(
         Mat4 world;
         if (!buildPickingWorldMatrix(node.id, world))
             continue;
-
         Mat4 inverseWorld;
         if (!inverse(world, inverseWorld))
             continue;
 
         const Vec3 localOrigin =
             transformPoint(inverseWorld, nearPoint);
-
         const Vec3 localFar =
             transformPoint(inverseWorld, farPoint);
-
         const Vec3 localDirection =
             (localFar - localOrigin).normalized();
 
-        if (!finite(localOrigin) ||
-            !finite(localDirection) ||
+        if (!finite(localOrigin) || !finite(localDirection) ||
             localDirection.length() < 1.0e-7f)
             continue;
 
         RayHit localHit{};
         if (!raycastMesh(
-                *mesh,
-                Ray{localOrigin, localDirection},
-                localHit))
+                *mesh, Ray{localOrigin, localDirection}, localHit))
             continue;
 
         const Vec3 worldHit =
             transformPoint(world, localHit.position);
-
         const float worldDistance =
             (worldHit - nearPoint).length();
 
@@ -327,29 +318,78 @@ static bool pickViewport(
         closestDistance = worldDistance;
         closestEntity = node.id;
         closestFace = localHit.faceIndex;
+        closestLocalHit = localHit.position;
     }
 
-    if (!closestEntity)
-        return false;
-
-    if (!sceneEditorBridge.selectSceneEntity(closestEntity))
+    if (!closestEntity ||
+        !sceneEditorBridge.selectSceneEntity(closestEntity))
         return false;
 
     selectedEntity = closestEntity;
+    if (selectionMode < 0)
+        return true;
 
-    if (selectFace) {
-        const SceneNode* node = scene.find(closestEntity);
-        if (!node || !node->meshAsset)
-            return false;
+    SceneNode* node = scene.find(closestEntity);
+    if (!node || !node->meshAsset)
+        return false;
+    Mesh* mesh = meshLibrary.find(node->meshAsset);
+    if (!mesh || closestFace >= mesh->triangles.size())
+        return false;
 
-        Mesh* mesh = meshLibrary.find(node->meshAsset);
-        if (!mesh)
-            return false;
+    const MeshTriangle face = mesh->triangles[closestFace];
+    auto distanceSquared = [](const Vec3& a, const Vec3& b) {
+        const Vec3 d = a - b;
+        return d.x*d.x + d.y*d.y + d.z*d.z;
+    };
 
-        return mesh->selectFace(closestFace, false);
+    if (selectionMode == 0) {
+        const std::uint32_t indices[] = {face.a, face.b, face.c};
+        std::uint32_t best = indices[0];
+        float bestDistance = distanceSquared(
+            mesh->vertices[best].position, closestLocalHit);
+        for (std::uint32_t index : indices) {
+            const float d = distanceSquared(
+                mesh->vertices[index].position, closestLocalHit);
+            if (d < bestDistance) {
+                bestDistance = d;
+                best = index;
+            }
+        }
+        return mesh->selectVertex(best, false);
     }
 
-    return true;
+    if (selectionMode == 1) {
+        const auto edges = mesh->edges();
+        if (edges.empty()) return false;
+        std::uint32_t bestIndex = 0;
+        float bestDistance = 1.0e30f;
+        for (std::uint32_t i = 0; i < edges.size(); ++i) {
+            const auto& edge = edges[i];
+            const Vec3 a = mesh->vertices[edge.a].position;
+            const Vec3 b = mesh->vertices[edge.b].position;
+            const Vec3 ab = b - a;
+            const float denominator =
+                ab.x*ab.x + ab.y*ab.y + ab.z*ab.z;
+            const Vec3 ap = closestLocalHit - a;
+            const float numerator =
+                ap.x*ab.x + ap.y*ab.y + ap.z*ab.z;
+            const float t = denominator > 1.0e-12f
+                ? std::clamp(numerator / denominator, 0.0f, 1.0f)
+                : 0.0f;
+            const Vec3 nearest = a + ab * t;
+            const float d = distanceSquared(nearest, closestLocalHit);
+            if (d < bestDistance) {
+                bestDistance = d;
+                bestIndex = i;
+            }
+        }
+        return mesh->selectEdge(bestIndex, false);
+    }
+
+    if (selectionMode == 2)
+        return mesh->selectFace(closestFace, false);
+
+    return false;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -427,11 +467,10 @@ Java_com_cinematic_engine_NativeBridge_zoom(
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_pickViewport(
-    JNIEnv*, jclass, jfloat x, jfloat y, jboolean faceMode) {
-
-    return pickViewport(
-        x, y, faceMode == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+    JNIEnv*, jclass, jfloat x, jfloat y, jint selectionMode) {
+    return pickViewport(x, y, selectionMode) ? JNI_TRUE : JNI_FALSE;
 }
+
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_setEditMode(
@@ -933,8 +972,335 @@ Java_com_cinematic_engine_NativeBridge_getSelectedProperties(
            << " | Children: " << properties.childCount
            << " | Parent: " << properties.parent
            << " | Mesh: " << properties.meshAsset
-           << " | Material: " << properties.material;
+           << " | Material: " << properties.material
+           << "\nPosition: "
+           << properties.transform.position.x << ", "
+           << properties.transform.position.y << ", "
+           << properties.transform.position.z
+           << "\nRotation: "
+           << properties.transform.rotationEuler.x << ", "
+           << properties.transform.rotationEuler.y << ", "
+           << properties.transform.rotationEuler.z
+           << "\nScale: "
+           << properties.transform.scale.x << ", "
+           << properties.transform.scale.y << ", "
+           << properties.transform.scale.z;
 
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getSelectedMaterial(
+    JNIEnv* env, jclass) {
+    if (!ready || !selectedEntity)
+        return env->NewStringUTF("");
+    const auto* node = scene.find(selectedEntity);
+    if (!node || !node->material)
+        return env->NewStringUTF("");
+    const auto* material = materialLibrary.find(node->material);
+    if (!material) return env->NewStringUTF("");
+
+    std::ostringstream output;
+    output << material->baseColor.x << "|"
+           << material->baseColor.y << "|"
+           << material->baseColor.z << "|"
+           << material->roughness << "|"
+           << material->metallic;
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setSelectedMaterial(
+    JNIEnv*, jclass,
+    jfloat red, jfloat green, jfloat blue,
+    jfloat roughness, jfloat metallic) {
+    if (!ready || !selectedEntity)
+        return JNI_FALSE;
+
+    const float values[] = {red, green, blue, roughness, metallic};
+    for (float value : values)
+        if (!std::isfinite(value))
+            return JNI_FALSE;
+
+    const auto* node = scene.find(selectedEntity);
+    if (!node || !node->material)
+        return JNI_FALSE;
+    const cinematic::MaterialId id = node->material;
+    const auto* current = materialLibrary.find(id);
+    if (!current) return JNI_FALSE;
+
+    const cinematic::Material before = *current;
+    cinematic::Material after = before;
+    after.baseColor = {
+        std::clamp(red, 0.0f, 1.0f),
+        std::clamp(green, 0.0f, 1.0f),
+        std::clamp(blue, 0.0f, 1.0f)
+    };
+    after.roughness = std::clamp(roughness, 0.0f, 1.0f);
+    after.metallic = std::clamp(metallic, 0.0f, 1.0f);
+
+    cinematic::EditorCommand command;
+    command.label = "Edit material";
+    command.redo = [id, after]() {
+        return materialLibrary.update(id, after);
+    };
+    command.undo = [id, before]() {
+        return materialLibrary.update(id, before);
+    };
+    return sceneEditor.execute(std::move(command))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getSelectedTransform(
+    JNIEnv* env, jclass) {
+    if (!ready || !selectedEntity)
+        return env->NewStringUTF("");
+    const auto* node = scene.find(selectedEntity);
+    if (!node) return env->NewStringUTF("");
+
+    const auto& t = node->transform;
+    std::ostringstream output;
+    output << t.position.x << "|" << t.position.y << "|" << t.position.z
+           << "|" << t.rotationEuler.x << "|" << t.rotationEuler.y
+           << "|" << t.rotationEuler.z << "|" << t.scale.x << "|"
+           << t.scale.y << "|" << t.scale.z;
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setSelectedTransform(
+    JNIEnv*, jclass,
+    jfloat px, jfloat py, jfloat pz,
+    jfloat rx, jfloat ry, jfloat rz,
+    jfloat sx, jfloat sy, jfloat sz) {
+    if (!ready || !selectedEntity)
+        return JNI_FALSE;
+
+    const float values[] = {px, py, pz, rx, ry, rz, sx, sy, sz};
+    for (float value : values)
+        if (!std::isfinite(value))
+            return JNI_FALSE;
+
+    auto* node = scene.find(selectedEntity);
+    if (!node) return JNI_FALSE;
+
+    const cinematic::EntityId entity = selectedEntity;
+    const cinematic::Transform before = node->transform;
+    cinematic::Transform after = before;
+    after.position = {px, py, pz};
+    after.rotationEuler = {rx, ry, rz};
+    after.scale = {
+        std::clamp(sx, 0.05f, 100.0f),
+        std::clamp(sy, 0.05f, 100.0f),
+        std::clamp(sz, 0.05f, 100.0f)
+    };
+
+    cinematic::EditorCommand command;
+    command.label = "Edit transform properties";
+    command.redo = [entity, after]() {
+        return scene.setTransform(entity, after);
+    };
+    command.undo = [entity, before]() {
+        return scene.setTransform(entity, before);
+    };
+    if (!sceneEditor.execute(std::move(command)))
+        return JNI_FALSE;
+
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
+    if (!ready) return JNI_FALSE;
+    cinematic::Mesh character = cinematic::makeStylizedHumanoid("Hero");
+    if (!character.valid()) return JNI_FALSE;
+    return addObject(std::move(character), "Hero") ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_createEnvironment(JNIEnv*, jclass) {
+    if (!ready) return JNI_FALSE;
+    cinematic::TerrainConfig config;
+    config.width = 25;
+    config.depth = 25;
+    config.spacing = 0.5f;
+    config.amplitude = 1.4f;
+    config.frequency = 0.16f;
+    config.seed = 17;
+    cinematic::ProceduralTerrain terrain(config);
+    if (!terrain.generate()) return JNI_FALSE;
+
+    cinematic::Mesh mesh;
+    mesh.name = "Procedural Terrain";
+    const std::size_t width = config.width;
+    const std::size_t depth = config.depth;
+    mesh.vertices.reserve(width * depth);
+    for (std::size_t z = 0; z < depth; ++z) {
+        for (std::size_t x = 0; x < width; ++x) {
+            cinematic::MeshVertex vertex;
+            vertex.position = {
+                (static_cast<float>(x) - static_cast<float>(width - 1) * 0.5f) * config.spacing,
+                terrain.heightAt(x, z),
+                (static_cast<float>(z) - static_cast<float>(depth - 1) * 0.5f) * config.spacing
+            };
+            vertex.color = {0.24f, 0.42f, 0.22f};
+            vertex.uv = {
+                static_cast<float>(x) / static_cast<float>(width - 1),
+                static_cast<float>(z) / static_cast<float>(depth - 1)
+            };
+            mesh.vertices.push_back(vertex);
+        }
+    }
+    for (std::size_t z = 0; z + 1 < depth; ++z) {
+        for (std::size_t x = 0; x + 1 < width; ++x) {
+            const std::uint32_t a = static_cast<std::uint32_t>(z * width + x);
+            const std::uint32_t b = a + static_cast<std::uint32_t>(width);
+            mesh.triangles.push_back({a, b, a + 1});
+            mesh.triangles.push_back({a + 1, b, b + 1});
+        }
+    }
+    if (!mesh.recalculateNormals() || !mesh.valid()) return JNI_FALSE;
+    return addObject(std::move(mesh), "Procedural Terrain") ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getSceneHierarchy(JNIEnv* env, jclass) {
+    if (!ready) return env->NewStringUTF("");
+    std::ostringstream output;
+    for (const auto& node : scene.nodes()) {
+        output << node.id << "|" << node.parent << "|" << node.name << "|"
+               << static_cast<int>(node.kind) << "\n";
+    }
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_selectSceneEntity(
+    JNIEnv*, jclass, jlong entityId) {
+    if (!ready || entityId <= 0)
+        return JNI_FALSE;
+
+    const auto id = static_cast<cinematic::EntityId>(entityId);
+    if (!scene.find(id) || !sceneEditorBridge.selectSceneEntity(id))
+        return JNI_FALSE;
+
+    selectedEntity = id;
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_renameSceneEntity(
+    JNIEnv* env, jclass, jlong entityId, jstring name) {
+    if (!ready || entityId <= 0 || !name)
+        return JNI_FALSE;
+
+    const char* text = env->GetStringUTFChars(name, nullptr);
+    if (!text) return JNI_FALSE;
+    const std::string newName(text);
+    env->ReleaseStringUTFChars(name, text);
+
+    if (newName.empty() || newName.size() > 128)
+        return JNI_FALSE;
+
+    const auto id = static_cast<cinematic::EntityId>(entityId);
+    if (!scene.find(id) ||
+        !sceneEditorBridge.renameSceneEntity(id, newName))
+        return JNI_FALSE;
+
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_saveProject(
+    JNIEnv* env, jclass, jstring directory) {
+    if (!ready || !directory) return JNI_FALSE;
+    const char* path = env->GetStringUTFChars(directory, nullptr);
+    if (!path) return JNI_FALSE;
+    cinematic::Project project;
+    project.name = "CINEMATIC Project";
+    project.scene = scene;
+    project.meshes = meshLibrary;
+    project.materials = materialLibrary;
+    const bool saved = project.save(path);
+    env->ReleaseStringUTFChars(directory, path);
+    return saved ? JNI_TRUE : JNI_FALSE;
+}
+
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_cinematic_engine_NativeBridge_setLightingIntensity(
+    JNIEnv*, jclass, jfloat intensity) {
+    if (!ready || !std::isfinite(intensity)) return;
+    const float direction[3] = {-0.4f, -0.8f, -0.5f};
+    const float color[3] = {1.0f, 0.92f, 0.80f};
+    const float ambient[3] = {0.22f, 0.24f, 0.30f};
+    renderer.setDirectionalLight(direction, color,
+        std::clamp(intensity, 0.0f, 3.0f), ambient);
+}
+
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_loadProject(
+    JNIEnv* env, jclass, jstring directory) {
+    if (!ready || !directory) return JNI_FALSE;
+    const char* path = env->GetStringUTFChars(directory, nullptr);
+    if (!path) return JNI_FALSE;
+
+    cinematic::Project parsed;
+    const bool loaded = parsed.load(path);
+    env->ReleaseStringUTFChars(directory, path);
+    if (!loaded) return JNI_FALSE;
+
+    std::unordered_map<cinematic::MeshAssetId, cinematic::GpuMesh> replacement;
+    for (const auto& asset : parsed.meshes.all()) {
+        cinematic::GpuMesh gpu;
+        if (!renderer.uploadMesh(asset.mesh, gpu)) {
+            for (auto& entry : replacement) renderer.releaseMesh(entry.second);
+            return JNI_FALSE;
+        }
+        replacement.emplace(asset.id, gpu);
+    }
+
+    for (auto& entry : gpuMeshes) renderer.releaseMesh(entry.second);
+    gpuMeshes = std::move(replacement);
+    scene = std::move(parsed.scene);
+    meshLibrary = std::move(parsed.meshes);
+    materialLibrary = std::move(parsed.materials);
+    defaultMaterial = materialLibrary.all().empty() ? 0 : materialLibrary.all().front().id;
+
+    sceneEditor.clearHistory();
+    sceneEditor.clearSelection();
+    sceneHierarchy.clear();
+    selectedEntity = 0;
+    if (!sceneEditorBridge.synchronize()) return JNI_FALSE;
+
+    for (const auto& node : scene.nodes()) {
+        if (node.kind == cinematic::NodeKind::Mesh) {
+            selectedEntity = node.id;
+            sceneEditorBridge.selectSceneEntity(selectedEntity);
+            break;
+        }
+    }
+    return JNI_TRUE;
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getAssetList(JNIEnv* env, jclass) {
+    if (!ready) return env->NewStringUTF("");
+    std::ostringstream output;
+    for (const auto& asset : meshLibrary.all()) {
+        output << asset.id << "|" << asset.mesh.name << "|"
+               << asset.mesh.vertices.size() << "|"
+               << asset.mesh.triangles.size() << "\n";
+    }
     const std::string value = output.str();
     return env->NewStringUTF(value.c_str());
 }
