@@ -185,7 +185,9 @@ public final class MainActivity extends Activity {
         Button saveProject = actionButton("SAVE PROJECT", true);
         saveProject.setOnClickListener(v -> saveProject());
         panel.addView(saveProject);
-        addUnavailable(panel, "LOAD PROJECT");
+        Button loadProject = actionButton("LOAD PROJECT", false);
+        loadProject.setOnClickListener(v -> loadProject());
+        panel.addView(loadProject);
         addUnavailable(panel, "BUILD ANDROID APK");
         addUnavailable(panel, "EXPORT");
         return panel;
@@ -364,6 +366,19 @@ public final class MainActivity extends Activity {
             case "SUBDIV": runNative(() -> NativeBridge.subdivideSelectedMesh()); return;
         }
         refreshProperties();
+    }
+
+    private void loadProject() {
+        if (view == null) return;
+        final String directory = getFilesDir().getAbsolutePath() + "/CINEMATIC_Project";
+        view.queueEvent(() -> {
+            final boolean loaded = NativeBridge.loadProject(directory);
+            refreshStatusOnGlThread();
+            refreshPropertiesOnGlThread();
+            runOnUiThread(() -> Toast.makeText(this,
+                loaded ? "Project loaded successfully" : "Project load failed",
+                Toast.LENGTH_SHORT).show());
+        });
     }
 
     private void saveProject() {
