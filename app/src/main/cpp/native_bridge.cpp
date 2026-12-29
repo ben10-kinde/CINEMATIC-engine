@@ -1082,3 +1082,17 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     }
     return JNI_TRUE;
 }
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getAssetList(JNIEnv* env, jclass) {
+    if (!ready) return env->NewStringUTF("");
+    std::ostringstream output;
+    for (const auto& asset : meshLibrary.all()) {
+        output << asset.id << "|" << asset.mesh.name << "|"
+               << asset.mesh.vertices.size() << "|"
+               << asset.mesh.triangles.size() << "\n";
+    }
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
