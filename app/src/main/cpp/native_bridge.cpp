@@ -954,6 +954,66 @@ Java_com_cinematic_engine_NativeBridge_getSelectedProperties(
 }
 
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getSelectedTransform(
+    JNIEnv* env, jclass) {
+    if (!ready || !selectedEntity)
+        return env->NewStringUTF("");
+    const auto* node = scene.find(selectedEntity);
+    if (!node) return env->NewStringUTF("");
+
+    const auto& t = node->transform;
+    std::ostringstream output;
+    output << t.position.x << "|" << t.position.y << "|" << t.position.z
+           << "|" << t.rotationEuler.x << "|" << t.rotationEuler.y
+           << "|" << t.rotationEuler.z << "|" << t.scale.x << "|"
+           << t.scale.y << "|" << t.scale.z;
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setSelectedTransform(
+    JNIEnv*, jclass,
+    jfloat px, jfloat py, jfloat pz,
+    jfloat rx, jfloat ry, jfloat rz,
+    jfloat sx, jfloat sy, jfloat sz) {
+    if (!ready || !selectedEntity)
+        return JNI_FALSE;
+
+    const float values[] = {px, py, pz, rx, ry, rz, sx, sy, sz};
+    for (float value : values)
+        if (!std::isfinite(value))
+            return JNI_FALSE;
+
+    auto* node = scene.find(selectedEntity);
+    if (!node) return JNI_FALSE;
+
+    const cinematic::EntityId entity = selectedEntity;
+    const cinematic::Transform before = node->transform;
+    cinematic::Transform after = before;
+    after.position = {px, py, pz};
+    after.rotationEuler = {rx, ry, rz};
+    after.scale = {
+        std::clamp(sx, 0.05f, 100.0f),
+        std::clamp(sy, 0.05f, 100.0f),
+        std::clamp(sz, 0.05f, 100.0f)
+    };
+
+    cinematic::EditorCommand command;
+    command.label = "Edit transform properties";
+    command.redo = [entity, after]() {
+        return scene.setTransform(entity, after);
+    };
+    command.undo = [entity, before]() {
+        return scene.setTransform(entity, before);
+    };
+    if (!sceneEditor.execute(std::move(command)))
+        return JNI_FALSE;
+
+    return JNI_TRUE;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     if (!ready) return JNI_FALSE;
