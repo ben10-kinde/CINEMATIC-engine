@@ -113,15 +113,15 @@ public final class MainActivity extends Activity {
     private View buildHierarchy() {
         LinearLayout panel = panelColumn("SCENE HIERARCHY");
         panel.addView(treeRow("▾  ◈  Scene", true));
-        panel.addView(treeRow("    ◉  Environment", false));
-        panel.addView(treeRow("       ☼  Sky", false));
-        panel.addView(treeRow("       ▧  Terrain", false));
-        panel.addView(treeRow("    ♟  Characters", false));
-        panel.addView(treeRow("       ◉  Hero", true));
+        panel.addView(treeRow("    ◉  Environment · pending", false));
+        panel.addView(treeRow("       ☼  Sky · pending", false));
+        panel.addView(treeRow("       ▧  Terrain · pending", false));
+        panel.addView(treeRow("    ♟  Characters · pending", false));
+        panel.addView(treeRow("       ◉  Hero · pending", false));
         panel.addView(treeRow("    ◫  Props", false));
         panel.addView(treeRow("       ◇  Cube", false));
         panel.addView(treeRow("    ◉  Camera", false));
-        panel.addView(treeRow("    ☀  Lights", false));
+        panel.addView(treeRow("    ☀  Lights · pending", false));
         panel.addView(new View(this), new LinearLayout.LayoutParams(1, dp(5)));
         Button next = actionButton("SELECT NEXT OBJECT", true);
         next.setOnClickListener(v -> runNative(() -> NativeBridge.selectNext()));
