@@ -115,6 +115,11 @@ shows matching mesh vertex and face counts. OBJ import and selected-mesh export
 remain available from the same panel.
 
 
+## Android editor scripting console
+
+The View menu includes a bounded command console backed by the engine ScriptingSystem. It supports scene creation, duplication, deletion, renaming and selection, lighting intensity, and particle preview controls. Each run is limited to 64 commands and 4096 bytes with a finite execution budget; it does not execute arbitrary shell, filesystem or network operations and is not a general-purpose language editor.
+
+
 ## Android hierarchy multi-selection
 
 The scene hierarchy supports a multi-select mode that toggles multiple entities
