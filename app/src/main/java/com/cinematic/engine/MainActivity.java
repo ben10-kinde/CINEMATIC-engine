@@ -153,7 +153,7 @@ public final class MainActivity extends Activity {
                     "Rigged Character", "Procedural Terrain"};
                 break;
             case "VIEW":
-                items = new String[]{"Console", "Asset Browser", "Rig Editor"};
+                items = new String[]{"Console", "Asset Browser", "Rig Editor", "Animation Clips"};
                 break;
             default:
                 items = new String[]{"About CINEMATIC"};
@@ -191,6 +191,7 @@ public final class MainActivity extends Activity {
                 if (action.equals("Console")) showConsole();
                 else if (action.equals("Asset Browser")) showAssetBrowser();
                 else if (action.equals("Rig Editor")) showRigEditor();
+                else if (action.equals("Animation Clips")) showRigAnimationClips();
             } else {
                 new AlertDialog.Builder(this)
                     .setTitle("CINEMATIC ENGINE")
@@ -290,6 +291,9 @@ public final class MainActivity extends Activity {
         Button rigKeyframe = actionButton("ADD RIG KEYFRAME", false);
         rigKeyframe.setOnClickListener(v -> recordRigKeyframe());
         panel.addView(rigKeyframe);
+        Button rigClips = actionButton("ANIMATION CLIPS", false);
+        rigClips.setOnClickListener(v -> showRigAnimationClips());
+        panel.addView(rigClips);
         Button environment = actionButton("GENERATE TERRAIN", true);
         environment.setOnClickListener(v -> runNative(() -> NativeBridge.createEnvironment()));
         panel.addView(environment);
@@ -593,6 +597,72 @@ public final class MainActivity extends Activity {
             case "SUBDIV": runNative(() -> NativeBridge.subdivideSelectedMesh()); return;
         }
         refreshProperties();
+    }
+
+    private void showRigAnimationClips() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String encoded = NativeBridge.getRigAnimationClips();
+            runOnUiThread(() -> {
+                if (encoded == null || encoded.isEmpty()) {
+                    Toast.makeText(this, "Select a rigged character first",
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String[] lines = encoded.split("\\n");
+                java.util.ArrayList<String> rows = new java.util.ArrayList<>();
+                for (String line : lines) {
+                    String[] fields = line.split("\\\\|", 4);
+                    if (fields.length == 4)
+                        rows.add(fields[1] + "  •  " + fields[3] +
+                            " tracks  •  " + fields[2] + " s");
+                }
+                new AlertDialog.Builder(this)
+                    .setTitle("RIG ANIMATION CLIPS")
+                    .setItems(rows.toArray(new String[0]), (dialog, which) -> {
+                        String[] fields = lines[which].split("\\\\|", 4);
+                        if (fields.length != 4) return;
+                        final int index = Integer.parseInt(fields[0]);
+                        if (view == null) return;
+                        view.queueEvent(() -> {
+                            final boolean selected = NativeBridge.selectRigAnimationClip(index);
+                            runOnUiThread(() -> Toast.makeText(this,
+                                selected ? "Animation clip selected" :
+                                    "Could not select animation clip",
+                                Toast.LENGTH_SHORT).show());
+                        });
+                    })
+                    .setNeutralButton("NEW CLIP", (dialog, which) ->
+                        showCreateRigAnimationClipDialog())
+                    .setPositiveButton("CLOSE", null)
+                    .show();
+            });
+        });
+    }
+
+    private void showCreateRigAnimationClipDialog() {
+        EditText name = new EditText(this);
+        name.setSingleLine(true);
+        name.setTextColor(TEXT);
+        name.setHint("Animation clip name");
+        name.setText("Animation " + (System.currentTimeMillis() % 10000));
+        new AlertDialog.Builder(this)
+            .setTitle("CREATE ANIMATION CLIP")
+            .setView(name)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("CREATE", (dialog, which) -> {
+                String clipName = name.getText().toString().trim();
+                if (clipName.isEmpty()) return;
+                if (view == null) return;
+                view.queueEvent(() -> {
+                    final boolean created = NativeBridge.createRigAnimationClip(clipName);
+                    runOnUiThread(() -> Toast.makeText(this,
+                        created ? "Animation clip created" :
+                            "Clip name is invalid or already exists",
+                        Toast.LENGTH_LONG).show());
+                });
+            })
+            .show();
     }
 
     private void recordRigKeyframe() {
