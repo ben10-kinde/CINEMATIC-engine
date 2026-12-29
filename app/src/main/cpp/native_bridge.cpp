@@ -2413,7 +2413,7 @@ Java_com_cinematic_engine_NativeBridge_runScriptCommand(
     std::size_t lineNumber = 0;
     while (std::getline(input, line)) {
         if (++lineNumber > 64) {
-            output << "ERROR: maximum 64 commands per run\\n";
+            output << "ERROR: maximum 64 commands per run\n";
             break;
         }
         std::istringstream tokens(line);
@@ -2424,13 +2424,13 @@ Java_com_cinematic_engine_NativeBridge_runScriptCommand(
         while (tokens >> token) {
             char* end = nullptr;
             const double number = std::strtod(token.c_str(), &end);
-            if (end && end != token.c_str() && *end == '\\0')
+            if (end && end != token.c_str() && *end == '\0')
                 arguments.emplace_back(number);
             else
                 arguments.emplace_back(token);
         }
         const bool success = scriptingSystem.execute(1, commandName, arguments);
-        output << (success ? "OK: " : "ERROR: ") << commandName << "\\n";
+        output << (success ? "OK: " : "ERROR: ") << commandName << "\n";
         logMessage(success ? cinematic::LogLevel::Info : cinematic::LogLevel::Warning,
             "scripting", (success ? "Executed " : "Rejected ") + commandName);
     }
