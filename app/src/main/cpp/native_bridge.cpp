@@ -1096,6 +1096,28 @@ Java_com_cinematic_engine_NativeBridge_selectSceneEntity(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_renameSceneEntity(
+    JNIEnv* env, jclass, jlong entityId, jstring name) {
+    if (!ready || entityId <= 0 || !name)
+        return JNI_FALSE;
+
+    const char* text = env->GetStringUTFChars(name, nullptr);
+    if (!text) return JNI_FALSE;
+    const std::string newName(text);
+    env->ReleaseStringUTFChars(name, text);
+
+    if (newName.empty() || newName.size() > 128)
+        return JNI_FALSE;
+
+    const auto id = static_cast<cinematic::EntityId>(entityId);
+    if (!scene.find(id) ||
+        !sceneEditorBridge.renameSceneEntity(id, newName))
+        return JNI_FALSE;
+
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_saveProject(
     JNIEnv* env, jclass, jstring directory) {
     if (!ready || !directory) return JNI_FALSE;
