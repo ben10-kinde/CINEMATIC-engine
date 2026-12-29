@@ -1,6 +1,7 @@
 #pragma once
 #include "cinematic/camera.hpp"
 namespace cinematic {
+enum class ViewPreset { Front, Back, Left, Right, Top, Bottom };
 class ViewportController {
 public:
     Vec3 target{0,0,0};
@@ -8,6 +9,7 @@ public:
     float minDistance{1.5f}, maxDistance{30.0f};
     void orbit(float deltaX, float deltaY, float sensitivity=0.006f);
     void zoom(float scaleFactor);
+    bool setPreset(ViewPreset preset);
     Mat4 viewMatrix() const;
     Mat4 viewProjection(const Camera& camera, float aspect) const;
 private:
