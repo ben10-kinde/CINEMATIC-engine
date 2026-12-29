@@ -84,6 +84,7 @@ int main() {
     check(!bounded.submit("overflow", [](const TaskContext&) {}).valid(),
           "reject work beyond queue capacity");
     check(bounded.cancel(queued), "cancel queued task");
+    check(bounded.pendingCount() == 0, "cancelled task releases queue slot");
     const TaskHandle replacement = bounded.submit(
         "replacement", [](const TaskContext&) {});
     check(replacement.valid(), "cancellation releases queue capacity");
