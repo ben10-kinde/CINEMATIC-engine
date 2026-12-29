@@ -1430,7 +1430,8 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
         // Persist the bind mesh and skin weights; transient preview pose resets on reload.
         rigReady = project.meshes.update(activeRigMeshId, activeRigBindMesh);
         if (rigAnimationClips.empty()) {
-            rigAnimationClips.push_back(activeRigClip);
+            if (!activeRigClip.name.empty())
+                rigAnimationClips.push_back(activeRigClip);
             activeRigClipIndex = 0;
         } else if (activeRigClipIndex < rigAnimationClips.size()) {
             rigAnimationClips[activeRigClipIndex] = activeRigClip;
@@ -1734,17 +1735,20 @@ Java_com_cinematic_engine_NativeBridge_addRigKeyframe(JNIEnv*, jclass) {
     }
 
     const std::uint64_t generation = activeRigGeneration;
+    const std::size_t clipIndex = activeRigClipIndex;
     cinematic::EditorCommand command;
     command.label = "Add rig keyframe";
-    command.redo = [after, generation]() {
-        if (generation != activeRigGeneration) return false;
+    command.redo = [after, generation, clipIndex]() {
+        if (generation != activeRigGeneration || clipIndex != activeRigClipIndex)
+            return false;
         activeRigClip = after;
         if (activeRigClipIndex < rigAnimationClips.size())
             rigAnimationClips[activeRigClipIndex] = activeRigClip;
         return applyRigAnimationFrame(transformTimeline.currentFrame());
     };
-    command.undo = [before, generation]() {
-        if (generation != activeRigGeneration) return false;
+    command.undo = [before, generation, clipIndex]() {
+        if (generation != activeRigGeneration || clipIndex != activeRigClipIndex)
+            return false;
         activeRigClip = before;
         if (activeRigClipIndex < rigAnimationClips.size())
             rigAnimationClips[activeRigClipIndex] = activeRigClip;
@@ -1941,7 +1945,7 @@ Java_com_cinematic_engine_NativeBridge_getRigAnimationClips(JNIEnv* env, jclass)
     for (std::size_t i = 0; i < rigAnimationClips.size(); ++i) {
         const auto& clip = rigAnimationClips[i];
         output << i << "|" << clip.name << "|" << clip.duration << "|"
-               << clip.tracks.size() << "\\n";
+               << clip.tracks.size() << "\n";
     }
     const std::string value = output.str();
     return env->NewStringUTF(value.c_str());
@@ -1956,7 +1960,8 @@ Java_com_cinematic_engine_NativeBridge_createRigAnimationClip(
     if (!raw) return JNI_FALSE;
     std::string name(raw);
     env->ReleaseStringUTFChars(jname, raw);
-    if (name.empty() || name.size() > 64) return JNI_FALSE;
+    if (name.empty() || name.size() > 64 || rigAnimationClips.size() >= 64)
+        return JNI_FALSE;
 
     if (activeRigClipIndex < rigAnimationClips.size())
         rigAnimationClips[activeRigClipIndex] = activeRigClip;
