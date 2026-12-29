@@ -141,7 +141,7 @@ public final class MainActivity extends Activity {
         bar.addView(menus);
         status = label("READY", 10, 0xFF4DDB87);
         bar.addView(status);
-        TextView version = label("   ● v1.3.0", 11, 0xFF4DDB87);
+        TextView version = label("   ● v2.0.0", 11, 0xFF4DDB87);
         bar.addView(version);
         return bar;
     }
