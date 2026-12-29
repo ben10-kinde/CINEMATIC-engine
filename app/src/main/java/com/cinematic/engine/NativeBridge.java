@@ -25,6 +25,9 @@ final class NativeBridge {
     static native String getAssetList();
     static native boolean saveProject(String directory);
     static native boolean loadProject(String directory);
+    static native boolean toggleVfx();
+    static native void burstVfx();
+    static native int getVfxCount();
     static native void setLightingIntensity(float intensity);
     static native boolean duplicateSelected();
     static native boolean deleteSelected();
