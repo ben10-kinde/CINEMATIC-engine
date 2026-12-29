@@ -49,6 +49,7 @@ public final class MainActivity extends Activity {
     private int meshSelectionMode = -1;
     private boolean timelinePlaying = false;
     private SeekBar timelineScrubber;
+    private Button vfxToggleButton;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     @Override public void onCreate(Bundle state) {
@@ -207,14 +208,14 @@ public final class MainActivity extends Activity {
         });
         panel.addView(lightIntensity, new LinearLayout.LayoutParams(-1, dp(32)));
         panel.addView(section("VFX"));
-        Button toggleVfx = actionButton("START PARTICLES", true);
-        toggleVfx.setOnClickListener(v -> {
+        vfxToggleButton = actionButton("START PARTICLES", true);
+        vfxToggleButton.setOnClickListener(v -> {
             if (view == null) return;
             view.queueEvent(() -> {
                 final boolean enabled = NativeBridge.toggleVfx();
                 final int count = NativeBridge.getVfxCount();
                 runOnUiThread(() -> {
-                    toggleVfx.setText(enabled ? "STOP PARTICLES" : "START PARTICLES");
+                    vfxToggleButton.setText(enabled ? "STOP PARTICLES" : "START PARTICLES");
                     Toast.makeText(this,
                         enabled ? "Particle emitter active (" + count + ")" :
                             "Particle emitter stopped",
@@ -222,7 +223,7 @@ public final class MainActivity extends Activity {
                 });
             });
         });
-        panel.addView(toggleVfx);
+        panel.addView(vfxToggleButton);
         Button burstVfx = actionButton("BURST PARTICLES", false);
         burstVfx.setOnClickListener(v -> {
             if (view == null) return;
@@ -671,9 +672,13 @@ public final class MainActivity extends Activity {
             final boolean loaded = NativeBridge.loadProject(directory);
             refreshStatusOnGlThread();
             refreshPropertiesOnGlThread();
-            runOnUiThread(() -> Toast.makeText(this,
-                loaded ? "Project loaded successfully" : "Project load failed",
-                Toast.LENGTH_SHORT).show());
+            runOnUiThread(() -> {
+                if (loaded && vfxToggleButton != null)
+                    vfxToggleButton.setText("START PARTICLES");
+                Toast.makeText(this,
+                    loaded ? "Project loaded successfully" : "Project load failed",
+                    Toast.LENGTH_SHORT).show();
+            });
         });
     }
 
@@ -754,9 +759,13 @@ public final class MainActivity extends Activity {
         final String directory = getFilesDir().getAbsolutePath() + "/CINEMATIC_Project";
         view.queueEvent(() -> {
             final boolean saved = NativeBridge.saveProject(directory);
-            runOnUiThread(() -> Toast.makeText(this,
-                saved ? "Project saved successfully" : "Project save failed",
-                Toast.LENGTH_SHORT).show());
+            runOnUiThread(() -> {
+                if (vfxToggleButton != null)
+                    vfxToggleButton.setText("START PARTICLES");
+                Toast.makeText(this,
+                    saved ? "Project saved successfully" : "Project save failed",
+                    Toast.LENGTH_SHORT).show();
+            });
         });
     }
 
