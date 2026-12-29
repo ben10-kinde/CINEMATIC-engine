@@ -676,6 +676,18 @@ Java_com_cinematic_engine_NativeBridge_getCameraLens(JNIEnv* env, jclass) {
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_frameSelected(JNIEnv*, jclass) {
+    if (!ready || !selectedEntity) return JNI_FALSE;
+    const cinematic::SceneNode* node = scene.find(selectedEntity);
+    if (!node) return JNI_FALSE;
+    const auto& scale = node->transform.scale;
+    const float radius = std::max({std::fabs(scale.x),
+        std::fabs(scale.y), std::fabs(scale.z), 1.0f});
+    return orbitCamera.frame(node->transform.position, radius)
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_setCameraView(
     JNIEnv*, jclass, jint preset) {
     if (!ready || preset < 0 || preset > 5)
