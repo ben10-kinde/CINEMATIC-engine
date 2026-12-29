@@ -1298,6 +1298,14 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void refreshPhysicsStatus() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String encoded = NativeBridge.getPhysicsStatus();
+            runOnUiThread(() -> updatePhysicsStatus(encoded));
+        });
+    }
+
     private void updatePhysicsStatus(String encoded) {
         if (encoded == null) return;
         String[] values = encoded.split("\\|", -1);
@@ -1636,6 +1644,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (loaded && vfxToggleButton != null)
                     vfxToggleButton.setText("START PARTICLES");
+                if (loaded) refreshPhysicsStatus();
                 Toast.makeText(this,
                     loaded ? "Project loaded successfully" : "Project load failed",
                     Toast.LENGTH_SHORT).show();
