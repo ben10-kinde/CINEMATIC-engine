@@ -604,8 +604,8 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 java.util.ArrayList<String> rows = new java.util.ArrayList<>();
-                for (String row : encoded.split("\n")) {
-                    String[] fields = row.split("\\|", 6);
+                for (String row : encoded.split("\\n")) {
+                    String[] fields = row.split("\\\\|", 6);
                     if (fields.length == 6)
                         rows.add(fields[0] + "  " + fields[2] +
                             "  (parent " + fields[1] + ")");
@@ -619,7 +619,7 @@ public final class MainActivity extends Activity {
                 new AlertDialog.Builder(this)
                     .setTitle("SKELETON RIG • " + labels.length + " BONES")
                     .setItems(labels, (dialog, which) -> {
-                        String[] fields = encoded.split("\n")[which].split("\\|", 6);
+                        String[] fields = encoded.split("\\n")[which].split("\\\\|", 6);
                         if (fields.length != 6) return;
                         editRigBone(Integer.parseInt(fields[0]),
                             Float.parseFloat(fields[3]),
@@ -627,7 +627,14 @@ public final class MainActivity extends Activity {
                             Float.parseFloat(fields[5]));
                     })
                     .setNegativeButton("LEFT ARM IK", (dialog, which) -> showRigIKDialog(true))
-                    .s    private void showRigIKDialog(boolean leftArm) {
+                    .setNeutralButton("RIGHT ARM IK", (dialog, which) -> showRigIKDialog(false))
+                    .setPositiveButton("CLOSE", null)
+                    .show();
+            });
+        });
+    }
+
+    private void showRigIKDialog(boolean leftArm) {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(8), dp(14), dp(4));
@@ -675,13 +682,6 @@ public final class MainActivity extends Activity {
                 }
             })
             .show();
-    }
-
-etNeutralButton("RIGHT ARM IK", (dialog, which) -> showRigIKDialog(false))
-                    .setPositiveButton("CLOSE", null)
-                    .show();
-            });
-        });
     }
 
     private void editRigBone(int boneIndex, float rx, float ry, float rz) {
