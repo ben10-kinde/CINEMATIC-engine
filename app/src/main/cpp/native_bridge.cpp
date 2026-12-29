@@ -992,6 +992,69 @@ Java_com_cinematic_engine_NativeBridge_getSelectedProperties(
 
 
 extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getSelectedMaterial(
+    JNIEnv* env, jclass) {
+    if (!ready || !selectedEntity)
+        return env->NewStringUTF("");
+    const auto* node = scene.find(selectedEntity);
+    if (!node || !node->material)
+        return env->NewStringUTF("");
+    const auto* material = materialLibrary.find(node->material);
+    if (!material) return env->NewStringUTF("");
+
+    std::ostringstream output;
+    output << material->baseColor.x << "|"
+           << material->baseColor.y << "|"
+           << material->baseColor.z << "|"
+           << material->roughness << "|"
+           << material->metallic;
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setSelectedMaterial(
+    JNIEnv*, jclass,
+    jfloat red, jfloat green, jfloat blue,
+    jfloat roughness, jfloat metallic) {
+    if (!ready || !selectedEntity)
+        return JNI_FALSE;
+
+    const float values[] = {red, green, blue, roughness, metallic};
+    for (float value : values)
+        if (!std::isfinite(value))
+            return JNI_FALSE;
+
+    const auto* node = scene.find(selectedEntity);
+    if (!node || !node->material)
+        return JNI_FALSE;
+    const cinematic::MaterialId id = node->material;
+    const auto* current = materialLibrary.find(id);
+    if (!current) return JNI_FALSE;
+
+    const cinematic::Material before = *current;
+    cinematic::Material after = before;
+    after.baseColor = {
+        std::clamp(red, 0.0f, 1.0f),
+        std::clamp(green, 0.0f, 1.0f),
+        std::clamp(blue, 0.0f, 1.0f)
+    };
+    after.roughness = std::clamp(roughness, 0.0f, 1.0f);
+    after.metallic = std::clamp(metallic, 0.0f, 1.0f);
+
+    cinematic::EditorCommand command;
+    command.label = "Edit material";
+    command.redo = [id, after]() {
+        return materialLibrary.update(id, after);
+    };
+    command.undo = [id, before]() {
+        return materialLibrary.update(id, before);
+    };
+    return sceneEditor.execute(std::move(command))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
 Java_com_cinematic_engine_NativeBridge_getSelectedTransform(
     JNIEnv* env, jclass) {
     if (!ready || !selectedEntity)
