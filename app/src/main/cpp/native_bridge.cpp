@@ -39,6 +39,7 @@ static cinematic::SceneEditor sceneEditor;
 static cinematic::SceneHierarchy sceneHierarchy;
 static cinematic::SceneEditorBridge sceneEditorBridge(
     scene, sceneEditor, sceneHierarchy);
+static cinematic::NodeGraph materialGraph;
 static cinematic::ScriptingSystem scriptingSystem;
 static bool scriptingInitialized = false;
 static bool initializeScriptConsole();
@@ -1894,6 +1895,7 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
     project.meshes = meshLibrary;
     project.materials = materialLibrary;
     project.vfxEmitter = vfxConfig;
+    project.materialGraph = materialGraph;
     bool rigReady = true;
     if (activeRigEntity && scene.find(activeRigEntity) &&
         activeRig.valid() && !activeRig.bones.empty()) {
@@ -1985,6 +1987,7 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     clearVfxEntities(false);
     vfxConfig = parsed.vfxEmitter;
     vfxEmitter.setConfig(vfxConfig);
+    materialGraph = parsed.materialGraph;
     vfxMeshId = 0;
     vfxMaterialId = 0;
     std::unordered_map<cinematic::MeshAssetId, cinematic::GpuMesh> replacement;
@@ -2578,4 +2581,154 @@ Java_com_cinematic_engine_NativeBridge_runScriptCommand(
     const std::string result = output.str().empty()
         ? "No commands supplied" : output.str();
     return env->NewStringUTF(result.c_str());
+}
+
+
+static bool buildMaterialNodeDefinition(
+    const std::string& type, cinematic::NodeDefinition& definition) {
+    using cinematic::NodePinType;
+    definition = {};
+    if (type == "Texture Coordinate") {
+        definition.name = type;
+        definition.category = "Input";
+        definition.outputs = {{"UV", NodePinType::Vector2},
+                              {"Position", NodePinType::Vector3}};
+    } else if (type == "Noise Texture") {
+        definition.name = type;
+        definition.category = "Texture";
+        definition.inputs = {{"UV", NodePinType::Vector2}};
+        definition.outputs = {{"Fac", NodePinType::Float},
+                              {"Color", NodePinType::Color}};
+    } else if (type == "Color Ramp") {
+        definition.name = type;
+        definition.category = "Color";
+        definition.inputs = {{"Fac", NodePinType::Float}};
+        definition.outputs = {{"Color", NodePinType::Color}};
+    } else if (type == "Principled Material") {
+        definition.name = type;
+        definition.category = "Shader";
+        definition.inputs = {{"Base Color", NodePinType::Color},
+                             {"Roughness", NodePinType::Float},
+                             {"Metallic", NodePinType::Float}};
+        definition.outputs = {{"BSDF", NodePinType::Material}};
+    } else if (type == "Material Output") {
+        definition.name = type;
+        definition.category = "Output";
+        definition.inputs = {{"Surface", NodePinType::Material}};
+    } else if (type == "Geometry Input") {
+        definition.name = type;
+        definition.category = "Geometry";
+        definition.outputs = {{"Geometry", NodePinType::Geometry}};
+    } else if (type == "Transform Geometry") {
+        definition.name = type;
+        definition.category = "Geometry";
+        definition.inputs = {{"Geometry", NodePinType::Geometry},
+                             {"Translation", NodePinType::Vector3}};
+        definition.outputs = {{"Geometry", NodePinType::Geometry}};
+    } else if (type == "Geometry Output") {
+        definition.name = type;
+        definition.category = "Output";
+        definition.inputs = {{"Geometry", NodePinType::Geometry}};
+    } else if (type == "Math Add" || type == "Math Multiply") {
+        definition.name = type;
+        definition.category = "Math";
+        definition.inputs = {{"A", NodePinType::Float},
+                             {"B", NodePinType::Float}};
+        definition.outputs = {{"Value", NodePinType::Float}};
+    } else if (type == "Float Constant") {
+        definition.name = type;
+        definition.category = "Input";
+        definition.outputs = {{"Value", NodePinType::Float}};
+    } else {
+        return false;
+    }
+    return true;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getMaterialGraphSummary(
+    JNIEnv* env, jclass) {
+    std::ostringstream output;
+    output << "NODES " << materialGraph.nodeCount()
+           << " CONNECTIONS " << materialGraph.connectionCount() << "\n";
+    for (const auto& node : materialGraph.nodes()) {
+        output << "NODE|" << node.id << "|" << node.definition.name
+               << "|" << node.definition.category << "\n";
+        for (const auto& pin : node.definition.inputs)
+            output << "IN|" << node.id << "|" << pin.name << "|"
+                   << static_cast<unsigned>(pin.type) << "\n";
+        for (const auto& pin : node.definition.outputs)
+            output << "OUT|" << node.id << "|" << pin.name << "|"
+                   << static_cast<unsigned>(pin.type) << "\n";
+    }
+    for (const auto& connection : materialGraph.connections())
+        output << "LINK|" << connection.sourceNode << "|"
+               << connection.sourcePin << "|"
+               << connection.destinationNode << "|"
+               << connection.destinationPin << "\n";
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_cinematic_engine_NativeBridge_addMaterialGraphNode(
+    JNIEnv* env, jclass, jstring jtype) {
+    if (!ready || !jtype || materialGraph.nodeCount() >= 256)
+        return 0;
+    const char* raw = env->GetStringUTFChars(jtype, nullptr);
+    if (!raw) return 0;
+    const std::string type(raw);
+    env->ReleaseStringUTFChars(jtype, raw);
+    cinematic::NodeDefinition definition;
+    if (!buildMaterialNodeDefinition(type, definition)) return 0;
+    return static_cast<jlong>(materialGraph.addNode(definition));
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_connectMaterialGraphPins(
+    JNIEnv* env, jclass, jlong sourceNode, jstring jsourcePin,
+    jlong destinationNode, jstring jdestinationPin) {
+    if (!ready || sourceNode <= 0 || destinationNode <= 0 ||
+        !jsourcePin || !jdestinationPin)
+        return JNI_FALSE;
+    const char* sourceRaw = env->GetStringUTFChars(jsourcePin, nullptr);
+    const char* destinationRaw = env->GetStringUTFChars(jdestinationPin, nullptr);
+    if (!sourceRaw || !destinationRaw) {
+        if (sourceRaw) env->ReleaseStringUTFChars(jsourcePin, sourceRaw);
+        if (destinationRaw) env->ReleaseStringUTFChars(jdestinationPin, destinationRaw);
+        return JNI_FALSE;
+    }
+    const std::string sourcePin(sourceRaw);
+    const std::string destinationPin(destinationRaw);
+    env->ReleaseStringUTFChars(jsourcePin, sourceRaw);
+    env->ReleaseStringUTFChars(jdestinationPin, destinationRaw);
+    return materialGraph.connect(static_cast<std::uint64_t>(sourceNode),
+        sourcePin, static_cast<std::uint64_t>(destinationNode), destinationPin)
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_removeMaterialGraphNode(
+    JNIEnv*, jclass, jlong nodeId) {
+    if (!ready || nodeId <= 0) return JNI_FALSE;
+    return materialGraph.removeNode(static_cast<std::uint64_t>(nodeId))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_cinematic_engine_NativeBridge_clearMaterialGraph(JNIEnv*, jclass) {
+    materialGraph.clear();
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_validateMaterialGraph(JNIEnv* env, jclass) {
+    const bool valid = materialGraph.validate();
+    std::ostringstream output;
+    output << (valid ? "Graph structure is valid." : "Graph structure is invalid.")
+           << "\nNodes: " << materialGraph.nodeCount()
+           << "\nConnections: " << materialGraph.connectionCount()
+           << "\nCycle detected: " << (materialGraph.hasCycle() ? "yes" : "no")
+           << "\nNote: this editor validates graph structure; shader execution is not yet connected.";
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
 }
