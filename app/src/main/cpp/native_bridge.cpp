@@ -2430,17 +2430,34 @@ Java_com_cinematic_engine_NativeBridge_runScriptCommand(
         std::string commandName;
         if (!(tokens >> commandName)) continue;
         std::vector<cinematic::ScriptValue> arguments;
-        std::string token;
-        while (tokens >> token) {
-            char* end = nullptr;
-            const double number = std::strtod(token.c_str(), &end);
-            if (end && end != token.c_str() && *end == '\0')
-                arguments.emplace_back(number);
-            else
-                arguments.emplace_back(token);
+        if (commandName == "rename_selected") {
+            std::string name;
+            std::getline(tokens, name);
+            const auto first = name.find_first_not_of(" \t");
+            if (first != std::string::npos) name.erase(0, first);
+            const auto last = name.find_last_not_of(" \t");
+            if (last != std::string::npos) name.erase(last + 1);
+            if (name.size() >= 2 && name.front() == '"' && name.back() == '"')
+                name = name.substr(1, name.size() - 2);
+            arguments.emplace_back(name);
+        } else {
+            std::string token;
+            while (tokens >> token) {
+                char* end = nullptr;
+                const double number = std::strtod(token.c_str(), &end);
+                if (end && end != token.c_str() && *end == '\0')
+                    arguments.emplace_back(number);
+                else
+                    arguments.emplace_back(token);
+            }
         }
         const bool success = scriptingSystem.execute(1, commandName, arguments);
-        output << (success ? "OK: " : "ERROR: ") << commandName << "\n";
+        if (commandName == "help" && success)
+            output << "Commands: help, create_cube, duplicate_selected, delete_selected, "
+                   << "rename_selected NAME, select_next, set_light_intensity VALUE, "
+                   << "start_vfx, stop_vfx, burst_particles\n";
+        else
+            output << (success ? "OK: " : "ERROR: ") << commandName << "\n";
         logMessage(success ? cinematic::LogLevel::Info : cinematic::LogLevel::Warning,
             "scripting", (success ? "Executed " : "Rejected ") + commandName);
     }
