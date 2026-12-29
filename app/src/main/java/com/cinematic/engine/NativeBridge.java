@@ -12,7 +12,6 @@ final class NativeBridge {
     static native void zoom(float factor);
 
     static native boolean pickViewport(float x, float y, int selectionMode);
-    static native void setMeshSelectionMode(int selectionMode);
 
     static native void setEditMode(int mode);
     static native void editSelected(float x, float y, float z);
