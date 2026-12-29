@@ -14,6 +14,7 @@ The Android app is a landscape editor with a native GLES viewport and the follow
 - Duplicate and delete objects, with undo and redo for supported editor operations.
 - Select mesh vertices, edges, and faces; move selected mesh elements, extrude/inset faces, and subdivide meshes.
 - Create a procedural humanoid mesh and procedural terrain.
+- Edit selected material base color, roughness, and metallic response.
 - Set directional-light intensity.
 - Add transform keyframes, play/pause the timeline, and scrub frames.
 - Browse mesh assets, inspect runtime status, and save/load a project package in app-private storage.
