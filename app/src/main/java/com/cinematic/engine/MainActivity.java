@@ -1,6 +1,8 @@
 package com.cinematic.engine;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Handler;
@@ -22,6 +24,13 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
 public final class MainActivity extends Activity {
     private static final int BG = 0xFF101722;
     private static final int PANEL = 0xFF192433;
@@ -29,6 +38,7 @@ public final class MainActivity extends Activity {
     private static final int BLUE = 0xFF2678D8;
     private static final int TEXT = 0xFFE7EEF8;
     private static final int MUTED = 0xFF9AAABD;
+    private static final int REQUEST_EXPORT_PROJECT = 4101;
 
     private EngineView view;
     private TextView status;
@@ -39,6 +49,7 @@ public final class MainActivity extends Activity {
     private int meshSelectionMode = -1;
     private boolean timelinePlaying = false;
     private SeekBar timelineScrubber;
+    private Button vfxToggleButton;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     @Override public void onCreate(Bundle state) {
@@ -196,7 +207,34 @@ public final class MainActivity extends Activity {
             public void onStopTrackingTouch(SeekBar bar) {}
         });
         panel.addView(lightIntensity, new LinearLayout.LayoutParams(-1, dp(32)));
-        addUnavailable(panel, "ADD VFX");
+        panel.addView(section("VFX"));
+        vfxToggleButton = actionButton("START PARTICLES", true);
+        vfxToggleButton.setOnClickListener(v -> {
+            if (view == null) return;
+            view.queueEvent(() -> {
+                final boolean enabled = NativeBridge.toggleVfx();
+                final int count = NativeBridge.getVfxCount();
+                runOnUiThread(() -> {
+                    vfxToggleButton.setText(enabled ? "STOP PARTICLES" : "START PARTICLES");
+                    Toast.makeText(this,
+                        enabled ? "Particle emitter active (" + count + ")" :
+                            "Particle emitter stopped",
+                        Toast.LENGTH_SHORT).show();
+                });
+            });
+        });
+        panel.addView(vfxToggleButton);
+        Button burstVfx = actionButton("BURST PARTICLES", false);
+        burstVfx.setOnClickListener(v -> {
+            if (view == null) return;
+            view.queueEvent(() -> {
+                NativeBridge.burstVfx();
+                final int count = NativeBridge.getVfxCount();
+                runOnUiThread(() -> Toast.makeText(this,
+                    "Live particles: " + count, Toast.LENGTH_SHORT).show());
+            });
+        });
+        panel.addView(burstVfx);
         panel.addView(section("PROJECT"));
         Button saveProject = actionButton("SAVE PROJECT", true);
         saveProject.setOnClickListener(v -> saveProject());
@@ -204,8 +242,9 @@ public final class MainActivity extends Activity {
         Button loadProject = actionButton("LOAD PROJECT", false);
         loadProject.setOnClickListener(v -> loadProject());
         panel.addView(loadProject);
-        addUnavailable(panel, "BUILD ANDROID APK");
-        addUnavailable(panel, "EXPORT");
+        Button exportProject = actionButton("EXPORT PROJECT ZIP", false);
+        exportProject.setOnClickListener(v -> startProjectExport());
+        panel.addView(exportProject);
         return panel;
     }
 
@@ -310,13 +349,6 @@ public final class MainActivity extends Activity {
         row.setPadding(dp(5), dp(5), dp(2), dp(5));
         if (selected) row.setBackgroundColor(0xFF245A99);
         return row;
-    }
-
-    private void addUnavailable(LinearLayout panel, String name) {
-        Button button = actionButton(name, false);
-        button.setEnabled(false);
-        button.setAlpha(0.48f);
-        panel.addView(button);
     }
 
     private TextView section(String name) {
@@ -633,10 +665,88 @@ public final class MainActivity extends Activity {
             final boolean loaded = NativeBridge.loadProject(directory);
             refreshStatusOnGlThread();
             refreshPropertiesOnGlThread();
-            runOnUiThread(() -> Toast.makeText(this,
-                loaded ? "Project loaded successfully" : "Project load failed",
-                Toast.LENGTH_SHORT).show());
+            runOnUiThread(() -> {
+                if (loaded && vfxToggleButton != null)
+                    vfxToggleButton.setText("START PARTICLES");
+                Toast.makeText(this,
+                    loaded ? "Project loaded successfully" : "Project load failed",
+                    Toast.LENGTH_SHORT).show();
+            });
         });
+    }
+
+    private void startProjectExport() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE, "CINEMATIC_Project.zip");
+        startActivityForResult(intent, REQUEST_EXPORT_PROJECT);
+    }
+
+    @Override protected void onActivityResult(
+        int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_EXPORT_PROJECT ||
+            resultCode != RESULT_OK || data == null || data.getData() == null)
+            return;
+
+        final Uri destination = data.getData();
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final boolean saved = NativeBridge.saveProject(
+                getFilesDir().getAbsolutePath() + "/CINEMATIC_Project");
+            runOnUiThread(() -> {
+                if (vfxToggleButton != null)
+                    vfxToggleButton.setText("START PARTICLES");
+                if (!saved) {
+                    Toast.makeText(this, "Project preparation failed",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+                new Thread(() -> writeProjectZip(destination),
+                    "CINEMATIC-project-export").start();
+            });
+        });
+    }
+
+    private void writeProjectZip(Uri destination) {
+        File root = new File(getFilesDir(), "CINEMATIC_Project");
+        try (OutputStream output = getContentResolver().openOutputStream(destination);
+             ZipOutputStream zip = output == null ? null : new ZipOutputStream(output)) {
+            if (zip == null) throw new IOException("Could not open export destination");
+            addDirectoryToZip(root, root, zip);
+            zip.finish();
+            runOnUiThread(() -> Toast.makeText(this,
+                "Project ZIP exported successfully", Toast.LENGTH_LONG).show());
+        } catch (IOException error) {
+            runOnUiThread(() -> Toast.makeText(this,
+                "Project export failed: " + error.getMessage(),
+                Toast.LENGTH_LONG).show());
+        }
+    }
+
+    private void addDirectoryToZip(
+        File root, File current, ZipOutputStream zip) throws IOException {
+        File[] children = current.listFiles();
+        if (children == null) throw new IOException("Could not read project data");
+        for (File child : children) {
+            if (child.isDirectory()) {
+                addDirectoryToZip(root, child, zip);
+                continue;
+            }
+            String rootPath = root.getAbsolutePath();
+            String entryName = child.getAbsolutePath()
+                .substring(rootPath.length() + 1)
+                .replace(File.separatorChar, '/');
+            zip.putNextEntry(new ZipEntry(entryName));
+            try (FileInputStream input = new FileInputStream(child)) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1)
+                    zip.write(buffer, 0, count);
+            }
+            zip.closeEntry();
+        }
     }
 
     private void saveProject() {
@@ -644,9 +754,13 @@ public final class MainActivity extends Activity {
         final String directory = getFilesDir().getAbsolutePath() + "/CINEMATIC_Project";
         view.queueEvent(() -> {
             final boolean saved = NativeBridge.saveProject(directory);
-            runOnUiThread(() -> Toast.makeText(this,
-                saved ? "Project saved successfully" : "Project save failed",
-                Toast.LENGTH_SHORT).show());
+            runOnUiThread(() -> {
+                if (vfxToggleButton != null)
+                    vfxToggleButton.setText("START PARTICLES");
+                Toast.makeText(this,
+                    saved ? "Project saved successfully" : "Project save failed",
+                    Toast.LENGTH_SHORT).show();
+            });
         });
     }
 

@@ -41,7 +41,7 @@ float ParticleEmitter::randomSigned() {
     randomState_ ^= randomState_ << 5;
 
     return static_cast<float>(randomState_ & 0x00FFFFFFu) /
-           static_cast<float>(0x007FFFFFu) - 1.0f;
+           static_cast<float>(0x00FFFFFFu) * 2.0f - 1.0f;
 }
 
 void ParticleEmitter::spawn() {
@@ -49,10 +49,15 @@ void ParticleEmitter::spawn() {
 
     Particle p;
     p.position = config_.position;
-    p.velocity = config_.initialVelocity;
+    p.velocity = {
+        config_.initialVelocity.x + randomSigned() * 0.75f,
+        config_.initialVelocity.y + randomSigned() * 0.45f,
+        config_.initialVelocity.z + randomSigned() * 0.75f
+    };
     p.age = 0;
     p.lifetime = config_.particleLifetime;
-    p.size = config_.particleSize;
+    p.size = config_.particleSize *
+        (0.8f + 0.2f * (randomSigned() + 1.0f));
     p.alive = true;
 
     particles_.push_back(p);
