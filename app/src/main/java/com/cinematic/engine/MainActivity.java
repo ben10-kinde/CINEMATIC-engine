@@ -157,7 +157,10 @@ public final class MainActivity extends Activity {
         panel.addView(label("Clip: Current transform", 10, TEXT));
         panel.addView(label("Playback: 60 FPS timeline", 10, MUTED));
         panel.addView(section("MATERIALS"));
-        panel.addView(label("Material controls are exposed by the engine inspector.", 10, MUTED));
+        panel.addView(label("Base color, roughness and metallic", 10, MUTED));
+        Button editMaterial = actionButton("EDIT MATERIAL", true);
+        editMaterial.setOnClickListener(v -> showMaterialEditor());
+        panel.addView(editMaterial);
         panel.addView(section("PHYSICS"));
         panel.addView(label("Physics subsystem linked", 10, MUTED));
         Button refresh = actionButton("REFRESH PROPERTIES", false);
@@ -471,6 +474,68 @@ public final class MainActivity extends Activity {
                             refreshPropertiesOnGlThread();
                             if (!applied) runOnUiThread(() ->
                                 Toast.makeText(this, "Transform update failed",
+                                    Toast.LENGTH_SHORT).show());
+                        });
+                    })
+                    .show();
+            });
+        });
+    }
+
+    private void showMaterialEditor() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String encoded = NativeBridge.getSelectedMaterial();
+            runOnUiThread(() -> {
+                String[] values = encoded == null ? new String[0] : encoded.split("\\|");
+                if (values.length != 5) {
+                    Toast.makeText(this, "Select an object with a material first",
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                String[] labels = {"RED", "GREEN", "BLUE", "ROUGHNESS", "METALLIC"};
+                EditText[] fields = new EditText[5];
+                LinearLayout content = new LinearLayout(this);
+                content.setOrientation(LinearLayout.VERTICAL);
+                content.setPadding(dp(14), dp(8), dp(14), dp(4));
+                for (int i = 0; i < fields.length; i++) {
+                    TextView label = label(labels[i], 10, MUTED);
+                    content.addView(label);
+                    EditText input = new EditText(this);
+                    input.setSingleLine(true);
+                    input.setTextColor(TEXT);
+                    input.setText(values[i]);
+                    input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+                        android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL |
+                        android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+                    fields[i] = input;
+                    content.addView(input,
+                        new LinearLayout.LayoutParams(-1, dp(42)));
+                }
+
+                new AlertDialog.Builder(this)
+                    .setTitle("EDIT MATERIAL")
+                    .setView(content)
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("APPLY", (dialog, which) -> {
+                        final float[] numbers = new float[5];
+                        try {
+                            for (int i = 0; i < fields.length; i++)
+                                numbers[i] = Float.parseFloat(
+                                    fields[i].getText().toString().trim());
+                        } catch (NumberFormatException error) {
+                            Toast.makeText(this, "Enter valid material values",
+                                Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        view.queueEvent(() -> {
+                            final boolean applied = NativeBridge.setSelectedMaterial(
+                                numbers[0], numbers[1], numbers[2],
+                                numbers[3], numbers[4]);
+                            refreshPropertiesOnGlThread();
+                            if (!applied) runOnUiThread(() ->
+                                Toast.makeText(this, "Material update failed",
                                     Toast.LENGTH_SHORT).show());
                         });
                     })
