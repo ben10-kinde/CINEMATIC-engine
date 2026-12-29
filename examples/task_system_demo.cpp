@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <thread>
 
@@ -20,19 +21,29 @@ int main() {
     check(tasks.workerCount() == 2, "worker pool starts");
 
     std::atomic<int> completed{0};
+    std::atomic<bool> progressReady{false};
+    std::atomic<bool> releaseFirst{false};
     const TaskHandle first = tasks.submit(
         "asset-import", [&](const TaskContext& context) {
-            context.setProgress(0.25f);
+            context.setProgress(1.5f);
+            context.setProgress(std::numeric_limits<float>::quiet_NaN());
+            progressReady.store(true);
+            while (!releaseFirst.load() &&
+                   !context.cancellationRequested())
+                std::this_thread::yield();
             if (context.cancellationRequested()) return;
             completed.fetch_add(1);
             context.setProgress(0.75f);
-            context.setProgress(1.5f);
-            context.setProgress(0.5f);
         });
     check(first.valid(), "submit accepted task");
-    check(tasks.wait(first), "wait for task");
+    while (!progressReady.load()) std::this_thread::yield();
     TaskSnapshot snapshot;
-    check(tasks.get(first, snapshot), "read task snapshot");
+    check(tasks.get(first, snapshot), "read running task snapshot");
+    check(snapshot.state == TaskState::Running &&
+          snapshot.progress == 1.0f, "clamp progress and ignore non-finite updates");
+    releaseFirst.store(true);
+    check(tasks.wait(first), "wait for task");
+    check(tasks.get(first, snapshot), "read completed task snapshot");
     check(snapshot.state == TaskState::Succeeded &&
           snapshot.progress == 1.0f, "successful task state and progress");
     check(completed.load() == 1, "task body executed");
