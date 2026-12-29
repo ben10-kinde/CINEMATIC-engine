@@ -29,6 +29,17 @@ int main() {
             check(std::isfinite(value), "preset view projection remains finite");
     }
 
+    check(viewport.frame({2.0f, 3.0f, 4.0f}, 2.0f),
+          "frame selected target");
+    check(std::fabs(viewport.target.x - 2.0f) < 1e-5f &&
+          std::fabs(viewport.target.y - 3.0f) < 1e-5f &&
+          std::fabs(viewport.target.z - 4.0f) < 1e-5f,
+          "frame selected target position");
+    check(std::fabs(viewport.distance - 6.0f) < 1e-5f,
+          "frame selected camera distance");
+    check(!viewport.frame({0.0f, 0.0f, 0.0f}, -1.0f),
+          "invalid frame radius rejected");
+
     viewport.orbit(120.0f, -40.0f);
     viewport.zoom(1.25f);
     check(viewport.distance >= viewport.minDistance &&
