@@ -81,6 +81,7 @@ private:
     static bool isTerminal(TaskState state);
 
     mutable std::mutex mutex_;
+    std::mutex shutdownMutex_;
     std::condition_variable workAvailable_;
     std::condition_variable taskCompleted_;
     std::deque<std::shared_ptr<TaskControl>> queue_;
