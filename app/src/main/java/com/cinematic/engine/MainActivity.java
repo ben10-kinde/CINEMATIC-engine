@@ -23,7 +23,8 @@ public final class MainActivity extends Activity {
     private static final int PANEL_ALT = 0xFF202E3A;
     private static final int ACCENT = 0xFF39B9D8;
     private EngineView view;
-    private TextView status, properties, hierarchy, frameLabel;
+    private TextView status, properties, frameLabel;
+    private LinearLayout hierarchy;
     private LinearLayout leftPanel, rightPanel;
     private SeekBar timelineSeek;
     private int mode = 0;
@@ -146,18 +147,14 @@ public final class MainActivity extends Activity {
     private LinearLayout buildInspectorPanel() {
         LinearLayout panel = panelColumn();
         panel.addView(sectionTitle("SCENE HIERARCHY"));
-        hierarchy = text("Loading scene…", 10, 0xFFD5E0E8);
-        hierarchy.setPadding(dp(5), dp(4), dp(5), dp(8));
+        hierarchy = new LinearLayout(this);
+        hierarchy.setOrientation(LinearLayout.VERTICAL);
+        hierarchy.setPadding(dp(3), dp(3), dp(3), dp(8));
         panel.addView(hierarchy);
         panel.addView(sectionTitle("PROPERTIES"));
         properties = text("Select an object", 10, 0xFFD5E0E8);
         properties.setPadding(dp(5), dp(5), dp(5), dp(8));
         panel.addView(properties);
-        panel.addView(sectionTitle("VIEWPORT"));
-        addPanelButton(panel, "Frame selection", () -> {
-            // Selection is focused through the existing orbit controls; no unsupported camera API is exposed.
-            refreshEditorPanels();
-        });
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.addView(panel);
@@ -265,8 +262,10 @@ public final class MainActivity extends Activity {
 
     private void setMode(int selected) {
         mode = selected;
-        view.queueEvent(() -> NativeBridge.setEditMode(selected));
-        updateStatus();
+        view.queueEvent(() -> {
+            NativeBridge.setEditMode(selected);
+            refreshEditorPanelsOnGlThread();
+        });
     }
 
     private void setMeshMode(int selected) {
@@ -312,7 +311,7 @@ public final class MainActivity extends Activity {
         runOnUiThread(() -> {
             if (status != null) status.setText(name + "  •  " + new String[]{"MOVE", "ROTATE", "SCALE"}[mode]);
             if (properties != null) properties.setText(props);
-            if (hierarchy != null) hierarchy.setText(tree);
+            if (hierarchy != null) rebuildHierarchy(tree);
         });
     }
 
@@ -320,9 +319,34 @@ public final class MainActivity extends Activity {
         if (view != null) view.queueEvent(this::refreshEditorPanelsOnGlThread);
     }
 
-    private void updateStatus() {
-        if (status != null) status.setText(NativeBridge.getSelectedName() +
-            "  •  " + new String[]{"MOVE", "ROTATE", "SCALE"}[mode]);
+    private void rebuildHierarchy(String data) {
+        hierarchy.removeAllViews();
+        if (data == null || data.trim().isEmpty()) {
+            hierarchy.addView(text("Scene is empty", 10, 0xFFD5E0E8));
+            return;
+        }
+        for (String line : data.split("\\n")) {
+            String[] fields = line.split("\\t", -1);
+            if (fields.length < 4) continue;
+            final long id;
+            try { id = Long.parseLong(fields[0]); }
+            catch (NumberFormatException ignored) { continue; }
+            final String objectName = fields[1].isEmpty() ? "Object" : fields[1];
+            final boolean selected = "1".equals(fields[3]);
+            Button item = button((selected ? "◆  " : "   ") + objectName);
+            item.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+            item.setTextColor(selected ? ACCENT : 0xFFD5E0E8);
+            item.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                selected ? 0xFF294252 : PANEL_ALT));
+            item.setOnClickListener(v -> view.queueEvent(() -> {
+                NativeBridge.selectEntity(id);
+                refreshEditorPanelsOnGlThread();
+            }));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(30));
+            lp.bottomMargin = dp(2);
+            hierarchy.addView(item, lp);
+        }
     }
 
     private void updateTimelineFrame(float frame) {
