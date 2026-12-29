@@ -2412,6 +2412,7 @@ Java_com_cinematic_engine_NativeBridge_runScriptCommand(
     std::string line;
     std::size_t lineNumber = 0;
     while (std::getline(input, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
         if (++lineNumber > 64) {
             output << "ERROR: maximum 64 commands per run\n";
             break;
