@@ -42,6 +42,7 @@ add_library(cinematic_android SHARED
     ${CINEMATIC_ROOT}/engine/src/resource_manager.cpp
     ${CINEMATIC_ROOT}/engine/src/task_system.cpp
     ${CINEMATIC_ROOT}/engine/src/diagnostics.cpp
+    ${CINEMATIC_ROOT}/engine/src/retargeting.cpp
     ${CINEMATIC_ROOT}/engine/src/scene.cpp
     ${CINEMATIC_ROOT}/engine/src/scene_editor.cpp
     ${CINEMATIC_ROOT}/engine/src/scene_editor_bridge.cpp
