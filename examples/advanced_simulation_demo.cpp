@@ -17,7 +17,7 @@ int main() {
 
     SimulationBody b;
     b.id = 2;
-    b.position = {1.5f, 0, 0};
+    b.position = {0.9f, 0, 0}; // Overlap the sphere so the contact assertion is meaningful.
     b.inverseMass = 0;
     b.shape.type = CollisionShapeType::Box;
 
