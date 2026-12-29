@@ -156,7 +156,7 @@ public final class MainActivity extends Activity {
                     "Rigged Character", "Procedural Terrain", "Scene Generator"};
                 break;
             case "VIEW":
-                items = new String[]{"Console", "Asset Browser", "Rig Editor", "Animation Clips"};
+                items = new String[]{"Console", "Asset Browser", "Rig Editor", "Animation Clips", "Script Console"};
                 break;
             default:
                 items = new String[]{"About CINEMATIC"};
@@ -196,6 +196,7 @@ public final class MainActivity extends Activity {
                 else if (action.equals("Asset Browser")) showAssetBrowser();
                 else if (action.equals("Rig Editor")) showRigEditor();
                 else if (action.equals("Animation Clips")) showRigAnimationClips();
+                else if (action.equals("Script Console")) showScriptConsole();
             } else {
                 new AlertDialog.Builder(this)
                     .setTitle("CINEMATIC ENGINE")
@@ -1064,6 +1065,37 @@ public final class MainActivity extends Activity {
                     .show();
             });
         });
+    }
+
+    private void showScriptConsole() {
+        EditText source = new EditText(this);
+        source.setTextColor(TEXT);
+        source.setHint("help\\ncreate_cube\\nset_light_intensity 1.5");
+        source.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        source.setMinLines(5);
+        source.setMaxLines(10);
+        source.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+            android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE |
+            android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        source.setText("help");
+        new AlertDialog.Builder(this)
+            .setTitle("EDITOR SCRIPT CONSOLE")
+            .setMessage("One command per line. Execution is bounded to 64 commands per run.")
+            .setView(source)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("RUN", (dialog, which) -> {
+                final String script = source.getText().toString();
+                if (view == null) return;
+                view.queueEvent(() -> {
+                    final String result = NativeBridge.runScriptCommand(script);
+                    runOnUiThread(() -> new AlertDialog.Builder(this)
+                        .setTitle("SCRIPT OUTPUT")
+                        .setMessage(result == null ? "No output" : result)
+                        .setPositiveButton("CLOSE", null)
+                        .show());
+                });
+            })
+            .show();
     }
 
     private void showConsole() {
