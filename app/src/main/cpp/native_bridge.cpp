@@ -29,6 +29,7 @@
 #include "cinematic/advanced_simulation.hpp"
 #include "cinematic/ai_creation.hpp"
 #include "cinematic/skinning.hpp"
+#include "cinematic/physics.hpp"
 
 static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
@@ -49,6 +50,12 @@ static void clearVfxEntities(bool synchronize);
 static cinematic::MeshAssetLibrary meshLibrary;
 static cinematic::MaterialLibrary materialLibrary;
 static cinematic::SceneRenderFrame renderFrame;
+static cinematic::PhysicsWorld physicsWorld;
+static std::unordered_map<cinematic::EntityId, std::uint32_t> physicsBodies;
+static bool physicsEnabled = false;
+static std::uint32_t physicsGroundBody = 0;
+static unsigned physicsCollisionCount = 0;
+
 
 static std::unordered_map<cinematic::MeshAssetId,
                           cinematic::GpuMesh> gpuMeshes;
@@ -88,6 +95,37 @@ static std::size_t activeRigClipIndex = 0;
 static bool applyRigAnimationFrame(float frame);
 
 
+
+static void resetPhysicsWorld() {
+    physicsWorld = cinematic::PhysicsWorld{};
+    physicsBodies.clear();
+    physicsEnabled = false;
+    physicsCollisionCount = 0;
+    cinematic::RigidBody ground;
+    ground.position = {0.0f, -0.5f, 0.0f};
+    ground.halfExtents = {100.0f, 0.5f, 100.0f};
+    ground.mass = 0.0f;
+    ground.enabled = true;
+    physicsGroundBody = physicsWorld.addBody(ground);
+}
+
+static void updatePhysics() {
+    if (!physicsEnabled) return;
+    const auto result = physicsWorld.step(1.0f / 60.0f);
+    physicsCollisionCount = result.collisionCount;
+    for (auto it = physicsBodies.begin(); it != physicsBodies.end();) {
+        cinematic::SceneNode* node = scene.find(it->first);
+        const cinematic::RigidBody* body = physicsWorld.findBody(it->second);
+        if (!node || !body) {
+            physicsWorld.removeBody(it->second);
+            it = physicsBodies.erase(it);
+            continue;
+        }
+        node->transform.position = {
+            body->position.x, body->position.y, body->position.z};
+        ++it;
+    }
+}
 
 static const char* logLevelName(cinematic::LogLevel level) {
     switch (level) {
@@ -751,6 +789,7 @@ Java_com_cinematic_engine_NativeBridge_init(JNIEnv*, jclass) {
         5.0f, 0.35f, 0.18f, fogColor,
         0.015f, 1.08f, 1.10f);
 
+    resetPhysicsWorld();
     ready = true;
     if (!createDefaultScene()) {
         logMessage(cinematic::LogLevel::Critical, "scene",
@@ -783,6 +822,7 @@ Java_com_cinematic_engine_NativeBridge_render(JNIEnv*, jclass) {
 
     if (transformTimeline.playing())
         transformTimeline.advance(1.0f / 60.0f, scene);
+    updatePhysics();
     updateVfx();
 
     renderer.beginFrame();
@@ -2073,6 +2113,51 @@ Java_com_cinematic_engine_NativeBridge_getVfxCount(JNIEnv*, jclass) {
         ? static_cast<jint>(vfxEmitter.aliveCount()) : 0;
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_addRigidBodyForSelected(
+    JNIEnv*, jclass) {
+    if (!ready || !selectedEntity) return JNI_FALSE;
+    if (physicsBodies.find(selectedEntity) != physicsBodies.end())
+        return JNI_TRUE;
+    const cinematic::SceneNode* node = scene.find(selectedEntity);
+    if (!node) return JNI_FALSE;
+
+    cinematic::RigidBody body;
+    body.position = {node->transform.position.x,
+                     node->transform.position.y,
+                     node->transform.position.z};
+    body.halfExtents = {
+        std::max(0.05f, std::fabs(node->transform.scale.x) * 0.5f),
+        std::max(0.05f, std::fabs(node->transform.scale.y) * 0.5f),
+        std::max(0.05f, std::fabs(node->transform.scale.z) * 0.5f)};
+    body.mass = 1.0f;
+    body.restitution = 0.12f;
+    body.enabled = true;
+    const std::uint32_t bodyId = physicsWorld.addBody(body);
+    if (!bodyId) return JNI_FALSE;
+    physicsBodies.emplace(selectedEntity, bodyId);
+    logMessage(cinematic::LogLevel::Info, "physics",
+        "Rigid body added to selected scene entity");
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setPhysicsSimulationEnabled(
+    JNIEnv*, jclass, jboolean enabled) {
+    if (!ready) return JNI_FALSE;
+    physicsEnabled = enabled == JNI_TRUE;
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getPhysicsStatus(JNIEnv* env, jclass) {
+    std::ostringstream output;
+    output << (physicsEnabled ? "RUNNING" : "PAUSED") << "|"
+           << physicsBodies.size() << "|" << physicsCollisionCount;
+    const std::string statusText = output.str();
+    return env->NewStringUTF(statusText.c_str());
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_setLightingIntensity(
     JNIEnv*, jclass, jfloat intensity) {
@@ -2100,6 +2185,7 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
         return JNI_FALSE;
     }
 
+    resetPhysicsWorld();
     clearVfxEntities(false);
     vfxConfig = parsed.vfxEmitter;
     vfxEmitter.setConfig(vfxConfig);
