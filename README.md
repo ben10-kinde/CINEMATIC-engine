@@ -153,3 +153,11 @@ Use Group Selected on two or more sibling hierarchy objects to create an Empty
 group under their shared parent. Long-press a group and choose Ungroup to move
 its children back to the original parent. Native operations validate the
 hierarchy and roll back partial reparenting failures.
+
+
+## Android rigid-body simulation
+
+The Properties panel can attach a rigid body to the selected scene object and
+start or pause fixed-step physics simulation. Dynamic bodies use the selected
+object's transform scale for AABB half-extents and collide with a static ground
+plane. Simulation state is runtime-only and is reset when a project is loaded.
