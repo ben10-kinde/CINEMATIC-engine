@@ -42,6 +42,18 @@ int main() {
     emitter.burst(12);
     check(emitter.aliveCount() == 12, "particle burst");
 
+    ParticleEmitterConfig updated = pc;
+    updated.emissionRate = 8.0f;
+    updated.particleLifetime = 1.25f;
+    updated.particleSize = 0.2f;
+    updated.maximumParticles = 24;
+    updated.initialVelocity = {1.0f, 2.0f, 0.0f};
+    emitter.setConfig(updated);
+    check(std::fabs(emitter.config().emissionRate - 8.0f) < 1e-5f,
+          "runtime particle configuration update");
+    check(emitter.config().maximumParticles == 24,
+          "particle maximum update");
+
     TerrainConfig tc;
     tc.width = 64;
     tc.depth = 48;
