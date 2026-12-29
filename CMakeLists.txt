@@ -593,6 +593,22 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 
+# CINEMATIC 0.57 - Bounded thread-safe diagnostics and console data source
+add_library(cinematic_diagnostics_foundation STATIC
+    engine/src/diagnostics.cpp
+)
+target_include_directories(cinematic_diagnostics_foundation PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+target_compile_features(cinematic_diagnostics_foundation PUBLIC cxx_std_17)
+
+add_executable(cinematic_diagnostics_demo examples/diagnostics_demo.cpp)
+target_link_libraries(cinematic_diagnostics_demo PRIVATE cinematic_diagnostics_foundation)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_diagnostics_demo PRIVATE -UNDEBUG)
+endif()
+
+
 
 
 # Run the portable regression demos through CTest instead of reporting an empty suite.
@@ -652,6 +668,7 @@ if(BUILD_TESTING)
         cinematic_mesh_operations_demo
         cinematic_gpu_resources_demo
         cinematic_task_system_demo
+        cinematic_diagnostics_demo
     )
 
     foreach(test_target IN LISTS CINEMATIC_DEMO_TESTS)
