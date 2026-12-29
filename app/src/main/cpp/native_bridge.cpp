@@ -51,6 +51,13 @@ static std::vector<cinematic::EntityId> vfxEntities;
 static cinematic::MeshAssetId vfxMeshId = 0;
 static cinematic::MaterialId vfxMaterialId = 0;
 static bool vfxEnabled = false;
+static cinematic::Skeleton activeRig;
+static cinematic::Mesh activeRigBindMesh;
+static std::vector<cinematic::Transform> activeRigPose;
+static cinematic::MeshAssetId activeRigMeshId = 0;
+static cinematic::EntityId activeRigEntity = 0;
+static std::uint64_t activeRigGeneration = 0;
+
 
 static cinematic::Mesh makeSphere(
     const std::string& name, float radius = 1.0f) {
@@ -272,6 +279,12 @@ static bool createDefaultScene() {
     gpuMeshes.clear();
     renderFrame.clear();
     selectedEntity = 0;
+    activeRig = Skeleton{};
+    activeRigBindMesh = Mesh{};
+    activeRigPose.clear();
+    activeRigMeshId = 0;
+    activeRigEntity = 0;
+    ++activeRigGeneration;
     vfxEntities.clear();
     vfxEmitter.clear();
     vfxEmitter.setEnabled(false);
@@ -1232,8 +1245,23 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     if (!ready) return JNI_FALSE;
     cinematic::Mesh character = cinematic::makeStylizedHumanoid("Hero");
-    if (!character.valid()) return JNI_FALSE;
-    return addObject(std::move(character), "Hero") ? JNI_TRUE : JNI_FALSE;
+    cinematic::Skeleton rig = cinematic::makeStylizedHumanoidSkeleton();
+    if (!character.valid() || !cinematic::bindMeshToSkeleton(character, rig))
+        return JNI_FALSE;
+    if (!addObject(std::move(character), "Hero")) return JNI_FALSE;
+    const auto* node = scene.find(selectedEntity);
+    if (!node || !node->meshAsset) return JNI_FALSE;
+    const auto* stored = meshLibrary.find(node->meshAsset);
+    if (!stored) return JNI_FALSE;
+    activeRig = std::move(rig);
+    activeRigBindMesh = *stored;
+    activeRigMeshId = node->meshAsset;
+    activeRigEntity = selectedEntity;
+    ++activeRigGeneration;
+    activeRigPose.clear();
+    for (const auto& bone : activeRig.bones)
+        activeRigPose.push_back(bone.bindLocal);
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -1343,7 +1371,14 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
     project.scene = scene;
     project.meshes = meshLibrary;
     project.materials = materialLibrary;
-    const bool saved = project.save(path);
+    bool rigReady = true;
+    if (activeRigEntity && scene.find(activeRigEntity) &&
+        activeRig.valid() && !activeRig.bones.empty()) {
+        project.skeletons.push_back(activeRig);
+        // Persist the bind mesh and skin weights; transient preview pose resets on reload.
+        rigReady = project.meshes.update(activeRigMeshId, activeRigBindMesh);
+    }
+    const bool saved = rigReady && project.save(path);
     env->ReleaseStringUTFChars(directory, path);
     return saved ? JNI_TRUE : JNI_FALSE;
 }
@@ -1432,9 +1467,36 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     for (auto& entry : gpuMeshes) renderer.releaseMesh(entry.second);
     gpuMeshes = std::move(replacement);
     scene = std::move(parsed.scene);
+    activeRig = cinematic::Skeleton{};
+    activeRigBindMesh = cinematic::Mesh{};
+    activeRigPose.clear();
+    activeRigMeshId = 0;
+    activeRigEntity = 0;
+    ++activeRigGeneration;
     meshLibrary = std::move(parsed.meshes);
     materialLibrary = std::move(parsed.materials);
     defaultMaterial = materialLibrary.all().empty() ? 0 : materialLibrary.all().front().id;
+
+    if (!parsed.skeletons.empty()) {
+        activeRig = parsed.skeletons.front();
+        ++activeRigGeneration;
+        for (const auto& node : scene.nodes()) {
+            if (node.kind != cinematic::NodeKind::Mesh || !node.meshAsset) continue;
+            const auto* mesh = meshLibrary.find(node.meshAsset);
+            if (!mesh || mesh->vertices.empty()) continue;
+            const bool hasSkin = std::any_of(mesh->vertices.begin(),
+                mesh->vertices.end(), [](const cinematic::MeshVertex& vertex) {
+                    return vertex.skin.count > 0;
+                });
+            if (!hasSkin) continue;
+            activeRigBindMesh = *mesh;
+            activeRigMeshId = node.meshAsset;
+            activeRigEntity = node.id;
+            for (const auto& bone : activeRig.bones)
+                activeRigPose.push_back(bone.bindLocal);
+            break;
+        }
+    }
 
     sceneEditor.clearHistory();
     sceneEditor.clearSelection();
@@ -1442,11 +1504,16 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     selectedEntity = 0;
     if (!sceneEditorBridge.synchronize()) return JNI_FALSE;
 
-    for (const auto& node : scene.nodes()) {
-        if (node.kind == cinematic::NodeKind::Mesh) {
-            selectedEntity = node.id;
-            sceneEditorBridge.selectSceneEntity(selectedEntity);
-            break;
+    if (activeRigEntity && scene.find(activeRigEntity)) {
+        selectedEntity = activeRigEntity;
+        sceneEditorBridge.selectSceneEntity(selectedEntity);
+    } else {
+        for (const auto& node : scene.nodes()) {
+            if (node.kind == cinematic::NodeKind::Mesh) {
+                selectedEntity = node.id;
+                sceneEditorBridge.selectSceneEntity(selectedEntity);
+                break;
+            }
         }
     }
     return JNI_TRUE;
@@ -1505,4 +1572,57 @@ Java_com_cinematic_engine_NativeBridge_exportSelectedObj(JNIEnv* env, jclass) {
     if (!cinematic::exportWavefrontObj(*mesh, result, &error))
         return env->NewStringUTF("");
     return env->NewStringUTF(result.c_str());
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getRigHierarchy(JNIEnv* env, jclass) {
+    if (!ready || !activeRigEntity || activeRigEntity != selectedEntity ||
+        activeRig.bones.empty())
+        return env->NewStringUTF("");
+    std::ostringstream output;
+    for (std::size_t i = 0; i < activeRig.bones.size(); ++i) {
+        const auto& bone = activeRig.bones[i];
+        const auto& rotation = activeRigPose[i].rotationEuler;
+        output << i << "|" << bone.parent << "|" << bone.name << "|"
+               << rotation.x << "|" << rotation.y << "|" << rotation.z << "\n";
+    }
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+static bool applyRigBoneRotationSnapshot(std::size_t boneIndex,
+                                            const cinematic::Vec3& rotation,
+                                            std::uint64_t generation) {
+    if (generation != activeRigGeneration || !scene.find(activeRigEntity) ||
+        boneIndex >= activeRigPose.size()) return false;
+    activeRigPose[boneIndex].rotationEuler = rotation;
+    cinematic::Mesh deformed;
+    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig,
+                                  activeRigPose, deformed))
+        return false;
+    return applyMeshSnapshot(activeRigMeshId, deformed);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setRigBoneRotation(
+    JNIEnv*, jclass, jint boneIndex, jfloat x, jfloat y, jfloat z) {
+    if (!ready || !activeRigEntity || activeRigEntity != selectedEntity ||
+        boneIndex < 0 || static_cast<std::size_t>(boneIndex) >= activeRig.bones.size() ||
+        !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+        return JNI_FALSE;
+
+    const auto index = static_cast<std::size_t>(boneIndex);
+    const cinematic::Vec3 before = activeRigPose[index].rotationEuler;
+    const cinematic::Vec3 after{x, y, z};
+    const std::uint64_t generation = activeRigGeneration;
+    cinematic::EditorCommand command;
+    command.label = "Rotate rig bone";
+    command.redo = [index, after, generation]() {
+        return applyRigBoneRotationSnapshot(index, after, generation);
+    };
+    command.undo = [index, before, generation]() {
+        return applyRigBoneRotationSnapshot(index, before, generation);
+    };
+    return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
 }
