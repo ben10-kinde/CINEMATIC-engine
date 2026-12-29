@@ -1962,8 +1962,8 @@ Java_com_cinematic_engine_NativeBridge_createRigAnimationClip(
     env->ReleaseStringUTFChars(jname, raw);
     if (name.empty() || name.size() > 64 || rigAnimationClips.size() >= 64 ||
         name.find('|') != std::string::npos ||
-        name.find('\\n') != std::string::npos ||
-        name.find('\\r') != std::string::npos)
+        name.find('\n') != std::string::npos ||
+        name.find('\r') != std::string::npos)
         return JNI_FALSE;
     for (const auto& existing : rigAnimationClips)
         if (existing.name == name) return JNI_FALSE;
