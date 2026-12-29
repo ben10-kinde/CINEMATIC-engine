@@ -101,11 +101,11 @@ int main() {
         return 20;
 
     if (!editor.redo())
-        return 17;
+        return 21;
 
     if (scene.find(second)->parent != first ||
         !bridge.selectionMatchesScene())
-        return 18;
+        return 22;
 
     std::cout
         << "Scene editor bridge integration passed\n"
