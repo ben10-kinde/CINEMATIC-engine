@@ -604,8 +604,8 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 java.util.ArrayList<String> rows = new java.util.ArrayList<>();
-                for (String row : encoded.split("\\n")) {
-                    String[] fields = row.split("\\\\|", 6);
+                for (String row : encoded.split("\n")) {
+                    String[] fields = row.split("\\|", 6);
                     if (fields.length == 6)
                         rows.add(fields[0] + "  " + fields[2] +
                             "  (parent " + fields[1] + ")");
@@ -619,7 +619,7 @@ public final class MainActivity extends Activity {
                 new AlertDialog.Builder(this)
                     .setTitle("SKELETON RIG • " + labels.length + " BONES")
                     .setItems(labels, (dialog, which) -> {
-                        String[] fields = encoded.split("\\n")[which].split("\\\\|", 6);
+                        String[] fields = encoded.split("\n")[which].split("\\|", 6);
                         if (fields.length != 6) return;
                         editRigBone(Integer.parseInt(fields[0]),
                             Float.parseFloat(fields[3]),
