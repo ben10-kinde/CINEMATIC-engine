@@ -120,3 +120,8 @@ remain available from the same panel.
 The scene hierarchy supports a multi-select mode that toggles multiple entities
 into the native editor selection. A Clear action removes the active selection;
 single-select behavior remains the default when multi-select mode is off.
+
+
+The same viewport menu includes **Frame Selected**, which recenters the orbit
+camera on the selected scene entity and adjusts the viewing distance using its
+transform scale.

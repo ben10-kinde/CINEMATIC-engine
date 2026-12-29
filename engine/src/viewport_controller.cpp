@@ -6,6 +6,14 @@ Vec3 ViewportController::cross(const Vec3&a,const Vec3&b){return {a.y*b.z-a.z*b.
 float ViewportController::dot(const Vec3&a,const Vec3&b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 void ViewportController::orbit(float dx,float dy,float sensitivity){yaw-=dx*sensitivity;pitch=std::clamp(pitch+dy*sensitivity,-1.45f,1.45f);}
 void ViewportController::zoom(float factor){if(factor>0.0f)distance=std::clamp(distance/factor,minDistance,maxDistance);}
+bool ViewportController::frame(const Vec3& focus, float radius) {
+    if (!std::isfinite(focus.x) || !std::isfinite(focus.y) ||
+        !std::isfinite(focus.z) || !std::isfinite(radius) || radius <= 0.0f)
+        return false;
+    target = focus;
+    distance = std::clamp(radius * 3.0f, minDistance, maxDistance);
+    return true;
+}
 bool ViewportController::setPreset(ViewPreset preset) {
     switch (preset) {
         case ViewPreset::Front: yaw = 0.0f; pitch = 0.0f; break;

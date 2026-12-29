@@ -10,6 +10,7 @@ public:
     void orbit(float deltaX, float deltaY, float sensitivity=0.006f);
     void zoom(float scaleFactor);
     bool setPreset(ViewPreset preset);
+    bool frame(const Vec3& focus, float radius);
     Mat4 viewMatrix() const;
     Mat4 viewProjection(const Camera& camera, float aspect) const;
 private:

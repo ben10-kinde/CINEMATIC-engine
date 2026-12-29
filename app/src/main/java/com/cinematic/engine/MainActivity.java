@@ -223,9 +223,19 @@ public final class MainActivity extends Activity {
         popup.getMenu().add("View: Right");
         popup.getMenu().add("View: Top");
         popup.getMenu().add("View: Bottom");
+        popup.getMenu().add("Frame Selected");
         popup.getMenu().add("Camera Settings");
         popup.setOnMenuItemClickListener(item -> {
             final String title = item.getTitle().toString();
+            if (title.equals("Frame Selected")) {
+                if (view != null) view.queueEvent(() -> {
+                    final boolean framed = NativeBridge.frameSelected();
+                    if (!framed) runOnUiThread(() -> Toast.makeText(this,
+                        "Select an object before framing the camera",
+                        Toast.LENGTH_SHORT).show());
+                });
+                return true;
+            }
             if (title.equals("Camera Settings")) {
                 showCameraLensSettings();
                 return true;
