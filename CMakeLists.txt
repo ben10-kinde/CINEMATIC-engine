@@ -20,7 +20,12 @@ target_sources(cinematic_engine PRIVATE platform/android/gles_renderer.cpp)
 endif()
 option(CINEMATIC_BUILD_EXAMPLE "Build portable viewport example" ON)
 if(CINEMATIC_BUILD_EXAMPLE)
- add_executable(cinematic_viewport_demo examples/viewport_demo.cpp)
+ add_executable(cinematic_camera_projection_demo
+    examples/camera_projection_demo.cpp
+)
+target_link_libraries(cinematic_camera_projection_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_viewport_demo examples/viewport_demo.cpp)
  target_link_libraries(cinematic_viewport_demo PRIVATE cinematic_engine)
 endif()
 add_executable(cinematic_scene_demo examples/scene_editor_demo.cpp)
@@ -644,6 +649,7 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     set(CINEMATIC_DEMO_TESTS
+        cinematic_camera_projection_demo
         cinematic_viewport_demo
         cinematic_scene_demo
         cinematic_animation_demo
