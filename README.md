@@ -82,3 +82,11 @@ grid spacing (0.1–5), height amplitude (0–20), noise frequency (0.01–2), a
 non-negative deterministic seed. Inputs are validated in both the Java UI and
 the native JNI boundary before geometry is created. The default preset remains
 25 × 25 with 0.5 spacing, 1.4 amplitude, 0.16 frequency, and seed 17.
+
+
+## Android camera projection and lens
+
+The viewport projection menu switches between perspective and orthographic views.
+Camera lens settings expose vertical field of view, near/far clipping planes, and
+orthographic view height. Both the Android UI and native bridge enforce bounded,
+finite values before changing the active camera.

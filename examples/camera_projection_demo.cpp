@@ -19,6 +19,13 @@ int main() {
     check(perspective.v[11] == -1.0f && perspective.v[15] == 0.0f,
           "perspective homogeneous projection");
 
+    camera.verticalFovRadians = 0.78539816f;
+    camera.nearPlane = 0.5f;
+    camera.farPlane = 500.0f;
+    const auto adjustedPerspective = camera.projection(16.0f / 9.0f);
+    check(std::fabs(adjustedPerspective.v[5] - perspective.v[5]) > 0.1f,
+          "adjustable perspective field of view");
+
     camera.orthographic = true;
     camera.orthographicHeight = 8.0f;
     const auto orthographic = camera.projection(2.0f);
