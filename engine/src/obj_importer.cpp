@@ -61,7 +61,7 @@ bool parseFaceIndex(const std::string& token, ObjIndex& index) {
     return true;
 }
 
-bool withinLimit(const std::ostringstream& output, std::size_t maximumBytes) {
+bool withinLimit(std::ostringstream& output, std::size_t maximumBytes) {
     const std::streampos position = output.tellp();
     return position >= std::streampos(0) &&
         static_cast<std::size_t>(position) <= maximumBytes;
