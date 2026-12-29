@@ -1371,8 +1371,13 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
     project.meshes = meshLibrary;
     project.materials = materialLibrary;
     if (activeRigEntity && scene.find(activeRigEntity) &&
-        activeRig.valid() && !activeRig.bones.empty())
+        activeRig.valid() && !activeRig.bones.empty()) {
         project.skeletons.push_back(activeRig);
+        // Store the bind mesh with its skin weights. The transient preview pose
+        // is intentionally reset to bind pose when this project is reopened.
+        if (!project.meshes.update(activeRigMeshId, activeRigBindMesh))
+            return JNI_FALSE;
+    }
     const bool saved = project.save(path);
     env->ReleaseStringUTFChars(directory, path);
     return saved ? JNI_TRUE : JNI_FALSE;
