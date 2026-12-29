@@ -40,4 +40,7 @@ final class NativeBridge {
     static native float advanceTimeline(float deltaSeconds);
     static native float getTimelineFrame();
     static native String getSelectedProperties();
+    static native long getSelectedId();
+    static native boolean selectEntity(long entityId);
+    static native String getSceneHierarchy();
 }
