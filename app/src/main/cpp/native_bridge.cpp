@@ -162,8 +162,13 @@ static bool addObject(cinematic::Mesh mesh,
 }
 
 static void clearVfxEntities(bool synchronize = true) {
-    for (cinematic::EntityId id : vfxEntities)
+    for (cinematic::EntityId id : vfxEntities) {
         scene.destroyNode(id, true);
+        if (selectedEntity == id) {
+            selectedEntity = 0;
+            sceneEditor.clearSelection();
+        }
+    }
     vfxEntities.clear();
     vfxEmitter.clear();
     vfxEmitter.setEnabled(false);
@@ -217,7 +222,12 @@ static void updateVfx() {
     bool hierarchyChanged = false;
 
     while (vfxEntities.size() > particles.size()) {
-        scene.destroyNode(vfxEntities.back(), true);
+        const auto id = vfxEntities.back();
+        scene.destroyNode(id, true);
+        if (selectedEntity == id) {
+            selectedEntity = 0;
+            sceneEditor.clearSelection();
+        }
         vfxEntities.pop_back();
         hierarchyChanged = true;
     }
@@ -231,6 +241,10 @@ static void updateVfx() {
     const std::size_t count = std::min(vfxEntities.size(), particles.size());
     for (std::size_t i = 0; i < count; ++i) {
         if (!scene.find(vfxEntities[i])) {
+            if (selectedEntity == vfxEntities[i]) {
+                selectedEntity = 0;
+                sceneEditor.clearSelection();
+            }
             const auto replacement = createVfxEntity();
             if (!replacement) continue;
             vfxEntities[i] = replacement;
