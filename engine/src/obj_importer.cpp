@@ -53,10 +53,10 @@ bool parseFaceIndex(const std::string& token, ObjIndex& index) {
         const std::string uv = token.substr(first + 1,
             second == std::string::npos ? std::string::npos :
             second - first - 1);
-        if (!uv.empty() && !parseInteger(uv, index.uv)) return false;
+        if (!uv.empty() && (!parseInteger(uv, index.uv) || index.uv == 0)) return false;
     }
     if (second != std::string::npos && second + 1 < token.size()) {
-        if (!parseInteger(token.substr(second + 1), index.normal)) return false;
+        if (!parseInteger(token.substr(second + 1), index.normal) || index.normal == 0) return false;
     }
     return true;
 }
