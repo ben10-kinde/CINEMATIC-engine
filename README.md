@@ -140,3 +140,11 @@ After selecting multiple entities in the scene hierarchy, use Group Transform to
 apply translation, rotation (entered in degrees), and scale factors around the
 active object, median point, or world origin. The native editor records the
 operation in undo/redo history and rolls back failed writes.
+
+
+## Android scene grouping
+
+Use Group Selected on two or more sibling hierarchy objects to create an Empty
+group under their shared parent. Long-press a group and choose Ungroup to move
+its children back to the original parent. Native operations validate the
+hierarchy and roll back partial reparenting failures.
