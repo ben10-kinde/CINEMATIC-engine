@@ -1327,18 +1327,18 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     return JNI_TRUE;
 }
 
-extern "C" JNIEXPORT jboolean JNICALL
-Java_com_cinematic_engine_NativeBridge_createEnvironment(JNIEnv*, jclass) {
-    if (!ready) return JNI_FALSE;
-    cinematic::TerrainConfig config;
-    config.width = 25;
-    config.depth = 25;
-    config.spacing = 0.5f;
-    config.amplitude = 1.4f;
-    config.frequency = 0.16f;
-    config.seed = 17;
+static bool createEnvironmentFromConfig(const cinematic::TerrainConfig& config) {
+    if (config.width < 8 || config.depth < 8 ||
+        config.width > 128 || config.depth > 128 ||
+        !std::isfinite(config.spacing) || config.spacing < 0.1f ||
+        config.spacing > 5.0f || !std::isfinite(config.amplitude) ||
+        config.amplitude < 0.0f || config.amplitude > 20.0f ||
+        !std::isfinite(config.frequency) || config.frequency < 0.01f ||
+        config.frequency > 2.0f)
+        return false;
+
     cinematic::ProceduralTerrain terrain(config);
-    if (!terrain.generate()) return JNI_FALSE;
+    if (!terrain.generate()) return false;
 
     cinematic::Mesh mesh;
     mesh.name = "Procedural Terrain";
@@ -1369,8 +1369,44 @@ Java_com_cinematic_engine_NativeBridge_createEnvironment(JNIEnv*, jclass) {
             mesh.triangles.push_back({a + 1, b, b + 1});
         }
     }
-    if (!mesh.recalculateNormals() || !mesh.valid()) return JNI_FALSE;
-    return addObject(std::move(mesh), "Procedural Terrain") ? JNI_TRUE : JNI_FALSE;
+    if (!mesh.recalculateNormals() || !mesh.valid()) return false;
+    return addObject(std::move(mesh), "Procedural Terrain");
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_createEnvironment(JNIEnv*, jclass) {
+    if (!ready) return JNI_FALSE;
+    cinematic::TerrainConfig config;
+    config.width = 25;
+    config.depth = 25;
+    config.spacing = 0.5f;
+    config.amplitude = 1.4f;
+    config.frequency = 0.16f;
+    config.seed = 17;
+    return createEnvironmentFromConfig(config) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_createEnvironmentConfigured(
+    JNIEnv*, jclass, jint resolution, jfloat spacing,
+    jfloat amplitude, jfloat frequency, jint seed) {
+    if (!ready || resolution < 8 || resolution > 128 || seed < 0 ||
+        !std::isfinite(spacing) || spacing < 0.1f || spacing > 5.0f ||
+        !std::isfinite(amplitude) || amplitude < 0.0f || amplitude > 20.0f ||
+        !std::isfinite(frequency) || frequency < 0.01f || frequency > 2.0f)
+        return JNI_FALSE;
+    cinematic::TerrainConfig config;
+    config.width = static_cast<std::size_t>(resolution);
+    config.depth = static_cast<std::size_t>(resolution);
+    config.spacing = spacing;
+    config.amplitude = amplitude;
+    config.frequency = frequency;
+    config.seed = static_cast<std::uint32_t>(seed);
+    const bool created = createEnvironmentFromConfig(config);
+    logMessage(created ? cinematic::LogLevel::Info : cinematic::LogLevel::Error,
+        "environment", created ? "Generated configured procedural terrain" :
+        "Procedural terrain generation failed");
+    return created ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
