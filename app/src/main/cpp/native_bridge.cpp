@@ -630,6 +630,18 @@ Java_com_cinematic_engine_NativeBridge_render(JNIEnv*, jclass) {
     renderer.drawScene(renderFrame, gpuMeshes);
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setCameraProjection(
+    JNIEnv*, jclass, jint projection) {
+    if (!ready || (projection != 0 && projection != 1))
+        return JNI_FALSE;
+    camera.orthographic = projection == 1;
+    logMessage(cinematic::LogLevel::Info, "camera",
+        camera.orthographic ? "Orthographic viewport projection enabled" :
+                              "Perspective viewport projection enabled");
+    return JNI_TRUE;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_orbit(
     JNIEnv*, jclass, jfloat dx, jfloat dy) {

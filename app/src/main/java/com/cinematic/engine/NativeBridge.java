@@ -10,6 +10,7 @@ final class NativeBridge {
     static native void render();
     static native void orbit(float dx, float dy);
     static native void zoom(float factor);
+    static native boolean setCameraProjection(int projection);
 
     static native boolean pickViewport(float x, float y, int selectionMode);
 
