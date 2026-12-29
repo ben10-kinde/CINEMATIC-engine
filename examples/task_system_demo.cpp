@@ -64,6 +64,32 @@ int main() {
     check(!tasks.submit("after-shutdown", [](const TaskContext&) {}).valid(),
           "reject work after shutdown");
 
+    TaskSystem bounded(1, 1);
+    std::atomic<bool> releaseWorker{false};
+    std::atomic<bool> workerStarted{false};
+    const TaskHandle active = bounded.submit(
+        "active", [&](const TaskContext& context) {
+            workerStarted.store(true);
+            while (!releaseWorker.load() &&
+                   !context.cancellationRequested())
+                std::this_thread::yield();
+        });
+    check(active.valid(), "submit active bounded task");
+    while (!workerStarted.load()) std::this_thread::yield();
+    const TaskHandle queued = bounded.submit(
+        "queued", [](const TaskContext&) {});
+    check(queued.valid(), "fill bounded pending queue");
+    check(!bounded.submit("overflow", [](const TaskContext&) {}).valid(),
+          "reject work beyond queue capacity");
+    check(bounded.cancel(queued), "cancel queued task");
+    const TaskHandle replacement = bounded.submit(
+        "replacement", [](const TaskContext&) {});
+    check(replacement.valid(), "cancellation releases queue capacity");
+    releaseWorker.store(true);
+    check(bounded.wait(active), "active task completes");
+    check(bounded.wait(replacement), "replacement task completes");
+    bounded.shutdown();
+
     std::cout << "TASK SYSTEM: ALL CHECKS PASSED\n";
     return 0;
 }
