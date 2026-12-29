@@ -439,6 +439,115 @@ bool readAnimations(std::vector<AnimationClip>& clips,
     return in.eof();
 }
 
+bool writeNodeGraph(const NodeGraph& graph, const fs::path& path) {
+    if (!graph.validate() || graph.nodeCount() > 4096 ||
+        graph.connectionCount() > 8192)
+        return false;
+    std::ofstream out(path);
+    if (!out) return false;
+    out << "CINEMATIC_NODE_GRAPH 1\n"
+        << graph.nodeCount() << ' ' << graph.connectionCount() << '\n';
+    for (const auto& node : graph.nodes()) {
+        if (node.definition.inputs.size() > 64 ||
+            node.definition.outputs.size() > 64)
+            return false;
+        out << node.id << ' ' << std::quoted(node.definition.name) << ' '
+            << std::quoted(node.definition.category) << ' '
+            << node.definition.inputs.size() << ' '
+            << node.definition.outputs.size() << '\n';
+        for (const auto& pin : node.definition.inputs)
+            out << std::quoted(pin.name) << ' '
+                << static_cast<unsigned>(pin.type) << '\n';
+        for (const auto& pin : node.definition.outputs)
+            out << std::quoted(pin.name) << ' '
+                << static_cast<unsigned>(pin.type) << '\n';
+    }
+    for (const auto& connection : graph.connections())
+        out << connection.sourceNode << ' '
+            << std::quoted(connection.sourcePin) << ' '
+            << connection.destinationNode << ' '
+            << std::quoted(connection.destinationPin) << '\n';
+    return static_cast<bool>(out);
+}
+
+bool readNodeGraph(NodeGraph& graph, const fs::path& path) {
+    std::ifstream in(path);
+    if (!in) return false;
+    std::string magic;
+    int version = 0;
+    std::size_t nodeCount = 0, connectionCount = 0;
+    if (!(in >> magic >> version >> nodeCount >> connectionCount) ||
+        magic != "CINEMATIC_NODE_GRAPH" || version != 1 ||
+        nodeCount > 4096 || connectionCount > 8192)
+        return false;
+
+    NodeGraph parsed;
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> idMap;
+    idMap.reserve(nodeCount);
+    const auto mapId = [&idMap](std::uint64_t oldId, std::uint64_t& newId) {
+        for (const auto& pair : idMap) {
+            if (pair.first == oldId) {
+                newId = pair.second;
+                return true;
+            }
+        }
+        return false;
+    };
+
+    for (std::size_t i = 0; i < nodeCount; ++i) {
+        std::uint64_t oldId = 0;
+        std::string name, category;
+        std::size_t inputCount = 0, outputCount = 0;
+        if (!(in >> oldId >> std::quoted(name) >> std::quoted(category)
+              >> inputCount >> outputCount) ||
+            oldId == 0 || name.empty() || name.size() > 256 ||
+            category.size() > 128 || inputCount > 64 || outputCount > 64)
+            return false;
+        for (const auto& pair : idMap)
+            if (pair.first == oldId) return false;
+
+        NodeDefinition definition;
+        definition.name = std::move(name);
+        definition.category = std::move(category);
+        const auto readPins = [&in](std::vector<NodePin>& pins,
+                                    std::size_t count) {
+            pins.reserve(count);
+            for (std::size_t p = 0; p < count; ++p) {
+                NodePin pin;
+                unsigned type = 0;
+                if (!(in >> std::quoted(pin.name) >> type) ||
+                    pin.name.empty() || pin.name.size() > 64 ||
+                    type > static_cast<unsigned>(NodePinType::Shader))
+                    return false;
+                pin.type = static_cast<NodePinType>(type);
+                pins.push_back(std::move(pin));
+            }
+            return true;
+        };
+        if (!readPins(definition.inputs, inputCount) ||
+            !readPins(definition.outputs, outputCount))
+            return false;
+        const std::uint64_t newId = parsed.addNode(definition);
+        if (!newId) return false;
+        idMap.emplace_back(oldId, newId);
+    }
+
+    for (std::size_t i = 0; i < connectionCount; ++i) {
+        std::uint64_t oldSource = 0, oldDestination = 0;
+        std::string sourcePin, destinationPin;
+        std::uint64_t source = 0, destination = 0;
+        if (!(in >> oldSource >> std::quoted(sourcePin)
+              >> oldDestination >> std::quoted(destinationPin)) ||
+            !mapId(oldSource, source) || !mapId(oldDestination, destination) ||
+            !parsed.connect(source, sourcePin, destination, destinationPin))
+            return false;
+    }
+    in >> std::ws;
+    if (!in.eof() || !parsed.validate()) return false;
+    graph = std::move(parsed);
+    return true;
+}
+
 }
 
 bool Project::valid() const {
@@ -461,7 +570,8 @@ bool Project::valid() const {
         if (!m.id || !validMaterial(m)) return false;
     }
 
-    if (!finiteVec(lighting.ambient) || !validVfxConfig(vfxEmitter)) return false;
+    if (!finiteVec(lighting.ambient) || !validVfxConfig(vfxEmitter) ||
+        !materialGraph.validate()) return false;
 
     for (const auto& l : lighting.all()) {
         if (!validLight(l)) return false;
@@ -538,7 +648,8 @@ bool Project::save(const std::string& directory) const {
         staging / "materials",
         staging / "lighting",
         staging / "animation",
-        staging / "vfx"
+        staging / "vfx",
+        staging / "nodes"
     };
 
     for (const auto& dir : directories) {
@@ -578,6 +689,10 @@ bool Project::save(const std::string& directory) const {
 
     if (!writeVfxConfig(vfxEmitter,
                         staging / "vfx" / "emitter.dat"))
+        goto staging_failed;
+
+    if (!writeNodeGraph(materialGraph,
+                        staging / "nodes" / "material_graph.dat"))
         goto staging_failed;
 
     {
@@ -678,6 +793,11 @@ bool Project::load(const std::string& directory) {
 
     const fs::path vfxFile = root / "vfx" / "emitter.dat";
     if (fs::exists(vfxFile) && !readVfxConfig(parsed.vfxEmitter, vfxFile))
+        return false;
+
+    const fs::path graphFile = root / "nodes" / "material_graph.dat";
+    if (fs::exists(graphFile) &&
+        !readNodeGraph(parsed.materialGraph, graphFile))
         return false;
 
     const fs::path meshDir = root / "assets" / "meshes";
