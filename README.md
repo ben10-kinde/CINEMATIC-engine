@@ -132,3 +132,11 @@ transform scale.
 Long-pressing a scene hierarchy row opens Rename, Duplicate, Reparent, and
 Delete actions. Reparent choices include the scene root and other scene nodes;
 the native hierarchy bridge validates parent relationships and rejects cycles.
+
+
+## Android group transforms
+
+After selecting multiple entities in the scene hierarchy, use Group Transform to
+apply translation, rotation (entered in degrees), and scale factors around the
+active object, median point, or world origin. The native editor records the
+operation in undo/redo history and rolls back failed writes.
