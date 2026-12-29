@@ -925,12 +925,25 @@ Java_com_cinematic_engine_NativeBridge_getSelectedProperties(
         return env->NewStringUTF("Object properties unavailable");
 
     std::ostringstream output;
+    const cinematic::SceneNode* node = scene.find(selectedEntity);
+    if (!node)
+        return env->NewStringUTF("Selected object unavailable");
+
     output << properties.name
-           << " | ID: " << properties.id
-           << " | Children: " << properties.childCount
-           << " | Parent: " << properties.parent
-           << " | Mesh: " << properties.meshAsset
-           << " | Material: " << properties.material;
+           << "\\nID: " << properties.id
+           << "\\nChildren: " << properties.childCount
+           << "\\nParent: " << properties.parent
+           << "\\nMesh: " << properties.meshAsset
+           << "\\nMaterial: " << properties.material
+           << "\\nPosition: " << node->transform.position.x << ", "
+           << node->transform.position.y << ", "
+           << node->transform.position.z
+           << "\\nRotation: " << node->transform.rotationEuler.x << ", "
+           << node->transform.rotationEuler.y << ", "
+           << node->transform.rotationEuler.z
+           << "\\nScale: " << node->transform.scale.x << ", "
+           << node->transform.scale.y << ", "
+           << node->transform.scale.z;
 
     const std::string value = output.str();
     return env->NewStringUTF(value.c_str());
