@@ -1,6 +1,7 @@
 #include "cinematic/asset_pipeline.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <unordered_set>
 
 namespace cinematic::assets {
