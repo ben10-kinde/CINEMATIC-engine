@@ -468,16 +468,16 @@ public final class MainActivity extends Activity {
             final float frame = NativeBridge.getTimelineFrame();
             runOnUiThread(() -> {
                 int objects = hierarchy == null || hierarchy.isEmpty()
-                    ? 0 : hierarchy.split("\\n").length;
+                    ? 0 : hierarchy.split("\n").length;
                 int meshAssets = assets == null || assets.isEmpty()
-                    ? 0 : assets.split("\\n").length;
+                    ? 0 : assets.split("\n").length;
                 String report = "RUNTIME STATUS: " + (name == null ? "Unavailable" : "Ready")
-                    + "\\nRenderer: OpenGL ES 3"
-                    + "\\nSelected: " + name
-                    + "\\nScene nodes: " + objects
-                    + "\\nMesh assets: " + meshAssets
-                    + "\\nTimeline frame: " + Math.round(frame)
-                    + "\\n\\nSELECTED OBJECT\\n" + properties;
+                    + "\nRenderer: OpenGL ES 3"
+                    + "\nSelected: " + name
+                    + "\nScene nodes: " + objects
+                    + "\nMesh assets: " + meshAssets
+                    + "\nTimeline frame: " + Math.round(frame)
+                    + "\n\nSELECTED OBJECT\n" + properties;
                 new AlertDialog.Builder(this)
                     .setTitle("ENGINE CONSOLE")
                     .setMessage(report)
@@ -492,7 +492,7 @@ public final class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(8), dp(14), dp(8));
         TextView location = label(
-            "Project storage\\n" + getFilesDir().getAbsolutePath() +
+            "Project storage\n" + getFilesDir().getAbsolutePath() +
             "/CINEMATIC_Project", 12, TEXT);
         location.setPadding(0, dp(8), 0, dp(12));
         content.addView(location);
