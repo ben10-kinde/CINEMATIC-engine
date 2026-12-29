@@ -42,6 +42,7 @@ static std::unordered_map<cinematic::MeshAssetId,
 static cinematic::EntityId selectedEntity = 0;
 static cinematic::MaterialId defaultMaterial = 0;
 static int editMode = 0;
+static int meshSelectionMode = -1;
 static int viewWidth = 1;
 static int viewHeight = 1;
 static bool ready = false;
@@ -236,7 +237,7 @@ static bool buildPickingWorldMatrix(
 static bool pickViewport(
     float screenX,
     float screenY,
-    bool selectFace) {
+    int selectionMode) {
 
     using namespace cinematic;
 
@@ -247,16 +248,13 @@ static bool pickViewport(
     const float aspect =
         static_cast<float>(viewWidth) /
         static_cast<float>(viewHeight);
-
     const float ndcX = 2.0f * screenX /
         static_cast<float>(viewWidth) - 1.0f;
-
     const float ndcY = 1.0f - 2.0f * screenY /
         static_cast<float>(viewHeight);
 
     const Mat4 viewProjection =
         orbitCamera.viewProjection(camera, aspect);
-
     Mat4 inverseViewProjection;
     if (!finite(viewProjection) ||
         !inverse(viewProjection, inverseViewProjection))
@@ -264,10 +262,8 @@ static bool pickViewport(
 
     const Vec3 nearPoint = transformPoint(
         inverseViewProjection, {ndcX, ndcY, -1.0f});
-
     const Vec3 farPoint = transformPoint(
         inverseViewProjection, {ndcX, ndcY, 1.0f});
-
     const Vec3 worldDirection =
         (farPoint - nearPoint).normalized();
 
@@ -278,6 +274,7 @@ static bool pickViewport(
     float closestDistance = 1.0e30f;
     EntityId closestEntity = 0;
     std::uint32_t closestFace = 0;
+    Vec3 closestLocalHit{};
 
     for (const SceneNode& node : scene.nodes()) {
         if (node.kind != NodeKind::Mesh || !node.meshAsset)
@@ -290,35 +287,28 @@ static bool pickViewport(
         Mat4 world;
         if (!buildPickingWorldMatrix(node.id, world))
             continue;
-
         Mat4 inverseWorld;
         if (!inverse(world, inverseWorld))
             continue;
 
         const Vec3 localOrigin =
             transformPoint(inverseWorld, nearPoint);
-
         const Vec3 localFar =
             transformPoint(inverseWorld, farPoint);
-
         const Vec3 localDirection =
             (localFar - localOrigin).normalized();
 
-        if (!finite(localOrigin) ||
-            !finite(localDirection) ||
+        if (!finite(localOrigin) || !finite(localDirection) ||
             localDirection.length() < 1.0e-7f)
             continue;
 
         RayHit localHit{};
         if (!raycastMesh(
-                *mesh,
-                Ray{localOrigin, localDirection},
-                localHit))
+                *mesh, Ray{localOrigin, localDirection}, localHit))
             continue;
 
         const Vec3 worldHit =
             transformPoint(world, localHit.position);
-
         const float worldDistance =
             (worldHit - nearPoint).length();
 
@@ -329,29 +319,89 @@ static bool pickViewport(
         closestDistance = worldDistance;
         closestEntity = node.id;
         closestFace = localHit.faceIndex;
+        closestLocalHit = localHit.position;
     }
 
-    if (!closestEntity)
-        return false;
-
-    if (!sceneEditorBridge.selectSceneEntity(closestEntity))
+    if (!closestEntity ||
+        !sceneEditorBridge.selectSceneEntity(closestEntity))
         return false;
 
     selectedEntity = closestEntity;
+    if (selectionMode < 0)
+        return true;
 
-    if (selectFace) {
-        const SceneNode* node = scene.find(closestEntity);
-        if (!node || !node->meshAsset)
-            return false;
+    SceneNode* node = scene.find(closestEntity);
+    if (!node || !node->meshAsset)
+        return false;
+    Mesh* mesh = meshLibrary.find(node->meshAsset);
+    if (!mesh || closestFace >= mesh->triangles.size())
+        return false;
 
-        Mesh* mesh = meshLibrary.find(node->meshAsset);
-        if (!mesh)
-            return false;
+    const MeshTriangle face = mesh->triangles[closestFace];
+    auto distanceSquared = [](const Vec3& a, const Vec3& b) {
+        const Vec3 d = a - b;
+        return d.x*d.x + d.y*d.y + d.z*d.z;
+    };
 
-        return mesh->selectFace(closestFace, false);
+    if (selectionMode == 0) {
+        const std::uint32_t indices[] = {face.a, face.b, face.c};
+        std::uint32_t best = indices[0];
+        float bestDistance = distanceSquared(
+            mesh->vertices[best].position, closestLocalHit);
+        for (std::uint32_t index : indices) {
+            const float d = distanceSquared(
+                mesh->vertices[index].position, closestLocalHit);
+            if (d < bestDistance) {
+                bestDistance = d;
+                best = index;
+            }
+        }
+        return mesh->selectVertex(best, false);
     }
 
-    return true;
+    if (selectionMode == 1) {
+        const auto edges = mesh->edges();
+        if (edges.empty()) return false;
+        std::uint32_t bestIndex = 0;
+        float bestDistance = 1.0e30f;
+        for (std::uint32_t i = 0; i < edges.size(); ++i) {
+            const auto& edge = edges[i];
+            const Vec3 a = mesh->vertices[edge.a].position;
+            const Vec3 b = mesh->vertices[edge.b].position;
+            const Vec3 ab = b - a;
+            const float denominator =
+                ab.x*ab.x + ab.y*ab.y + ab.z*ab.z;
+            const Vec3 ap = closestLocalHit - a;
+            const float numerator =
+                ap.x*ab.x + ap.y*ab.y + ap.z*ab.z;
+            const float t = denominator > 1.0e-12f
+                ? std::clamp(numerator / denominator, 0.0f, 1.0f)
+                : 0.0f;
+            const Vec3 nearest = a + ab * t;
+            const float d = distanceSquared(nearest, closestLocalHit);
+            if (d < bestDistance) {
+                bestDistance = d;
+                bestIndex = i;
+            }
+        }
+        const auto& edge = edges[bestIndex];
+        if (!mesh->selectEdge(bestIndex, false) ||
+            !mesh->selectVertex(edge.a, false) ||
+            !mesh->selectVertex(edge.b, true))
+            return false;
+        return true;
+    }
+
+    if (selectionMode == 2) {
+        if (!mesh->selectFace(closestFace, false) ||
+            !mesh->selectVertex(face.a, false) ||
+            !mesh->selectVertex(face.b, true) ||
+            !mesh->selectVertex(face.c, true))
+            return false;
+        return true;
+    }
+
+    return false;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -429,10 +479,15 @@ Java_com_cinematic_engine_NativeBridge_zoom(
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_pickViewport(
-    JNIEnv*, jclass, jfloat x, jfloat y, jboolean faceMode) {
+    JNIEnv*, jclass, jfloat x, jfloat y, jint selectionMode) {
+    return pickViewport(x, y, selectionMode) ? JNI_TRUE : JNI_FALSE;
+}
 
-    return pickViewport(
-        x, y, faceMode == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+extern "C" JNIEXPORT void JNICALL
+Java_com_cinematic_engine_NativeBridge_setMeshSelectionMode(
+    JNIEnv*, jclass, jint selectionMode) {
+    meshSelectionMode =
+        selectionMode >= -1 && selectionMode <= 2 ? selectionMode : -1;
 }
 
 extern "C" JNIEXPORT void JNICALL
