@@ -88,6 +88,9 @@ bool TaskSystem::cancel(TaskHandle handle) {
     if (state == TaskState::Queued) {
         control->state.store(TaskState::Cancelled, std::memory_order_release);
         control->progress.store(0.0f, std::memory_order_release);
+        queue_.erase(
+            std::remove(queue_.begin(), queue_.end(), control),
+            queue_.end());
         taskCompleted_.notify_all();
     }
     workAvailable_.notify_all();
