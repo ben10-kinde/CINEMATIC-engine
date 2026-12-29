@@ -69,6 +69,9 @@ public final class MainActivity extends Activity {
     private boolean timelinePlaying = false;
     private SeekBar timelineScrubber;
     private Button vfxToggleButton;
+    private Button physicsToggleButton;
+    private TextView physicsStatusLabel;
+    private boolean physicsRunning = false;
     private String pendingObjExport = null;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
@@ -1295,6 +1298,26 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void refreshPhysicsStatus() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String encoded = NativeBridge.getPhysicsStatus();
+            runOnUiThread(() -> updatePhysicsStatus(encoded));
+        });
+    }
+
+    private void updatePhysicsStatus(String encoded) {
+        if (encoded == null) return;
+        String[] values = encoded.split("\\|", -1);
+        if (values.length != 3) return;
+        physicsRunning = values[0].equals("RUNNING");
+        if (physicsToggleButton != null)
+            physicsToggleButton.setText(physicsRunning ? "PAUSE PHYSICS" : "START PHYSICS");
+        if (physicsStatusLabel != null)
+            physicsStatusLabel.setText(values[0] + " • " + values[1] +
+                " BODIES • " + values[2] + " COLLISIONS");
+    }
+
     private void showSceneGeneratorDialog() {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -1621,6 +1644,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (loaded && vfxToggleButton != null)
                     vfxToggleButton.setText("START PARTICLES");
+                if (loaded) refreshPhysicsStatus();
                 Toast.makeText(this,
                     loaded ? "Project loaded successfully" : "Project load failed",
                     Toast.LENGTH_SHORT).show();
