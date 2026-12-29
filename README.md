@@ -61,7 +61,7 @@ The Android app's native target is defined in `app/src/main/cpp/CMakeLists.txt`.
 
 CI verifies compilation and portable regression demos. It does not replace runtime testing on the target phone, visual inspection of every editor panel, performance profiling, or verification of long project save/load sessions on-device.
 
-Not yet complete as Android editor workflows: external rig import and weight-paint editing, IK and facial-animation authoring UI, advanced particle/VFX authoring, multi-format asset import/export with material/texture dependency handling, and an integrated scripting/node-graph authoring interface. These should not be treated as finished merely because their C++ foundations compile.
+Remaining Android editor work: external rig import and weight-paint editing, facial-animation authoring, full 3D IK and pole-vector controls, GPU particles/fluids/volumetrics/weather, multi-format asset import/export with material and texture dependency handling, and a visual node-graph authoring interface. The script console currently runs a bounded set of built-in editor commands; it is not a general-purpose script language or file editor.
 
 
 ## Diagnostics
