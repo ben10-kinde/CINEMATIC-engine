@@ -604,7 +604,7 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 java.util.ArrayList<String> rows = new java.util.ArrayList<>();
-                for (String row : encoded.split("\\n")) {
+                for (String row : encoded.split("\n")) {
                     String[] fields = row.split("\\|", 6);
                     if (fields.length == 6)
                         rows.add(fields[0] + "  " + fields[2] +
@@ -619,7 +619,7 @@ public final class MainActivity extends Activity {
                 new AlertDialog.Builder(this)
                     .setTitle("SKELETON RIG • " + labels.length + " BONES")
                     .setItems(labels, (dialog, which) -> {
-                        String[] fields = encoded.split("\\n")[which].split("\\|", 6);
+                        String[] fields = encoded.split("\n")[which].split("\\|", 6);
                         if (fields.length != 6) return;
                         editRigBone(Integer.parseInt(fields[0]),
                             Float.parseFloat(fields[3]),
@@ -830,17 +830,17 @@ public final class MainActivity extends Activity {
             final float frame = NativeBridge.getTimelineFrame();
             runOnUiThread(() -> {
                 int objects = hierarchy == null || hierarchy.isEmpty()
-                    ? 0 : hierarchy.split("\\n").length;
+                    ? 0 : hierarchy.split("\n").length;
                 int meshAssets = assets == null || assets.isEmpty()
-                    ? 0 : assets.split("\\n").length;
+                    ? 0 : assets.split("\n").length;
                 String report = "RUNTIME STATUS: " + (name == null ? "Unavailable" : "Ready")
-                    + "\\nRenderer: OpenGL ES 3"
-                    + "\\nSelected: " + name
-                    + "\\nScene nodes: " + objects
-                    + "\\nMesh assets: " + meshAssets
-                    + "\\nTimeline frame: " + Math.round(frame)
-                    + "\\n\\nSELECTED OBJECT\\n" + properties
-                    + "\\n\\nNATIVE DIAGNOSTICS\\n" + logs;
+                    + "\nRenderer: OpenGL ES 3"
+                    + "\nSelected: " + name
+                    + "\nScene nodes: " + objects
+                    + "\nMesh assets: " + meshAssets
+                    + "\nTimeline frame: " + Math.round(frame)
+                    + "\n\nSELECTED OBJECT\n" + properties
+                    + "\n\nNATIVE DIAGNOSTICS\n" + logs;
                 ScrollView scroll = new ScrollView(this);
                 TextView output = label(report, 11, TEXT);
                 output.setTypeface(Typeface.MONOSPACE);
@@ -899,7 +899,7 @@ public final class MainActivity extends Activity {
                 if (assets == null || assets.isEmpty()) {
                     content.append("No mesh assets in this project.");
                 } else {
-                    for (String row : assets.split("\\n")) {
+                    for (String row : assets.split("\n")) {
                         String[] fields = row.split("\\|", 4);
                         if (fields.length == 4)
                             content.append(fields[1]).append("\n")
@@ -1338,7 +1338,7 @@ public final class MainActivity extends Activity {
                 return;
             }
 
-            for (String row : hierarchy.split("\\n")) {
+            for (String row : hierarchy.split("\n")) {
                 String[] fields = row.split("\\|", 4);
                 if (fields.length < 4) continue;
 
