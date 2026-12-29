@@ -18,6 +18,8 @@ final class NativeBridge {
 
     static native boolean createPrimitive(int type);
     static native boolean createCharacter();
+    static native String getRigHierarchy();
+    static native boolean setRigBoneRotation(int boneIndex, float x, float y, float z);
     static native boolean createEnvironment();
     static native String getSceneHierarchy();
     static native boolean selectSceneEntity(long entityId);
