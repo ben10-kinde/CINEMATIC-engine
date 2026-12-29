@@ -703,6 +703,8 @@ public final class MainActivity extends Activity {
             final boolean saved = NativeBridge.saveProject(
                 getFilesDir().getAbsolutePath() + "/CINEMATIC_Project");
             runOnUiThread(() -> {
+                if (vfxToggleButton != null)
+                    vfxToggleButton.setText("START PARTICLES");
                 if (!saved) {
                     Toast.makeText(this, "Project preparation failed",
                         Toast.LENGTH_LONG).show();
