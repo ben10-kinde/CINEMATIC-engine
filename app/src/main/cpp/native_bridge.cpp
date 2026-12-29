@@ -1617,6 +1617,7 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
     project.scene = scene;
     project.meshes = meshLibrary;
     project.materials = materialLibrary;
+    project.vfxEmitter = vfxConfig;
     bool rigReady = true;
     if (activeRigEntity && scene.find(activeRigEntity) &&
         activeRig.valid() && !activeRig.bones.empty()) {
@@ -1706,6 +1707,8 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     }
 
     clearVfxEntities(false);
+    vfxConfig = parsed.vfxEmitter;
+    vfxEmitter.setConfig(vfxConfig);
     vfxMeshId = 0;
     vfxMaterialId = 0;
     std::unordered_map<cinematic::MeshAssetId, cinematic::GpuMesh> replacement;

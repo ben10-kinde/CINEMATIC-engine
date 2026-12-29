@@ -15,6 +15,12 @@ int main() {
 
     Project source;
     source.name = "Cinematic Test Project";
+    source.vfxEmitter.emissionRate = 35.0f;
+    source.vfxEmitter.particleLifetime = 2.5f;
+    source.vfxEmitter.particleSize = 0.3f;
+    source.vfxEmitter.gravity = {0.0f, -2.4f, 0.0f};
+    source.vfxEmitter.maximumParticles = 120;
+    source.vfxEmitter.initialVelocity = {1.1f, 2.2f, -0.4f};
 
     Mesh mesh = makeBox("Test Cube", {}, {1,1,1});
     const auto meshId = source.meshes.create(mesh);
@@ -75,6 +81,14 @@ int main() {
         return 7;
     }
 
+    if (std::fabs(loaded.vfxEmitter.emissionRate - 35.0f) > 1e-5f ||
+        loaded.vfxEmitter.maximumParticles != 120 ||
+        std::fabs(loaded.vfxEmitter.gravity.y + 2.4f) > 1e-5f ||
+        std::fabs(loaded.vfxEmitter.initialVelocity.z + 0.4f) > 1e-5f) {
+        std::cerr << "VFX project settings mismatch.\n";
+        return 16;
+    }
+
     if (loaded.name != source.name ||
         loaded.scene.nodes().size() != 1 ||
         loaded.meshes.size() != 1 ||
@@ -129,6 +143,16 @@ int main() {
         if (!preserved.load(path) || preserved.name != source.name) {
             std::cerr << "Saved project preservation test failed.\n";
             return 14;
+        }
+    }
+
+    // Project validation must reject unsafe particle emitter settings.
+    {
+        Project invalidVfx = source;
+        invalidVfx.vfxEmitter.maximumParticles = 257;
+        if (invalidVfx.valid() || invalidVfx.save(path)) {
+            std::cerr << "Invalid VFX settings validation failed.\n";
+            return 17;
         }
     }
 
