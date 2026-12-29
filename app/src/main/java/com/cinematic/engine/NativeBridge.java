@@ -39,6 +39,8 @@ final class NativeBridge {
         float amplitude, float frequency, int seed);
     static native String getSceneHierarchy();
     static native boolean selectSceneEntity(long entityId);
+    static native boolean selectSceneEntities(long[] entityIds);
+    static native boolean clearSceneSelection();
     static native boolean renameSceneEntity(long entityId, String name);
     static native String getAssetList();
     static native boolean saveProject(String directory);
