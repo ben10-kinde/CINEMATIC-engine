@@ -17,11 +17,11 @@
 #include "cinematic/viewport_controller.hpp"
 #include "cinematic/raycast.hpp"
 #include <sstream>
-#include <iomanip>
 #include "cinematic/properties_inspector.hpp"
 #include "cinematic/timeline.hpp"
 #include "cinematic/world_fx.hpp"
 #include "cinematic/project.hpp"
+#include "cinematic/obj_importer.hpp"
 
 static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
@@ -1471,13 +1471,10 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_importObjMesh(
     JNIEnv* env, jclass, jstring jname, jstring jcontents) {
     if (!ready || !jcontents) return JNI_FALSE;
-
     const char* raw = env->GetStringUTFChars(jcontents, nullptr);
     if (!raw) return JNI_FALSE;
     const std::string source(raw);
     env->ReleaseStringUTFChars(jcontents, raw);
-    if (source.empty() || source.size() > 32u * 1024u * 1024u)
-        return JNI_FALSE;
 
     std::string name = "Imported OBJ";
     if (jname) {
@@ -1488,112 +1485,10 @@ Java_com_cinematic_engine_NativeBridge_importObjMesh(
         }
     }
 
-    using namespace cinematic;
-    struct ObjIndex { int position = 0; int uv = 0; int normal = 0; };
-    auto resolveIndex = [](int value, std::size_t count) -> int {
-        if (value > 0)
-            return value <= static_cast<int>(count) ? value - 1 : -1;
-        if (value < 0) {
-            const int resolved = static_cast<int>(count) + value;
-            return resolved >= 0 ? resolved : -1;
-        }
-        return -1;
-    };
-
-    std::vector<Vec3> positions;
-    std::vector<Vec3> normals;
-    std::vector<Vec2> uvs;
-    Mesh mesh;
-    mesh.name = name;
-    std::unordered_map<std::string, std::uint32_t> vertices;
-    std::istringstream input(source);
-    std::string line;
-    bool suppliedNormals = false;
-    std::size_t triangleCount = 0;
-
-    while (std::getline(input, line)) {
-        if (line.empty() || line[0] == '#') continue;
-        std::istringstream row(line);
-        std::string kind;
-        row >> kind;
-        if (kind == "v") {
-            Vec3 value;
-            if (!(row >> value.x >> value.y >> value.z) ||
-                !finite(value) || positions.size() >= 1000000)
-                return JNI_FALSE;
-            positions.push_back(value);
-        } else if (kind == "vn") {
-            Vec3 value;
-            if (!(row >> value.x >> value.y >> value.z) ||
-                !finite(value) || normals.size() >= 1000000)
-                return JNI_FALSE;
-            normals.push_back(value.normalized());
-        } else if (kind == "vt") {
-            Vec2 value;
-            if (!(row >> value.x >> value.y) ||
-                !std::isfinite(value.x) || !std::isfinite(value.y) ||
-                uvs.size() >= 1000000)
-                return JNI_FALSE;
-            uvs.push_back(value);
-        } else if (kind == "f") {
-            std::vector<std::uint32_t> polygon;
-            std::string token;
-            while (row >> token) {
-                if (token.empty() || token[0] == '#') break;
-                if (vertices.size() >= 1000000) return JNI_FALSE;
-                ObjIndex index;
-                try {
-                    const std::size_t first = token.find('/');
-                    const std::size_t second = first == std::string::npos
-                        ? std::string::npos : token.find('/', first + 1);
-                    std::size_t parsed = 0;
-                    index.position = std::stoi(token.substr(0, first), &parsed);
-                    if (parsed != (first == std::string::npos ? token.size() : first))
-                        return JNI_FALSE;
-                    if (first != std::string::npos && second != first + 1) {
-                        const std::string part = token.substr(first + 1,
-                            second == std::string::npos ? std::string::npos :
-                            second - first - 1);
-                        if (!part.empty()) index.uv = std::stoi(part);
-                    }
-                    if (second != std::string::npos && second + 1 < token.size())
-                        index.normal = std::stoi(token.substr(second + 1));
-                } catch (...) {
-                    return JNI_FALSE;
-                }
-
-                const int p = resolveIndex(index.position, positions.size());
-                const int t = index.uv == 0 ? -1 : resolveIndex(index.uv, uvs.size());
-                const int n = index.normal == 0 ? -1 : resolveIndex(index.normal, normals.size());
-                if (p < 0 || (index.uv != 0 && t < 0) ||
-                    (index.normal != 0 && n < 0))
-                    return JNI_FALSE;
-
-                auto found = vertices.find(token);
-                if (found == vertices.end()) {
-                    MeshVertex vertex;
-                    vertex.position = positions[static_cast<std::size_t>(p)];
-                    if (t >= 0) vertex.uv = uvs[static_cast<std::size_t>(t)];
-                    if (n >= 0) {
-                        vertex.normal = normals[static_cast<std::size_t>(n)];
-                        suppliedNormals = true;
-                    }
-                    const auto id = static_cast<std::uint32_t>(mesh.vertices.size());
-                    mesh.vertices.push_back(vertex);
-                    found = vertices.emplace(token, id).first;
-                }
-                polygon.push_back(found->second);
-            }
-            if (polygon.size() < 3) continue;
-            for (std::size_t i = 1; i + 1 < polygon.size(); ++i) {
-                mesh.triangles.push_back({polygon[0], polygon[i], polygon[i + 1]});
-                if (++triangleCount > 1000000) return JNI_FALSE;
-            }
-        }
-    }
-
-    if (!mesh.valid() || mesh.triangles.empty()) return JNI_FALSE;
-    if (!suppliedNormals && !mesh.recalculateNormals()) return JNI_FALSE;
+    cinematic::Mesh mesh;
+    std::string error;
+    if (!cinematic::importWavefrontObj(source, name, mesh, &error))
+        return JNI_FALSE;
     return addObject(std::move(mesh), name) ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -1603,29 +1498,11 @@ Java_com_cinematic_engine_NativeBridge_exportSelectedObj(JNIEnv* env, jclass) {
     const auto* node = scene.find(selectedEntity);
     if (!node || !node->meshAsset) return env->NewStringUTF("");
     const auto* mesh = meshLibrary.find(node->meshAsset);
-    if (!mesh || !mesh->valid()) return env->NewStringUTF("");
+    if (!mesh) return env->NewStringUTF("");
 
-    std::ostringstream output;
-    output << "# CINEMATIC Engine Wavefront OBJ export\n";
-    output << std::fixed << std::setprecision(7);
-    for (const auto& vertex : mesh->vertices)
-        output << "v " << vertex.position.x << " " << vertex.position.y
-               << " " << vertex.position.z << "\n";
-    for (const auto& vertex : mesh->vertices)
-        output << "vt " << vertex.uv.x << " " << vertex.uv.y << "\n";
-    for (const auto& vertex : mesh->vertices)
-        output << "vn " << vertex.normal.x << " " << vertex.normal.y
-               << " " << vertex.normal.z << "\n";
-    for (const auto& triangle : mesh->triangles) {
-        const std::uint32_t a = triangle.a + 1;
-        const std::uint32_t b = triangle.b + 1;
-        const std::uint32_t c = triangle.c + 1;
-        output << "f " << a << "/" << a << "/" << a << " "
-               << b << "/" << b << "/" << b << " "
-               << c << "/" << c << "/" << c << "\n";
-        if (output.tellp() > static_cast<std::streampos>(32u * 1024u * 1024u))
-            return env->NewStringUTF("");
-    }
-    const std::string result = output.str();
+    std::string result;
+    std::string error;
+    if (!cinematic::exportWavefrontObj(*mesh, result, &error))
+        return env->NewStringUTF("");
     return env->NewStringUTF(result.c_str());
 }
