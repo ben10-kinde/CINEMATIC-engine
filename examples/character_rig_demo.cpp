@@ -31,10 +31,11 @@ int main() {
     assert(buildSkeletonLines(rig,lines) && lines.size()==10);
 
     const auto ik = simulation::TwoBoneIK::solve(
-        {0, 0, 0}, {0.16f, 0.08f, 0}, 0.12f, 0.12f);
+        simulation::Vec3{0, 0, 0}, simulation::Vec3{0.16f, 0.08f, 0},
+        0.12f, 0.12f);
     assert(ik.reachable);
-    assert(std::fabs(length(ik.joint - ik.root) - 0.12f) < 1e-3f);
-    assert(std::fabs(length(ik.end - ik.joint) - 0.12f) < 1e-3f);
+    assert(std::fabs(simulation::length(ik.joint - ik.root) - 0.12f) < 1e-3f);
+    assert(std::fabs(simulation::length(ik.end - ik.joint) - 0.12f) < 1e-3f);
 
     const std::string path = "character_rig_roundtrip_test";
     std::error_code ec;
