@@ -1504,11 +1504,16 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     selectedEntity = 0;
     if (!sceneEditorBridge.synchronize()) return JNI_FALSE;
 
-    for (const auto& node : scene.nodes()) {
-        if (node.kind == cinematic::NodeKind::Mesh) {
-            selectedEntity = node.id;
-            sceneEditorBridge.selectSceneEntity(selectedEntity);
-            break;
+    if (activeRigEntity && scene.find(activeRigEntity)) {
+        selectedEntity = activeRigEntity;
+        sceneEditorBridge.selectSceneEntity(selectedEntity);
+    } else {
+        for (const auto& node : scene.nodes()) {
+            if (node.kind == cinematic::NodeKind::Mesh) {
+                selectedEntity = node.id;
+                sceneEditorBridge.selectSceneEntity(selectedEntity);
+                break;
+            }
         }
     }
     return JNI_TRUE;
