@@ -357,7 +357,7 @@ public final class MainActivity extends Activity {
 
     private void handleTool(String name) {
         switch (name) {
-            case "SELECT": mode = 3; refreshStatusOnGlThread(); break;
+            case "SELECT": mode = 3; refreshProperties(); break;
             case "MOVE": mode = 0; view.queueEvent(() -> NativeBridge.setEditMode(0)); break;
             case "ROTATE": mode = 1; view.queueEvent(() -> NativeBridge.setEditMode(1)); break;
             case "SCALE": mode = 2; view.queueEvent(() -> NativeBridge.setEditMode(2)); break;
@@ -555,7 +555,11 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
-        if (view != null) view.onPause();
+        timelinePlaying = false;
+        if (view != null) {
+            view.queueEvent(() -> NativeBridge.pauseTimeline());
+            view.onPause();
+        }
         super.onPause();
     }
 
