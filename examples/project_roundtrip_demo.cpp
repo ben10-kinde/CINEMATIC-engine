@@ -21,6 +21,25 @@ int main() {
     source.vfxEmitter.gravity = {0.0f, -2.4f, 0.0f};
     source.vfxEmitter.maximumParticles = 120;
     source.vfxEmitter.initialVelocity = {1.1f, 2.2f, -0.4f};
+    NodeDefinition scalar;
+    scalar.name = "Scalar";
+    scalar.category = "Input";
+    scalar.outputs.push_back({"Value", NodePinType::Float});
+    NodeDefinition add;
+    add.name = "Add";
+    add.category = "Math";
+    add.inputs.push_back({"A", NodePinType::Float});
+    add.inputs.push_back({"B", NodePinType::Float});
+    add.outputs.push_back({"Value", NodePinType::Float});
+    const auto scalarA = source.materialGraph.addNode(scalar);
+    const auto scalarB = source.materialGraph.addNode(scalar);
+    const auto addNode = source.materialGraph.addNode(add);
+    if (!scalarA || !scalarB || !addNode ||
+        !source.materialGraph.connect(scalarA, "Value", addNode, "A") ||
+        !source.materialGraph.connect(scalarB, "Value", addNode, "B")) {
+        std::cerr << "Could not build test material graph.\\n";
+        return 18;
+    }
 
     Mesh mesh = makeBox("Test Cube", {}, {1,1,1});
     const auto meshId = source.meshes.create(mesh);
@@ -79,6 +98,13 @@ int main() {
     if (!loaded.load(path)) {
         std::cerr << "Project load failed.\n";
         return 7;
+    }
+
+    if (loaded.materialGraph.nodeCount() != 3 ||
+        loaded.materialGraph.connectionCount() != 2 ||
+        !loaded.materialGraph.validate()) {
+        std::cerr << "Material node graph round trip failed.\\n";
+        return 19;
     }
 
     if (std::fabs(loaded.vfxEmitter.emissionRate - 35.0f) > 1e-5f ||
