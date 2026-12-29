@@ -28,6 +28,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.OutputStreamWriter;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.zip.ZipEntry;
@@ -42,6 +43,7 @@ public final class MainActivity extends Activity {
     private static final int MUTED = 0xFF9AAABD;
     private static final int REQUEST_EXPORT_PROJECT = 4101;
     private static final int REQUEST_IMPORT_OBJ = 4102;
+    private static final int REQUEST_EXPORT_OBJ = 4103;
     private static final int MAX_OBJ_BYTES = 32 * 1024 * 1024;
 
     private EngineView view;
@@ -54,6 +56,7 @@ public final class MainActivity extends Activity {
     private boolean timelinePlaying = false;
     private SeekBar timelineScrubber;
     private Button vfxToggleButton;
+    private String pendingObjExport = null;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     @Override public void onCreate(Bundle state) {
@@ -717,11 +720,56 @@ public final class MainActivity extends Activity {
                 new AlertDialog.Builder(this)
                     .setTitle("PROJECT ASSETS")
                     .setMessage(content.toString())
+                    .setNegativeButton("EXPORT SELECTED OBJ", (dialog, which) -> startObjExport())
                     .setNeutralButton("IMPORT OBJ", (dialog, which) -> startObjImport())
                     .setPositiveButton("CLOSE", null)
                     .show();
             });
         });
+    }
+
+    private void startObjExport() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String obj = NativeBridge.exportSelectedObj();
+            final String name = NativeBridge.getSelectedName();
+            runOnUiThread(() -> {
+                if (obj == null || obj.isEmpty()) {
+                    Toast.makeText(this, "Select a mesh before exporting OBJ",
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                pendingObjExport = obj;
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("model/obj");
+                String safeName = name == null ? "CINEMATIC_Mesh" :
+                    name.replaceAll("[^A-Za-z0-9._-]", "_");
+                intent.putExtra(Intent.EXTRA_TITLE, safeName + ".obj");
+                startActivityForResult(intent, REQUEST_EXPORT_OBJ);
+            });
+        });
+    }
+
+    private void writeObjExport(Uri destination) {
+        final String contents = pendingObjExport;
+        pendingObjExport = null;
+        if (contents == null) return;
+        new Thread(() -> {
+            try (OutputStream output = getContentResolver().openOutputStream(destination);
+                 OutputStreamWriter writer = output == null ? null :
+                    new OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
+                if (writer == null) throw new IOException("Could not open export destination");
+                writer.write(contents);
+                writer.flush();
+                runOnUiThread(() -> Toast.makeText(this,
+                    "OBJ mesh exported successfully", Toast.LENGTH_LONG).show());
+            } catch (IOException error) {
+                runOnUiThread(() -> Toast.makeText(this,
+                    "OBJ export failed: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show());
+            }
+        }, "CINEMATIC-OBJ-export").start();
     }
 
     private void startObjImport() {
@@ -802,6 +850,10 @@ public final class MainActivity extends Activity {
 
         if (requestCode == REQUEST_IMPORT_OBJ) {
             importObjFromUri(data.getData());
+            return;
+        }
+        if (requestCode == REQUEST_EXPORT_OBJ) {
+            writeObjExport(data.getData());
             return;
         }
         if (requestCode != REQUEST_EXPORT_PROJECT) return;
