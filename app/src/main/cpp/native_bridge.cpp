@@ -1378,7 +1378,7 @@ static bool createGeneratedScene(
             if (!addGenerated(std::move(trunk), object.name + " Trunk"))
                 goto rollback;
 
-            auto canopy = cinematic::makeSphere(object.name + "_Canopy");
+            auto canopy = makeSphere(object.name + "_Canopy");
             for (auto& vertex : canopy.vertices) {
                 vertex.position.x += position.x;
                 vertex.position.y += position.y + 1.45f;
@@ -1388,7 +1388,7 @@ static bool createGeneratedScene(
             if (!addGenerated(std::move(canopy), object.name + " Canopy"))
                 goto rollback;
         } else if (object.assetId == "planet") {
-            auto planet = cinematic::makeSphere(object.name);
+            auto planet = makeSphere(object.name);
             for (auto& vertex : planet.vertices) {
                 vertex.position.x += position.x;
                 vertex.position.y += position.y;
