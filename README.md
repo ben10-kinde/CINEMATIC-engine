@@ -2,6 +2,10 @@
 
 CINEMATIC is a mobile-first 3D scene and animation editor with a C++20 engine core and an Android OpenGL ES 3 application.
 
+## Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the target subsystem structure, existing source mapping, implementation maturity, and completion criteria.
+
 ## Android editor
 
 The Android app is a landscape editor with a native GLES viewport and the following connected workflows:
