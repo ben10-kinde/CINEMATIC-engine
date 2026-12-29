@@ -160,7 +160,7 @@ public final class MainActivity extends Activity {
                     "Rigged Character", "Procedural Terrain", "Scene Generator"};
                 break;
             case "VIEW":
-                items = new String[]{"Console", "Asset Browser", "Rig Editor", "Animation Clips", "Script Console"};
+                items = new String[]{"Console", "Asset Browser", "Rig Editor", "Animation Clips", "Script Console", "Node Graph"};
                 break;
             default:
                 items = new String[]{"About CINEMATIC"};
@@ -201,6 +201,7 @@ public final class MainActivity extends Activity {
                 else if (action.equals("Rig Editor")) showRigEditor();
                 else if (action.equals("Animation Clips")) showRigAnimationClips();
                 else if (action.equals("Script Console")) showScriptConsole();
+                else if (action.equals("Node Graph")) showNodeGraphEditor();
             } else {
                 new AlertDialog.Builder(this)
                     .setTitle("CINEMATIC ENGINE")
@@ -1131,6 +1132,170 @@ public final class MainActivity extends Activity {
                     })
                     .show();
             });
+        });
+    }
+
+    private void showNodeGraphEditor() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String summary = NativeBridge.getMaterialGraphSummary();
+            runOnUiThread(() -> {
+                LinearLayout panel = new LinearLayout(this);
+                panel.setOrientation(LinearLayout.VERTICAL);
+                panel.setPadding(dp(12), dp(8), dp(12), dp(8));
+                ScrollView scroll = new ScrollView(this);
+                TextView graphText = new TextView(this);
+                graphText.setTextColor(TEXT);
+                graphText.setTextSize(12);
+                graphText.setTypeface(android.graphics.Typeface.MONOSPACE);
+                graphText.setText((summary == null ? "" : summary) +
+                    "\n\nStructural graph editor. Shader evaluation is not connected yet.");
+                scroll.addView(graphText);
+                panel.addView(scroll, new LinearLayout.LayoutParams(-1, dp(270)));
+                Button add = actionButton("ADD NODE", false);
+                add.setOnClickListener(v -> showAddMaterialNodeDialog());
+                panel.addView(add);
+                Button connect = actionButton("CONNECT PINS", false);
+                connect.setOnClickListener(v -> showConnectMaterialNodesDialog());
+                panel.addView(connect);
+                Button remove = actionButton("REMOVE NODE", false);
+                remove.setOnClickListener(v -> showRemoveMaterialNodeDialog());
+                panel.addView(remove);
+                Button validate = actionButton("VALIDATE GRAPH", false);
+                validate.setOnClickListener(v -> validateMaterialNodeGraph());
+                panel.addView(validate);
+                Button clear = actionButton("CLEAR GRAPH", false);
+                clear.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setTitle("CLEAR NODE GRAPH")
+                    .setMessage("Remove all nodes and connections?")
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("CLEAR", (dialog, which) -> {
+                        if (view == null) return;
+                        view.queueEvent(() -> {
+                            NativeBridge.clearMaterialGraph();
+                            runOnUiThread(this::showNodeGraphEditor);
+                        });
+                    }).show());
+                panel.addView(clear);
+                new AlertDialog.Builder(this)
+                    .setTitle("MATERIAL NODE GRAPH")
+                    .setView(panel)
+                    .setNegativeButton("CLOSE", null)
+                    .show();
+            });
+        });
+    }
+
+    private void showAddMaterialNodeDialog() {
+        final String[] types = {"Texture Coordinate", "Noise Texture",
+            "Color Ramp", "Principled Material", "Material Output",
+            "Geometry Input", "Transform Geometry", "Geometry Output",
+            "Math Add", "Math Multiply", "Float Constant"};
+        new AlertDialog.Builder(this)
+            .setTitle("ADD GRAPH NODE")
+            .setItems(types, (dialog, which) -> {
+                if (view == null) return;
+                final String type = types[which];
+                view.queueEvent(() -> {
+                    final long id = NativeBridge.addMaterialGraphNode(type);
+                    runOnUiThread(() -> {
+                        Toast.makeText(this, id > 0 ? "Added node #" + id :
+                            "Could not add node", Toast.LENGTH_SHORT).show();
+                        showNodeGraphEditor();
+                    });
+                });
+            })
+            .setNegativeButton("CANCEL", null)
+            .show();
+    }
+
+    private void showConnectMaterialNodesDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(12), dp(8), dp(12), dp(4));
+        EditText sourceId = new EditText(this);
+        EditText sourcePin = new EditText(this);
+        EditText destinationId = new EditText(this);
+        EditText destinationPin = new EditText(this);
+        sourceId.setHint("Source node ID");
+        sourcePin.setHint("Source output pin");
+        destinationId.setHint("Destination node ID");
+        destinationPin.setHint("Destination input pin");
+        for (EditText field : new EditText[]{sourceId, sourcePin, destinationId, destinationPin}) {
+            field.setTextColor(TEXT);
+            field.setSingleLine(true);
+            form.addView(field, new LinearLayout.LayoutParams(-1, dp(42)));
+        }
+        sourceId.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        destinationId.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        new AlertDialog.Builder(this)
+            .setTitle("CONNECT NODE PINS")
+            .setView(form)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("CONNECT", (dialog, which) -> {
+                try {
+                    final long from = Long.parseLong(sourceId.getText().toString().trim());
+                    final String fromPin = sourcePin.getText().toString().trim();
+                    final long to = Long.parseLong(destinationId.getText().toString().trim());
+                    final String toPin = destinationPin.getText().toString().trim();
+                    if (view == null) return;
+                    view.queueEvent(() -> {
+                        final boolean connected = NativeBridge.connectMaterialGraphPins(
+                            from, fromPin, to, toPin);
+                        runOnUiThread(() -> {
+                            Toast.makeText(this, connected ? "Pins connected" :
+                                "Connection rejected: check pin types and cycles",
+                                Toast.LENGTH_LONG).show();
+                            showNodeGraphEditor();
+                        });
+                    });
+                } catch (NumberFormatException error) {
+                    Toast.makeText(this, "Enter valid node IDs",
+                        Toast.LENGTH_SHORT).show();
+                }
+            })
+            .show();
+    }
+
+    private void showRemoveMaterialNodeDialog() {
+        EditText nodeId = new EditText(this);
+        nodeId.setTextColor(TEXT);
+        nodeId.setSingleLine(true);
+        nodeId.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        nodeId.setHint("Node ID to remove");
+        new AlertDialog.Builder(this)
+            .setTitle("REMOVE GRAPH NODE")
+            .setView(nodeId)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("REMOVE", (dialog, which) -> {
+                try {
+                    final long id = Long.parseLong(nodeId.getText().toString().trim());
+                    if (view == null) return;
+                    view.queueEvent(() -> {
+                        final boolean removed = NativeBridge.removeMaterialGraphNode(id);
+                        runOnUiThread(() -> {
+                            Toast.makeText(this, removed ? "Node removed" :
+                                "Node ID not found", Toast.LENGTH_SHORT).show();
+                            showNodeGraphEditor();
+                        });
+                    });
+                } catch (NumberFormatException error) {
+                    Toast.makeText(this, "Enter a valid node ID",
+                        Toast.LENGTH_SHORT).show();
+                }
+            })
+            .show();
+    }
+
+    private void validateMaterialNodeGraph() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String result = NativeBridge.validateMaterialGraph();
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                .setTitle("NODE GRAPH VALIDATION")
+                .setMessage(result == null ? "No validation result" : result)
+                .setPositiveButton("CLOSE", (dialog, which) -> showNodeGraphEditor())
+                .show());
         });
     }
 
