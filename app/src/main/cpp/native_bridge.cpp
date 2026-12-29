@@ -21,6 +21,7 @@
 #include "cinematic/timeline.hpp"
 #include "cinematic/world_fx.hpp"
 #include "cinematic/project.hpp"
+#include "cinematic/obj_importer.hpp"
 
 static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
@@ -1463,4 +1464,45 @@ Java_com_cinematic_engine_NativeBridge_getAssetList(JNIEnv* env, jclass) {
     }
     const std::string value = output.str();
     return env->NewStringUTF(value.c_str());
+}
+
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_importObjMesh(
+    JNIEnv* env, jclass, jstring jname, jstring jcontents) {
+    if (!ready || !jcontents) return JNI_FALSE;
+    const char* raw = env->GetStringUTFChars(jcontents, nullptr);
+    if (!raw) return JNI_FALSE;
+    const std::string source(raw);
+    env->ReleaseStringUTFChars(jcontents, raw);
+
+    std::string name = "Imported OBJ";
+    if (jname) {
+        const char* rawName = env->GetStringUTFChars(jname, nullptr);
+        if (rawName) {
+            name.assign(rawName);
+            env->ReleaseStringUTFChars(jname, rawName);
+        }
+    }
+
+    cinematic::Mesh mesh;
+    std::string error;
+    if (!cinematic::importWavefrontObj(source, name, mesh, &error))
+        return JNI_FALSE;
+    return addObject(std::move(mesh), name) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_exportSelectedObj(JNIEnv* env, jclass) {
+    if (!ready || !selectedEntity) return env->NewStringUTF("");
+    const auto* node = scene.find(selectedEntity);
+    if (!node || !node->meshAsset) return env->NewStringUTF("");
+    const auto* mesh = meshLibrary.find(node->meshAsset);
+    if (!mesh) return env->NewStringUTF("");
+
+    std::string result;
+    std::string error;
+    if (!cinematic::exportWavefrontObj(*mesh, result, &error))
+        return env->NewStringUTF("");
+    return env->NewStringUTF(result.c_str());
 }

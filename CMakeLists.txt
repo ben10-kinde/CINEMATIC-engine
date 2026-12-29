@@ -627,6 +627,19 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cinematic_retargeting_demo PRIVATE -UNDEBUG)
 endif()
 
+# CINEMATIC 0.59 - Validated Wavefront OBJ mesh import/export
+add_library(cinematic_obj_io_foundation STATIC engine/src/obj_importer.cpp)
+target_include_directories(cinematic_obj_io_foundation PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+target_compile_features(cinematic_obj_io_foundation PUBLIC cxx_std_17)
+target_link_libraries(cinematic_obj_io_foundation PUBLIC cinematic_engine)
+add_executable(cinematic_obj_importer_demo examples/obj_importer_demo.cpp)
+target_link_libraries(cinematic_obj_importer_demo PRIVATE cinematic_obj_io_foundation)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_obj_importer_demo PRIVATE -UNDEBUG)
+endif()
+
 # Run the portable regression demos through CTest instead of reporting an empty suite.
 include(CTest)
 if(BUILD_TESTING)
@@ -686,6 +699,7 @@ if(BUILD_TESTING)
         cinematic_task_system_demo
         cinematic_diagnostics_demo
         cinematic_retargeting_demo
+        cinematic_obj_importer_demo
     )
 
     foreach(test_target IN LISTS CINEMATIC_DEMO_TESTS)

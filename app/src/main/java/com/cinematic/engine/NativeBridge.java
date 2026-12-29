@@ -17,6 +17,8 @@ final class NativeBridge {
     static native void editSelected(float x, float y, float z);
 
     static native boolean createPrimitive(int type);
+    static native boolean importObjMesh(String name, String contents);
+    static native String exportSelectedObj();
     static native boolean createCharacter();
     static native boolean createEnvironment();
     static native String getSceneHierarchy();

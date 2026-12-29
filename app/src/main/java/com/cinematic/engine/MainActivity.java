@@ -19,6 +19,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -26,9 +27,15 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStreamWriter;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.zip.ZipOutputStream;
 
 public final class MainActivity extends Activity {
@@ -39,6 +46,12 @@ public final class MainActivity extends Activity {
     private static final int TEXT = 0xFFE7EEF8;
     private static final int MUTED = 0xFF9AAABD;
     private static final int REQUEST_EXPORT_PROJECT = 4101;
+    private static final int REQUEST_IMPORT_OBJ = 4102;
+    private static final int REQUEST_EXPORT_OBJ = 4103;
+    private static final int REQUEST_IMPORT_PROJECT = 4104;
+    private static final long MAX_PROJECT_ZIP_BYTES = 128L * 1024L * 1024L;
+    private static final long MAX_PROJECT_EXPANDED_BYTES = 256L * 1024L * 1024L;
+    private static final int MAX_OBJ_BYTES = 32 * 1024 * 1024;
 
     private EngineView view;
     private TextView status;
@@ -50,6 +63,7 @@ public final class MainActivity extends Activity {
     private boolean timelinePlaying = false;
     private SeekBar timelineScrubber;
     private Button vfxToggleButton;
+    private String pendingObjExport = null;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     @Override public void onCreate(Bundle state) {
@@ -105,13 +119,88 @@ public final class MainActivity extends Activity {
         TextView logo = label("◉  CINEMATIC Engine", 15, TEXT);
         logo.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(logo, new LinearLayout.LayoutParams(0, -1, 1));
-        TextView menus = label("File   Edit   Create   View   Help", 11, MUTED);
+        LinearLayout menus = new LinearLayout(this);
+        menus.setGravity(Gravity.CENTER_VERTICAL);
+        String[] menuNames = {"FILE", "EDIT", "CREATE", "VIEW", "HELP"};
+        for (String menuName : menuNames) {
+            TextView item = label(menuName, 10, MUTED);
+            item.setPadding(dp(5), 0, dp(5), 0);
+            item.setOnClickListener(v -> showEditorMenu(v, menuName));
+            menus.addView(item, new LinearLayout.LayoutParams(-2, -1));
+        }
         bar.addView(menus);
         status = label("READY", 10, 0xFF4DDB87);
         bar.addView(status);
-        TextView version = label("   ● v1.2.0", 11, 0xFF4DDB87);
+        TextView version = label("   ● v1.3.0", 11, 0xFF4DDB87);
         bar.addView(version);
         return bar;
+    }
+
+    private void showEditorMenu(View anchor, String menuName) {
+        PopupMenu popup = new PopupMenu(this, anchor);
+        String[] items;
+        switch (menuName) {
+            case "FILE":
+                items = new String[]{"Save Project", "Load Project",
+                    "Export Project ZIP", "Import Project ZIP", "Import OBJ", "Export Selected OBJ",
+                    "Project Settings"};
+                break;
+            case "EDIT":
+                items = new String[]{"Undo", "Redo", "Duplicate", "Delete"};
+                break;
+            case "CREATE":
+                items = new String[]{"Cube", "Sphere", "Plane",
+                    "Rigged Character", "Procedural Terrain"};
+                break;
+            case "VIEW":
+                items = new String[]{"Console", "Asset Browser"};
+                break;
+            default:
+                items = new String[]{"About CINEMATIC"};
+                break;
+        }
+        for (String item : items) popup.getMenu().add(item);
+        popup.setOnMenuItemClickListener(item -> {
+            String action = item.getTitle().toString();
+            if (menuName.equals("FILE")) {
+                switch (action) {
+                    case "Save Project": saveProject(); break;
+                    case "Load Project": loadProject(); break;
+                    case "Export Project ZIP": startProjectExport(); break;
+                    case "Import Project ZIP": startProjectImport(); break;
+                    case "Import OBJ": startObjImport(); break;
+                    case "Export Selected OBJ": startObjExport(); break;
+                    case "Project Settings": showProjectSettings(); break;
+                }
+            } else if (menuName.equals("EDIT")) {
+                switch (action) {
+                    case "Undo": runNative(() -> NativeBridge.undo()); break;
+                    case "Redo": runNative(() -> NativeBridge.redo()); break;
+                    case "Duplicate": runNative(() -> NativeBridge.duplicateSelected()); break;
+                    case "Delete": runNative(() -> NativeBridge.deleteSelected()); break;
+                }
+            } else if (menuName.equals("CREATE")) {
+                switch (action) {
+                    case "Cube": createPrimitive(0); break;
+                    case "Sphere": createPrimitive(1); break;
+                    case "Plane": createPrimitive(2); break;
+                    case "Rigged Character": runNative(() -> NativeBridge.createCharacter()); break;
+                    case "Procedural Terrain": runNative(() -> NativeBridge.createEnvironment()); break;
+                }
+            } else if (menuName.equals("VIEW")) {
+                if (action.equals("Console")) showConsole();
+                else if (action.equals("Asset Browser")) showAssetBrowser();
+            } else {
+                new AlertDialog.Builder(this)
+                    .setTitle("CINEMATIC ENGINE")
+                    .setMessage("Mobile-first 3D scene and animation editor.\n\n"
+                        + "Native C++ engine • OpenGL ES 3 • ARMv7 Android")
+                    .setPositiveButton("CLOSE", null)
+                    .show();
+            }
+            return true;
+        });
+        popup.show();
     }
 
     private View buildToolbar() {
@@ -685,6 +774,9 @@ public final class MainActivity extends Activity {
         Button load = actionButton("LOAD SAVED PROJECT", false);
         load.setOnClickListener(v -> loadProject());
         content.addView(load);
+        Button importZip = actionButton("IMPORT PROJECT ZIP", false);
+        importZip.setOnClickListener(v -> startProjectImport());
+        content.addView(importZip);
         new AlertDialog.Builder(this)
             .setTitle("PROJECT SETTINGS")
             .setView(content)
@@ -713,10 +805,101 @@ public final class MainActivity extends Activity {
                 new AlertDialog.Builder(this)
                     .setTitle("PROJECT ASSETS")
                     .setMessage(content.toString())
+                    .setNegativeButton("EXPORT SELECTED OBJ", (dialog, which) -> startObjExport())
+                    .setNeutralButton("IMPORT OBJ", (dialog, which) -> startObjImport())
                     .setPositiveButton("CLOSE", null)
                     .show();
             });
         });
+    }
+
+    private void startObjExport() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String obj = NativeBridge.exportSelectedObj();
+            final String name = NativeBridge.getSelectedName();
+            runOnUiThread(() -> {
+                if (obj == null || obj.isEmpty()) {
+                    Toast.makeText(this, "Select a mesh before exporting OBJ",
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                pendingObjExport = obj;
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("model/obj");
+                String safeName = name == null ? "CINEMATIC_Mesh" :
+                    name.replaceAll("[^A-Za-z0-9._-]", "_");
+                intent.putExtra(Intent.EXTRA_TITLE, safeName + ".obj");
+                startActivityForResult(intent, REQUEST_EXPORT_OBJ);
+            });
+        });
+    }
+
+    private void writeObjExport(Uri destination) {
+        final String contents = pendingObjExport;
+        pendingObjExport = null;
+        if (contents == null) return;
+        new Thread(() -> {
+            try (OutputStream output = getContentResolver().openOutputStream(destination);
+                 OutputStreamWriter writer = output == null ? null :
+                    new OutputStreamWriter(output, java.nio.charset.StandardCharsets.UTF_8)) {
+                if (writer == null) throw new IOException("Could not open export destination");
+                writer.write(contents);
+                writer.flush();
+                runOnUiThread(() -> Toast.makeText(this,
+                    "OBJ mesh exported successfully", Toast.LENGTH_LONG).show());
+            } catch (IOException error) {
+                runOnUiThread(() -> Toast.makeText(this,
+                    "OBJ export failed: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show());
+            }
+        }, "CINEMATIC-OBJ-export").start();
+    }
+
+    private void startObjImport() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,
+            new String[]{"model/obj", "text/plain", "application/octet-stream"});
+        startActivityForResult(intent, REQUEST_IMPORT_OBJ);
+    }
+
+    private void importObjFromUri(Uri source) {
+        new Thread(() -> {
+            String contents;
+            String name = source.getLastPathSegment();
+            if (name == null || name.trim().isEmpty()) name = "Imported OBJ";
+            try (InputStream input = getContentResolver().openInputStream(source);
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                if (input == null) throw new IOException("Could not open selected file");
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > MAX_OBJ_BYTES)
+                        throw new IOException("OBJ file exceeds the 32 MiB import limit");
+                    output.write(buffer, 0, count);
+                }
+                contents = new String(output.toByteArray(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            } catch (IOException error) {
+                runOnUiThread(() -> Toast.makeText(this,
+                    "OBJ import failed: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show());
+                return;
+            }
+            final String assetName = name;
+            if (view == null) return;
+            view.queueEvent(() -> {
+                final boolean imported = NativeBridge.importObjMesh(assetName, contents);
+                refreshStatusOnGlThread();
+                refreshPropertiesOnGlThread();
+                runOnUiThread(() -> Toast.makeText(this,
+                    imported ? "OBJ mesh imported" : "OBJ file contains no valid mesh",
+                    Toast.LENGTH_LONG).show());
+            });
+        }, "CINEMATIC-OBJ-import").start();
     }
 
     private void loadProject() {
@@ -736,6 +919,163 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private static final class LimitedInputStream extends java.io.FilterInputStream {
+        private final long maximum;
+        private long consumed;
+
+        LimitedInputStream(InputStream input, long maximum) {
+            super(input);
+            this.maximum = maximum;
+        }
+
+        private void account(long count) throws IOException {
+            if (count > 0) {
+                consumed += count;
+                if (consumed > maximum)
+                    throw new IOException("Compressed project exceeds 128 MiB");
+            }
+        }
+
+        @Override public int read() throws IOException {
+            int value = super.read();
+            if (value != -1) account(1);
+            return value;
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length)
+                throws IOException {
+            int count = super.read(buffer, offset, length);
+            account(count);
+            return count;
+        }
+    }
+
+    private void startProjectImport() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,
+            new String[]{"application/zip", "application/x-zip-compressed"});
+        startActivityForResult(intent, REQUEST_IMPORT_PROJECT);
+    }
+
+    private void importProjectZip(Uri source) {
+        new Thread(() -> {
+            File staging = new File(getFilesDir(), "CINEMATIC_Project_Import_Staging");
+            File project = new File(getFilesDir(), "CINEMATIC_Project");
+            try {
+                deleteDirectory(staging);
+                if (!staging.mkdirs() && !staging.isDirectory())
+                    throw new IOException("Could not create project staging directory");
+                long expanded = 0;
+                int entries = 0;
+                Set<String> paths = new HashSet<>();
+                try (InputStream raw = getContentResolver().openInputStream(source)) {
+                    if (raw == null) throw new IOException("Could not open project archive");
+                    try (ZipInputStream zip = new ZipInputStream(
+                            new LimitedInputStream(raw, MAX_PROJECT_ZIP_BYTES))) {
+                    byte[] buffer = new byte[8192];
+                    ZipEntry entry;
+                    while ((entry = zip.getNextEntry()) != null) {
+                        if (++entries > 10000)
+                            throw new IOException("Project archive contains too many entries");
+                        String name = entry.getName();
+                        if (name == null || name.isEmpty() || name.startsWith("/") ||
+                            name.startsWith("\\") || name.contains("\\") ||
+                            name.contains(":"))
+                            throw new IOException("Unsafe project archive path");
+                        String[] parts = name.split("/");
+                        for (String part : parts) {
+                            if (part.equals("..") || part.equals("."))
+                                throw new IOException("Unsafe project archive path");
+                        }
+                        File target = new File(staging, name);
+                        String rootPath = staging.getCanonicalPath() + File.separator;
+                        String canonicalPath = target.getCanonicalPath();
+                        if (!canonicalPath.startsWith(rootPath))
+                            throw new IOException("Project archive path escapes staging directory");
+                        if (!paths.add(canonicalPath))
+                            throw new IOException("Duplicate project archive entry");
+                        if (entry.isDirectory()) {
+                            if (!target.mkdirs() && !target.isDirectory())
+                                throw new IOException("Could not create project directory");
+                        } else {
+                            File parent = target.getParentFile();
+                            if (parent == null || (!parent.mkdirs() && !parent.isDirectory()))
+                                throw new IOException("Could not create project asset directory");
+                            try (OutputStream output = new java.io.FileOutputStream(target)) {
+                                int count;
+                                while ((count = zip.read(buffer)) != -1) {
+                                    expanded += count;
+                                    if (expanded > MAX_PROJECT_EXPANDED_BYTES)
+                                        throw new IOException("Expanded project exceeds 256 MiB");
+                                    output.write(buffer, 0, count);
+                                }
+                            }
+                        }
+                        zip.closeEntry();
+                    }
+                    }
+                }
+                File root = staging;
+                if (!new File(root, "project.meta").isFile()) {
+                    File candidate = null;
+                    File[] children = staging.listFiles(File::isDirectory);
+                    if (children != null) {
+                        for (File child : children) {
+                            if (!new File(child, "project.meta").isFile()) continue;
+                            if (candidate != null)
+                                throw new IOException("Archive contains multiple project roots");
+                            candidate = child;
+                        }
+                    }
+                    if (candidate != null) root = candidate;
+                }
+                if (!new File(root, "project.meta").isFile() ||
+                    !new File(root, "scene/main.scene").isFile() ||
+                    !new File(root, "materials/materials.dat").isFile() ||
+                    !new File(root, "lighting/lighting.dat").isFile() ||
+                    !new File(root, "animation/skeletons.dat").isFile() ||
+                    !new File(root, "animation/clips.dat").isFile() ||
+                    !new File(root, "assets/meshes").isDirectory())
+                    throw new IOException("Archive is not a complete CINEMATIC project");
+                final String importedPath = root.getAbsolutePath();
+                if (view == null) throw new IOException("Editor is not available");
+                view.queueEvent(() -> {
+                    final boolean loaded = NativeBridge.loadProject(importedPath);
+                    final boolean saved = loaded && NativeBridge.saveProject(
+                        project.getAbsolutePath());
+                    refreshStatusOnGlThread();
+                    refreshPropertiesOnGlThread();
+                    runOnUiThread(() -> Toast.makeText(this,
+                        saved ? "Project imported successfully" :
+                            loaded ? "Project loaded but could not be saved" :
+                                "Project archive could not be loaded",
+                        Toast.LENGTH_LONG).show());
+                    new Thread(() -> deleteDirectory(staging),
+                        "CINEMATIC-project-cleanup").start();
+                });
+            } catch (IOException error) {
+                deleteDirectory(staging);
+                runOnUiThread(() -> Toast.makeText(this,
+                    "Project import failed: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show());
+            }
+        }, "CINEMATIC-project-import").start();
+    }
+
+    private void deleteDirectory(File directory) {
+        if (directory == null || !directory.exists()) return;
+        File[] children = directory.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                if (child.isDirectory()) deleteDirectory(child);
+                else child.delete();
+            }
+        }
+        directory.delete();
+    }
+
     private void startProjectExport() {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -747,9 +1087,22 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(
         int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_EXPORT_PROJECT ||
-            resultCode != RESULT_OK || data == null || data.getData() == null)
+        if (resultCode != RESULT_OK || data == null || data.getData() == null)
             return;
+
+        if (requestCode == REQUEST_IMPORT_OBJ) {
+            importObjFromUri(data.getData());
+            return;
+        }
+        if (requestCode == REQUEST_EXPORT_OBJ) {
+            writeObjExport(data.getData());
+            return;
+        }
+        if (requestCode == REQUEST_IMPORT_PROJECT) {
+            importProjectZip(data.getData());
+            return;
+        }
+        if (requestCode != REQUEST_EXPORT_PROJECT) return;
 
         final Uri destination = data.getData();
         if (view == null) return;
