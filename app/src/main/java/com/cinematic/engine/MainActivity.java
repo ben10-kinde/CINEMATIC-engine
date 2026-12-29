@@ -213,13 +213,35 @@ public final class MainActivity extends Activity {
         PopupMenu popup = new PopupMenu(this, anchor);
         popup.getMenu().add("Perspective");
         popup.getMenu().add("Orthographic");
+        popup.getMenu().add("View: Front");
+        popup.getMenu().add("View: Back");
+        popup.getMenu().add("View: Left");
+        popup.getMenu().add("View: Right");
+        popup.getMenu().add("View: Top");
+        popup.getMenu().add("View: Bottom");
         popup.getMenu().add("Camera Settings");
         popup.setOnMenuItemClickListener(item -> {
-            if (item.getTitle().toString().equals("Camera Settings")) {
+            final String title = item.getTitle().toString();
+            if (title.equals("Camera Settings")) {
                 showCameraLensSettings();
                 return true;
             }
-            final int requested = item.getTitle().toString().equals("Orthographic") ? 1 : 0;
+            if (title.startsWith("View: ")) {
+                final String presetName = title.substring(6);
+                final int preset = presetName.equals("Front") ? 0 :
+                    presetName.equals("Back") ? 1 : presetName.equals("Left") ? 2 :
+                    presetName.equals("Right") ? 3 : presetName.equals("Top") ? 4 : 5;
+                if (view != null) {
+                    view.queueEvent(() -> {
+                        final boolean applied = NativeBridge.setCameraView(preset);
+                        if (!applied)
+                            runOnUiThread(() -> Toast.makeText(this,
+                                "Camera view change failed", Toast.LENGTH_SHORT).show());
+                    });
+                }
+                return true;
+            }
+            final int requested = title.equals("Orthographic") ? 1 : 0;
             if (view == null) return true;
             view.queueEvent(() -> {
                 final boolean applied = NativeBridge.setCameraProjection(requested);
