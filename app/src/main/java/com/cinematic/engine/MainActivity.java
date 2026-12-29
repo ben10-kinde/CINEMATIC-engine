@@ -398,6 +398,9 @@ public final class MainActivity extends Activity {
         selectionActions.addView(clearSelection,
             new LinearLayout.LayoutParams(dp(54), dp(32)));
         panel.addView(selectionActions);
+        Button groupTransform = actionButton("GROUP TRANSFORM", false);
+        groupTransform.setOnClickListener(v -> showGroupTransformDialog());
+        panel.addView(groupTransform);
         panel.addView(new View(this), new LinearLayout.LayoutParams(1, dp(5)));
         Button next = actionButton("SELECT NEXT OBJECT", true);
         next.setOnClickListener(v -> runNative(() -> NativeBridge.selectNext()));
@@ -1858,6 +1861,105 @@ public final class MainActivity extends Activity {
             if (status != null) status.setText("Selected: " + name + "  |  " +
                 new String[]{"MOVE", "ROTATE", "SCALE", "SELECT", "MESH"}[mode]);
         });
+    }
+
+    private void showGroupTransformDialog() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(10), dp(6), dp(10), dp(4));
+        String[] groups = {"TRANSLATION", "ROTATION (DEGREES)", "SCALE FACTOR"};
+        String[][] defaults = {
+            {"0", "0", "0"},
+            {"0", "0", "0"},
+            {"1", "1", "1"}
+        };
+        EditText[][] fields = new EditText[3][3];
+        for (int group = 0; group < 3; group++) {
+            content.addView(label(groups[group], 10, MUTED));
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int axis = 0; axis < 3; axis++) {
+                EditText input = new EditText(this);
+                input.setSingleLine(true);
+                input.setTextColor(TEXT);
+                input.setText(defaults[group][axis]);
+                input.setHint(new String[]{"X", "Y", "Z"}[axis]);
+                input.setTextSize(11);
+                input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+                    android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL |
+                    android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+                fields[group][axis] = input;
+                LinearLayout.LayoutParams params =
+                    new LinearLayout.LayoutParams(0, dp(38), 1);
+                params.setMargins(dp(2), 0, dp(2), dp(2));
+                row.addView(input, params);
+            }
+            content.addView(row);
+        }
+
+        content.addView(label("PIVOT", 10, MUTED));
+        android.widget.RadioGroup pivot = new android.widget.RadioGroup(this);
+        pivot.setOrientation(android.widget.RadioGroup.HORIZONTAL);
+        String[] pivotLabels = {"ACTIVE", "MEDIAN", "WORLD"};
+        for (int i = 0; i < pivotLabels.length; i++) {
+            android.widget.RadioButton option = new android.widget.RadioButton(this);
+            option.setId(101 + i);
+            option.setText(pivotLabels[i]);
+            option.setTextSize(9);
+            option.setTextColor(TEXT);
+            pivot.addView(option, new android.widget.RadioGroup.LayoutParams(
+                0, dp(34), 1));
+        }
+        pivot.check(102);
+        content.addView(pivot);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(content);
+        new AlertDialog.Builder(this)
+            .setTitle("GROUP TRANSFORM")
+            .setMessage("Apply one transform to all selected scene objects. Rotation values are degrees.")
+            .setView(scroll)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("APPLY", (dialog, which) -> {
+                try {
+                    final float tx = Float.parseFloat(fields[0][0].getText().toString().trim());
+                    final float ty = Float.parseFloat(fields[0][1].getText().toString().trim());
+                    final float tz = Float.parseFloat(fields[0][2].getText().toString().trim());
+                    final float rx = (float)Math.toRadians(Float.parseFloat(
+                        fields[1][0].getText().toString().trim()));
+                    final float ry = (float)Math.toRadians(Float.parseFloat(
+                        fields[1][1].getText().toString().trim()));
+                    final float rz = (float)Math.toRadians(Float.parseFloat(
+                        fields[1][2].getText().toString().trim()));
+                    final float sx = Float.parseFloat(fields[2][0].getText().toString().trim());
+                    final float sy = Float.parseFloat(fields[2][1].getText().toString().trim());
+                    final float sz = Float.parseFloat(fields[2][2].getText().toString().trim());
+                    if (!Float.isFinite(tx) || !Float.isFinite(ty) || !Float.isFinite(tz) ||
+                        !Float.isFinite(rx) || !Float.isFinite(ry) || !Float.isFinite(rz) ||
+                        !Float.isFinite(sx) || !Float.isFinite(sy) || !Float.isFinite(sz) ||
+                        sx == 0.0f || sy == 0.0f || sz == 0.0f) {
+                        Toast.makeText(this, "Enter finite transform values and non-zero scale factors",
+                            Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    final int pivotMode = pivot.getCheckedRadioButtonId() - 101;
+                    if (view == null) return;
+                    view.queueEvent(() -> {
+                        final boolean applied = NativeBridge.applyGroupTransform(
+                            pivotMode, tx, ty, tz, rx, ry, rz, sx, sy, sz);
+                        refreshStatusOnGlThread();
+                        refreshPropertiesOnGlThread();
+                        runOnUiThread(() -> Toast.makeText(this,
+                            applied ? "Group transform applied" :
+                                "Select scene objects before applying a group transform",
+                            Toast.LENGTH_LONG).show());
+                    });
+                } catch (NumberFormatException error) {
+                    Toast.makeText(this, "Enter valid group transform values",
+                        Toast.LENGTH_SHORT).show();
+                }
+            })
+            .show();
     }
 
     private void showHierarchyContextMenu(View anchor, long entityId,
