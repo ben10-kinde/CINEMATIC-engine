@@ -1636,6 +1636,37 @@ Java_com_cinematic_engine_NativeBridge_selectSceneEntity(
     return JNI_TRUE;
 }
 
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_cinematic_engine_NativeBridge_duplicateSceneEntity(
+    JNIEnv* env, jclass, jlong entityId) {
+    if (!ready || entityId <= 0) return 0;
+    cinematic::EntityId duplicateId = 0;
+    if (!sceneEditorBridge.duplicateSceneEntity(
+            static_cast<cinematic::EntityId>(entityId), duplicateId))
+        return 0;
+    selectedEntity = duplicateId;
+    return static_cast<jlong>(duplicateId);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_deleteSceneEntity(
+    JNIEnv*, jclass, jlong entityId) {
+    if (!ready || entityId <= 0) return JNI_FALSE;
+    const auto id = static_cast<cinematic::EntityId>(entityId);
+    const bool deleted = sceneEditorBridge.deleteSceneEntity(id);
+    if (deleted && selectedEntity == id) selectedEntity = 0;
+    return deleted ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_reparentSceneEntity(
+    JNIEnv*, jclass, jlong entityId, jlong parentId) {
+    if (!ready || entityId <= 0 || parentId < 0) return JNI_FALSE;
+    return sceneEditorBridge.reparentSceneEntity(
+        static_cast<cinematic::EntityId>(entityId),
+        static_cast<cinematic::EntityId>(parentId)) ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_renameSceneEntity(
     JNIEnv* env, jclass, jlong entityId, jstring name) {

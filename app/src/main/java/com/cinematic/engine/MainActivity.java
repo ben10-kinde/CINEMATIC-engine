@@ -1860,6 +1860,121 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void showHierarchyContextMenu(View anchor, long entityId,
+                                          String currentName) {
+        PopupMenu popup = new PopupMenu(this, anchor);
+        popup.getMenu().add("Rename");
+        popup.getMenu().add("Duplicate");
+        popup.getMenu().add("Reparent");
+        popup.getMenu().add("Delete");
+        popup.setOnMenuItemClickListener(item -> {
+            String action = item.getTitle().toString();
+            if (action.equals("Rename")) {
+                EditText nameInput = new EditText(this);
+                nameInput.setSingleLine(true);
+                nameInput.setText(currentName);
+                nameInput.setSelection(nameInput.length());
+                new AlertDialog.Builder(this)
+                    .setTitle("RENAME SCENE OBJECT")
+                    .setView(nameInput)
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("RENAME", (dialog, which) -> {
+                        String newName = nameInput.getText().toString().trim();
+                        if (newName.isEmpty()) {
+                            Toast.makeText(this, "Name cannot be empty",
+                                Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        if (view == null) return;
+                        view.queueEvent(() -> {
+                            final boolean renamed =
+                                NativeBridge.renameSceneEntity(entityId, newName);
+                            refreshPropertiesOnGlThread();
+                            if (!renamed) runOnUiThread(() ->
+                                Toast.makeText(this, "Rename failed",
+                                    Toast.LENGTH_SHORT).show());
+                        });
+                    })
+                    .show();
+            } else if (action.equals("Duplicate")) {
+                if (view != null) view.queueEvent(() -> {
+                    final long duplicate = NativeBridge.duplicateSceneEntity(entityId);
+                    refreshStatusOnGlThread();
+                    refreshPropertiesOnGlThread();
+                    if (duplicate == 0) runOnUiThread(() ->
+                        Toast.makeText(this, "Duplicate failed",
+                            Toast.LENGTH_SHORT).show());
+                });
+            } else if (action.equals("Reparent")) {
+                showReparentDialog(entityId);
+            } else if (action.equals("Delete")) {
+                new AlertDialog.Builder(this)
+                    .setTitle("DELETE SCENE OBJECT")
+                    .setMessage("Delete " + currentName + " from this scene?")
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("DELETE", (dialog, which) -> {
+                        if (view == null) return;
+                        view.queueEvent(() -> {
+                            final boolean deleted = NativeBridge.deleteSceneEntity(entityId);
+                            refreshStatusOnGlThread();
+                            refreshPropertiesOnGlThread();
+                            if (!deleted) runOnUiThread(() ->
+                                Toast.makeText(this, "Delete failed",
+                                    Toast.LENGTH_SHORT).show());
+                        });
+                    })
+                    .show();
+            }
+            return true;
+        });
+        popup.show();
+    }
+
+    private void showReparentDialog(long entityId) {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String hierarchy = NativeBridge.getSceneHierarchy();
+            runOnUiThread(() -> {
+                java.util.ArrayList<Long> parentIds = new java.util.ArrayList<>();
+                java.util.ArrayList<String> parentNames = new java.util.ArrayList<>();
+                parentIds.add(0L);
+                parentNames.add("Scene Root");
+                if (hierarchy != null) {
+                    for (String row : hierarchy.split("\\n")) {
+                        String[] fields = row.split("\\|", 4);
+                        if (fields.length < 4) continue;
+                        try {
+                            long candidate = Long.parseLong(fields[0]);
+                            if (candidate == entityId) continue;
+                            parentIds.add(candidate);
+                            parentNames.add(fields[2]);
+                        } catch (NumberFormatException ignored) {
+                            // Ignore malformed hierarchy rows.
+                        }
+                    }
+                }
+                String[] options = parentNames.toArray(new String[0]);
+                new AlertDialog.Builder(this)
+                    .setTitle("REPARENT SCENE OBJECT")
+                    .setItems(options, (dialog, which) -> {
+                        final long parentId = parentIds.get(which);
+                        if (view == null) return;
+                        view.queueEvent(() -> {
+                            final boolean moved =
+                                NativeBridge.reparentSceneEntity(entityId, parentId);
+                            refreshPropertiesOnGlThread();
+                            if (!moved) runOnUiThread(() ->
+                                Toast.makeText(this,
+                                    "Reparent failed; a parent cannot be a descendant",
+                                    Toast.LENGTH_LONG).show());
+                        });
+                    })
+                    .setNegativeButton("CANCEL", null)
+                    .show();
+            });
+        });
+    }
+
     private void refreshProperties() {
         if (view != null) view.queueEvent(this::refreshPropertiesOnGlThread);
     }
@@ -1960,31 +2075,7 @@ public final class MainActivity extends Activity {
                     }
                 });
                 item.setOnLongClickListener(v -> {
-                    EditText nameInput = new EditText(this);
-                    nameInput.setSingleLine(true);
-                    nameInput.setText(fields[2]);
-                    nameInput.setSelection(nameInput.length());
-                    new AlertDialog.Builder(this)
-                        .setTitle("RENAME SCENE OBJECT")
-                        .setView(nameInput)
-                        .setNegativeButton("CANCEL", null)
-                        .setPositiveButton("RENAME", (dialog, which) -> {
-                            String newName = nameInput.getText().toString().trim();
-                            if (newName.isEmpty()) {
-                                Toast.makeText(this, "Name cannot be empty",
-                                    Toast.LENGTH_SHORT).show();
-                                return;
-                            }
-                            view.queueEvent(() -> {
-                                final boolean renamed =
-                                    NativeBridge.renameSceneEntity(entityId, newName);
-                                refreshPropertiesOnGlThread();
-                                if (!renamed) runOnUiThread(() ->
-                                    Toast.makeText(this, "Rename failed",
-                                        Toast.LENGTH_SHORT).show());
-                            });
-                        })
-                        .show();
+                    showHierarchyContextMenu(v, entityId, fields[2]);
                     return true;
                 });
                 hierarchyContent.addView(item,

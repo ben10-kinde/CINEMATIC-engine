@@ -125,3 +125,10 @@ single-select behavior remains the default when multi-select mode is off.
 The same viewport menu includes **Frame Selected**, which recenters the orbit
 camera on the selected scene entity and adjusts the viewing distance using its
 transform scale.
+
+
+## Android hierarchy context actions
+
+Long-pressing a scene hierarchy row opens Rename, Duplicate, Reparent, and
+Delete actions. Reparent choices include the scene root and other scene nodes;
+the native hierarchy bridge validates parent relationships and rejects cycles.
