@@ -37,6 +37,10 @@ final class NativeBridge {
     static native boolean loadProject(String directory);
     static native boolean toggleVfx();
     static native void burstVfx();
+    static native String getVfxConfig();
+    static native boolean setVfxConfig(float emissionRate, float lifetime,
+        float particleSize, float gravityY, int maximumParticles,
+        float velocityX, float velocityY, float velocityZ);
     static native int getVfxCount();
     static native void setLightingIntensity(float intensity);
     static native boolean duplicateSelected();
