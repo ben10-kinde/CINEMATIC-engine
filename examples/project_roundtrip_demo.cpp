@@ -15,6 +15,12 @@ int main() {
 
     Project source;
     source.name = "Cinematic Test Project";
+    source.vfxEmitter.emissionRate = 35.0f;
+    source.vfxEmitter.particleLifetime = 2.5f;
+    source.vfxEmitter.particleSize = 0.3f;
+    source.vfxEmitter.gravity = {0.0f, -2.4f, 0.0f};
+    source.vfxEmitter.maximumParticles = 120;
+    source.vfxEmitter.initialVelocity = {1.1f, 2.2f, -0.4f};
 
     Mesh mesh = makeBox("Test Cube", {}, {1,1,1});
     const auto meshId = source.meshes.create(mesh);
@@ -73,6 +79,14 @@ int main() {
     if (!loaded.load(path)) {
         std::cerr << "Project load failed.\n";
         return 7;
+    }
+
+    if (std::fabs(loaded.vfxEmitter.emissionRate - 35.0f) > 1e-5f ||
+        loaded.vfxEmitter.maximumParticles != 120 ||
+        std::fabs(loaded.vfxEmitter.gravity.y + 2.4f) > 1e-5f ||
+        std::fabs(loaded.vfxEmitter.initialVelocity.z + 0.4f) > 1e-5f) {
+        std::cerr << "VFX project settings mismatch.\\n";
+        return 16;
     }
 
     if (loaded.name != source.name ||
