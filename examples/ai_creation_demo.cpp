@@ -28,6 +28,29 @@ int main() {
     check(scene.objects.size() == 20, "generated object count");
     check(scene.objects[0].name == "tree_1", "generated object naming");
 
+    SceneRequest cityRequest;
+    cityRequest.description = "city skyline";
+    cityRequest.objectCount = 8;
+    cityRequest.spacing = 4.0f;
+    const auto city = generator.generate(cityRequest);
+    check(city.valid() && city.objects.size() == 8,
+          "city scene layout generation");
+    check(city.objects.front().assetId == "building",
+          "city prompt category selection");
+
+    SceneRequest spaceRequest;
+    spaceRequest.description = "space scene";
+    spaceRequest.objectCount = 4;
+    const auto space = generator.generate(spaceRequest);
+    check(space.valid() && space.objects.front().assetId == "planet",
+          "space prompt category selection");
+
+    SceneRequest invalidRequest;
+    invalidRequest.description = "invalid";
+    invalidRequest.objectCount = 0;
+    check(!generator.generate(invalidRequest).valid(),
+          "invalid generated scene request rejected");
+
     CommandInterpreter interpreter;
 
     auto move = interpreter.parse("move camera");

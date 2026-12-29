@@ -153,7 +153,7 @@ public final class MainActivity extends Activity {
                 break;
             case "CREATE":
                 items = new String[]{"Cube", "Sphere", "Plane",
-                    "Rigged Character", "Procedural Terrain"};
+                    "Rigged Character", "Procedural Terrain", "Scene Generator"};
                 break;
             case "VIEW":
                 items = new String[]{"Console", "Asset Browser", "Rig Editor", "Animation Clips"};
@@ -189,6 +189,7 @@ public final class MainActivity extends Activity {
                     case "Plane": createPrimitive(2); break;
                     case "Rigged Character": runNative(() -> NativeBridge.createCharacter()); break;
                     case "Procedural Terrain": showEnvironmentSettings(); break;
+                    case "Scene Generator": showSceneGeneratorDialog(); break;
                 }
             } else if (menuName.equals("VIEW")) {
                 if (action.equals("Console")) showConsole();
@@ -396,6 +397,9 @@ public final class MainActivity extends Activity {
         Button environment = actionButton("GENERATE TERRAIN", true);
         environment.setOnClickListener(v -> showEnvironmentSettings());
         panel.addView(environment);
+        Button sceneGenerator = actionButton("GENERATE SCENE LAYOUT", false);
+        sceneGenerator.setOnClickListener(v -> showSceneGeneratorDialog());
+        panel.addView(sceneGenerator);
         panel.addView(section("LIGHTING"));
         panel.addView(label("Directional light intensity", 10, MUTED));
         SeekBar lightIntensity = new SeekBar(this);
@@ -1170,6 +1174,70 @@ public final class MainActivity extends Activity {
                     .show();
             });
         });
+    }
+
+    private void showSceneGeneratorDialog() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(8), dp(14), dp(4));
+        content.addView(label("SCENE DESCRIPTION", 10, MUTED));
+        EditText description = new EditText(this);
+        description.setSingleLine(true);
+        description.setTextColor(TEXT);
+        description.setHint("forest, city, space, village, or custom objects");
+        description.setText("forest environment");
+        content.addView(description, new LinearLayout.LayoutParams(-1, dp(42)));
+
+        content.addView(label("LAYOUT OBJECT COUNT (1–32)", 10, MUTED));
+        EditText countInput = new EditText(this);
+        countInput.setSingleLine(true);
+        countInput.setTextColor(TEXT);
+        countInput.setText("12");
+        countInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        content.addView(countInput, new LinearLayout.LayoutParams(-1, dp(40)));
+
+        content.addView(label("OBJECT SPACING (0.5–10)", 10, MUTED));
+        EditText spacingInput = new EditText(this);
+        spacingInput.setSingleLine(true);
+        spacingInput.setTextColor(TEXT);
+        spacingInput.setText("3");
+        spacingInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+            android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        content.addView(spacingInput, new LinearLayout.LayoutParams(-1, dp(40)));
+
+        new AlertDialog.Builder(this)
+            .setTitle("PROCEDURAL SCENE GENERATOR")
+            .setMessage("Creates a deterministic scene layout with primitive geometry. Forest, city, space and village prompts select different object styles.")
+            .setView(content)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("GENERATE", (dialog, which) -> {
+                final String prompt = description.getText().toString().trim();
+                try {
+                    final int count = Integer.parseInt(countInput.getText().toString().trim());
+                    final float spacing = Float.parseFloat(spacingInput.getText().toString().trim());
+                    if (prompt.isEmpty() || prompt.length() > 256 ||
+                        count < 1 || count > 32 || !Float.isFinite(spacing) ||
+                        spacing < 0.5f || spacing > 10.0f) {
+                        Toast.makeText(this, "Scene generator settings are outside supported limits",
+                            Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (view == null) return;
+                    view.queueEvent(() -> {
+                        final boolean created = NativeBridge.createGeneratedScene(
+                            prompt, count, spacing);
+                        refreshStatusOnGlThread();
+                        refreshPropertiesOnGlThread();
+                        runOnUiThread(() -> Toast.makeText(this,
+                            created ? "Scene layout generated" : "Scene generation failed",
+                            Toast.LENGTH_LONG).show());
+                    });
+                } catch (NumberFormatException error) {
+                    Toast.makeText(this, "Enter valid scene generator settings",
+                        Toast.LENGTH_SHORT).show();
+                }
+            })
+            .show();
     }
 
     private void showEnvironmentSettings() {
