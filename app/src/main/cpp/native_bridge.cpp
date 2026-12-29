@@ -1669,7 +1669,9 @@ static bool applyRigAnimationFrame(float frame) {
     for (const auto& bone : activeRig.bones)
         pose.push_back(bone.bindLocal);
     bool sampled = false;
-    const float time = frame / 24.0f;
+    const float frameRate = transformTimeline.frameRate();
+    if (frameRate <= 0.0f) return false;
+    const float time = frame / frameRate;
     for (const auto& track : activeRigClip.tracks) {
         if (track.bone >= pose.size()) return false;
         cinematic::Transform value;
@@ -1704,7 +1706,9 @@ Java_com_cinematic_engine_NativeBridge_addRigKeyframe(JNIEnv*, jclass) {
         activeRig.bones.empty() || activeRigPose.size() != activeRig.bones.size())
         return JNI_FALSE;
 
-    const float time = transformTimeline.currentFrame() / 24.0f;
+    const float frameRate = transformTimeline.frameRate();
+    if (frameRate <= 0.0f) return JNI_FALSE;
+    const float time = transformTimeline.currentFrame() / frameRate;
     const cinematic::AnimationClip before = activeRigClip;
     cinematic::AnimationClip after = activeRigClip;
     if (after.name.empty()) after.name = "Character Animation";
