@@ -274,10 +274,17 @@ static bool initializeScriptConsole() {
         }) ||
         !registerCommand("delete_selected", 10,
         [](cinematic::ScriptInstance&, const auto& args) {
-            if (!args.empty() || !selectedEntity) return false;
-            const auto deleted = selectedEntity;
-            if (!sceneEditorBridge.deleteSceneEntity(deleted)) return false;
+            if (!args.empty() || !selectedEntity ||
+                !sceneEditorBridge.deleteSceneEntity(selectedEntity))
+                return false;
             selectedEntity = 0;
+            for (const auto& node : scene.nodes()) {
+                if (node.kind == cinematic::NodeKind::Mesh) {
+                    selectedEntity = node.id;
+                    sceneEditorBridge.selectSceneEntity(selectedEntity);
+                    break;
+                }
+            }
             return true;
         }) ||
         !registerCommand("rename_selected", 2,
@@ -289,17 +296,21 @@ static bool initializeScriptConsole() {
         }) ||
         !registerCommand("select_next", 1,
         [](cinematic::ScriptInstance&, const auto& args) {
-            if (!args.empty() || scene.nodes().empty()) return false;
+            if (!args.empty()) return false;
             const auto& nodes = scene.nodes();
-            std::size_t next = 0;
-            for (std::size_t i = 0; i < nodes.size(); ++i) {
-                if (nodes[i].id == selectedEntity) {
-                    next = (i + 1) % nodes.size();
-                    break;
-                }
+            std::size_t current = nodes.size();
+            for (std::size_t i = 0; i < nodes.size(); ++i)
+                if (nodes[i].id == selectedEntity) { current = i; break; }
+            for (std::size_t offset = 1; offset <= nodes.size(); ++offset) {
+                const std::size_t index = current == nodes.size()
+                    ? offset - 1 : (current + offset) % nodes.size();
+                if (nodes[index].kind != cinematic::NodeKind::Mesh) continue;
+                if (!sceneEditorBridge.selectSceneEntity(nodes[index].id))
+                    return false;
+                selectedEntity = nodes[index].id;
+                return true;
             }
-            selectedEntity = nodes[next].id;
-            return sceneEditorBridge.selectSceneEntity(selectedEntity);
+            return false;
         }) ||
         !registerCommand("set_light_intensity", 1,
         [](cinematic::ScriptInstance&, const auto& args) {
