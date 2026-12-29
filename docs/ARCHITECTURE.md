@@ -37,7 +37,7 @@ CINEMATIC/
 │   ├── node_editor/          # graph editing and evaluation
 │   ├── asset_browser/        # search, preview, import and organization
 │   ├── workspace/            # panels, layouts and docking
-│   ├── console/              # logs, diagnostics and scripting output
+│   ├── console/              # logs, diagnostics and bounded editor command scripting
 │   └── project_settings/     # project-wide configuration
 ├── animation/
 │   ├── rigging/              # skeleton authoring and bone hierarchy
