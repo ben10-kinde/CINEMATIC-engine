@@ -20,6 +20,7 @@ final class NativeBridge {
     static native boolean createCharacter();
     static native boolean createEnvironment();
     static native String getSceneHierarchy();
+    static native boolean selectSceneEntity(long entityId);
     static native String getAssetList();
     static native boolean saveProject(String directory);
     static native boolean loadProject(String directory);
