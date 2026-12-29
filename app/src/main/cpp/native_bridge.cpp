@@ -2,6 +2,7 @@
 #include <unordered_map>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <utility>
 
@@ -2391,4 +2392,49 @@ Java_com_cinematic_engine_NativeBridge_setVfxConfig(
     logMessage(cinematic::LogLevel::Info, "vfx",
         "Particle emitter settings updated");
     return JNI_TRUE;
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_runScriptCommand(
+    JNIEnv* env, jclass, jstring source) {
+    if (!ready || !scriptingInitialized || !source)
+        return env->NewStringUTF("ERROR: scripting runtime is unavailable");
+    const char* raw = env->GetStringUTFChars(source, nullptr);
+    if (!raw) return env->NewStringUTF("ERROR: could not read command text");
+    const std::string script(raw);
+    env->ReleaseStringUTFChars(source, raw);
+    if (script.size() > 4096)
+        return env->NewStringUTF("ERROR: command text exceeds 4096 bytes");
+
+    std::istringstream input(script);
+    std::ostringstream output;
+    std::string line;
+    std::size_t lineNumber = 0;
+    while (std::getline(input, line)) {
+        if (++lineNumber > 64) {
+            output << "ERROR: maximum 64 commands per run\\n";
+            break;
+        }
+        std::istringstream tokens(line);
+        std::string commandName;
+        if (!(tokens >> commandName)) continue;
+        std::vector<cinematic::ScriptValue> arguments;
+        std::string token;
+        while (tokens >> token) {
+            char* end = nullptr;
+            const double number = std::strtod(token.c_str(), &end);
+            if (end && end != token.c_str() && *end == '\\0')
+                arguments.emplace_back(number);
+            else
+                arguments.emplace_back(token);
+        }
+        const bool success = scriptingSystem.execute(1, commandName, arguments);
+        output << (success ? "OK: " : "ERROR: ") << commandName << "\\n";
+        logMessage(success ? cinematic::LogLevel::Info : cinematic::LogLevel::Warning,
+            "scripting", (success ? "Executed " : "Rejected ") + commandName);
+    }
+    const std::string result = output.str().empty()
+        ? "No commands supplied" : output.str();
+    return env->NewStringUTF(result.c_str());
 }
