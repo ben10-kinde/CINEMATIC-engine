@@ -31,7 +31,7 @@ The Android application is currently built for `armeabi-v7a`, with a minimum And
 The portable C++ engine and subsystem demos cover:
 
 - Scene graph, camera, viewport control, raycasting, render submission, and scene rendering.
-- Mesh creation and operations, material and asset identity, GPU resource abstractions, and project persistence.
+- Mesh creation and operations, validated Wavefront OBJ import/export, material and asset identity, GPU resource abstractions, and project persistence.
 - Editor selection, hierarchy, command history, transactions, group transforms, and properties inspection.
 - Physics simulation, constraints, animation blending, skinning, two-bone IK, and facial animation channels.
 - Procedural terrain and particle simulation, camera systems, asset pipeline, AI-creation primitives, audio, input, UI, workspace, node graph, timeline, scripting, project packaging, resource management, and bounded asynchronous task orchestration with worker threads, cancellation, progress reporting, failure capture, and queue limits.
