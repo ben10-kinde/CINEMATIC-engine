@@ -50,6 +50,8 @@ final class NativeBridge {
     static native float getTimelineFrame();
     static native String getSelectedProperties();
     static native String getSelectedTransform();
+    static native String getSelectedMaterial();
+    static native boolean setSelectedMaterial(float r, float g, float b, float roughness, float metallic);
     static native boolean setSelectedTransform(float px, float py, float pz,
         float rx, float ry, float rz, float sx, float sy, float sz);
 }
