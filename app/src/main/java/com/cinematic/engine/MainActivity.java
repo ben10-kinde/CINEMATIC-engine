@@ -351,13 +351,6 @@ public final class MainActivity extends Activity {
         return row;
     }
 
-    private void addUnavailable(LinearLayout panel, String name) {
-        Button button = actionButton(name, false);
-        button.setEnabled(false);
-        button.setAlpha(0.48f);
-        panel.addView(button);
-    }
-
     private TextView section(String name) {
         TextView t = label(name, 10, 0xFF72B5FF);
         t.setTypeface(Typeface.DEFAULT_BOLD);
