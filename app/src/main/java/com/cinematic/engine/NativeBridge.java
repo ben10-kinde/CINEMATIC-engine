@@ -22,6 +22,7 @@ final class NativeBridge {
     static native boolean createCharacter();
     static native String getRigHierarchy();
     static native boolean setRigBoneRotation(int boneIndex, float x, float y, float z);
+    static native boolean addRigKeyframe();
     static native boolean solveRigTwoBoneIK(int rootBone, int jointBone, int endBone,
         float targetX, float targetY, float targetZ, boolean bendPositive);
     static native boolean createEnvironment();
