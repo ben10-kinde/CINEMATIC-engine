@@ -20,6 +20,7 @@
 #include "cinematic/properties_inspector.hpp"
 #include "cinematic/timeline.hpp"
 #include "cinematic/world_fx.hpp"
+#include "cinematic/project.hpp"
 
 static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
@@ -1005,4 +1006,21 @@ Java_com_cinematic_engine_NativeBridge_getSceneHierarchy(JNIEnv* env, jclass) {
     }
     const std::string value = output.str();
     return env->NewStringUTF(value.c_str());
+}
+
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_saveProject(
+    JNIEnv* env, jclass, jstring directory) {
+    if (!ready || !directory) return JNI_FALSE;
+    const char* path = env->GetStringUTFChars(directory, nullptr);
+    if (!path) return JNI_FALSE;
+    cinematic::Project project;
+    project.name = "CINEMATIC Project";
+    project.scene = scene;
+    project.meshes = meshLibrary;
+    project.materials = materialLibrary;
+    const bool saved = project.save(path);
+    env->ReleaseStringUTFChars(directory, path);
+    return saved ? JNI_TRUE : JNI_FALSE;
 }
