@@ -85,7 +85,7 @@ int main() {
         loaded.vfxEmitter.maximumParticles != 120 ||
         std::fabs(loaded.vfxEmitter.gravity.y + 2.4f) > 1e-5f ||
         std::fabs(loaded.vfxEmitter.initialVelocity.z + 0.4f) > 1e-5f) {
-        std::cerr << "VFX project settings mismatch.\\n";
+        std::cerr << "VFX project settings mismatch.\n";
         return 16;
     }
 
