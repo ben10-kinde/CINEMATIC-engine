@@ -9,6 +9,7 @@
 #include "cinematic/lighting.hpp"
 #include "cinematic/animation.hpp"
 #include "cinematic/world_fx.hpp"
+#include "cinematic/node_graph.hpp"
 
 namespace cinematic {
 
@@ -20,6 +21,7 @@ struct Project {
     LightingRig lighting;
     std::vector<Skeleton> skeletons;
     std::vector<AnimationClip> animations;
+    NodeGraph materialGraph;
     ParticleEmitterConfig vfxEmitter = [] {
         ParticleEmitterConfig config;
         config.initialVelocity = {0.0f, 1.8f, 0.0f};
