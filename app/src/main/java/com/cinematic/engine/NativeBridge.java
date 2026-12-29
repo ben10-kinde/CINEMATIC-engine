@@ -48,4 +48,7 @@ final class NativeBridge {
     static native float advanceTimeline(float deltaSeconds);
     static native float getTimelineFrame();
     static native String getSelectedProperties();
+    static native String getSelectedTransform();
+    static native boolean setSelectedTransform(float px, float py, float pz,
+        float rx, float ry, float rz, float sx, float sy, float sz);
 }
