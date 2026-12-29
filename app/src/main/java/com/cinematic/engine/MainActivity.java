@@ -13,6 +13,7 @@ import android.view.ScaleGestureDetector;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -149,6 +150,9 @@ public final class MainActivity extends Activity {
         panel.addView(label("Position   X   Y   Z", 10, MUTED));
         panel.addView(label("Rotation   X   Y   Z", 10, MUTED));
         panel.addView(label("Scale      X   Y   Z", 10, MUTED));
+        Button editTransform = actionButton("EDIT TRANSFORM", true);
+        editTransform.setOnClickListener(v -> showTransformEditor());
+        panel.addView(editTransform);
         panel.addView(section("ANIMATION"));
         panel.addView(label("Clip: Current transform", 10, TEXT));
         panel.addView(label("Playback: 60 FPS timeline", 10, MUTED));
@@ -376,6 +380,82 @@ public final class MainActivity extends Activity {
             case "SUBDIV": runNative(() -> NativeBridge.subdivideSelectedMesh()); return;
         }
         refreshProperties();
+    }
+
+    private void showTransformEditor() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String encoded = NativeBridge.getSelectedTransform();
+            runOnUiThread(() -> {
+                String[] values = encoded == null ? new String[0] : encoded.split("\\|");
+                if (values.length != 9) {
+                    Toast.makeText(this, "Select an object before editing its transform",
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                LinearLayout content = new LinearLayout(this);
+                content.setOrientation(LinearLayout.VERTICAL);
+                content.setPadding(dp(12), dp(8), dp(12), dp(4));
+                EditText[] fields = new EditText[9];
+                String[] groups = {"POSITION", "ROTATION", "SCALE"};
+                String[] axes = {"X", "Y", "Z"};
+                for (int group = 0; group < 3; group++) {
+                    TextView heading = section(groups[group]);
+                    content.addView(heading);
+                    LinearLayout line = new LinearLayout(this);
+                    line.setOrientation(LinearLayout.HORIZONTAL);
+                    for (int axis = 0; axis < 3; axis++) {
+                        int index = group * 3 + axis;
+                        EditText input = new EditText(this);
+                        input.setSingleLine(true);
+                        input.setTextSize(13);
+                        input.setTextColor(TEXT);
+                        input.setHint(axes[axis]);
+                        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+                            android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL |
+                            android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+                        input.setText(values[index]);
+                        fields[index] = input;
+                        LinearLayout.LayoutParams params =
+                            new LinearLayout.LayoutParams(0, dp(44), 1);
+                        params.setMargins(dp(3), dp(3), dp(3), dp(3));
+                        line.addView(input, params);
+                    }
+                    content.addView(line);
+                }
+
+                ScrollView scroll = new ScrollView(this);
+                scroll.addView(content);
+                new AlertDialog.Builder(this)
+                    .setTitle("EDIT OBJECT TRANSFORM")
+                    .setView(scroll)
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("APPLY", (dialog, which) -> {
+                        final float[] numbers = new float[9];
+                        try {
+                            for (int i = 0; i < fields.length; i++)
+                                numbers[i] = Float.parseFloat(
+                                    fields[i].getText().toString().trim());
+                        } catch (NumberFormatException error) {
+                            Toast.makeText(this, "Enter valid numbers in all fields",
+                                Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        view.queueEvent(() -> {
+                            final boolean applied = NativeBridge.setSelectedTransform(
+                                numbers[0], numbers[1], numbers[2],
+                                numbers[3], numbers[4], numbers[5],
+                                numbers[6], numbers[7], numbers[8]);
+                            refreshPropertiesOnGlThread();
+                            if (!applied) runOnUiThread(() ->
+                                Toast.makeText(this, "Transform update failed",
+                                    Toast.LENGTH_SHORT).show());
+                        });
+                    })
+                    .show();
+            });
+        });
     }
 
     private void showAssetBrowser() {
