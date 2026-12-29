@@ -796,6 +796,38 @@ Java_com_cinematic_engine_NativeBridge_createPrimitive(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_selectSceneEntities(
+    JNIEnv* env, jclass, jlongArray entityIds) {
+    if (!ready || !entityIds) return JNI_FALSE;
+    const jsize count = env->GetArrayLength(entityIds);
+    if (count < 1 || count > 64) return JNI_FALSE;
+    std::vector<jlong> raw(static_cast<std::size_t>(count));
+    env->GetLongArrayRegion(entityIds, 0, count, raw.data());
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+    std::vector<cinematic::EntityId> ids;
+    ids.reserve(static_cast<std::size_t>(count));
+    for (jlong value : raw) {
+        if (value <= 0) return JNI_FALSE;
+        ids.push_back(static_cast<cinematic::EntityId>(value));
+    }
+    if (!sceneEditorBridge.selectSceneEntities(ids))
+        return JNI_FALSE;
+    selectedEntity = ids.back();
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_clearSceneSelection(JNIEnv*, jclass) {
+    if (!ready) return JNI_FALSE;
+    sceneEditor.clearSelection();
+    selectedEntity = 0;
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_duplicateSelected(
     JNIEnv*, jclass) {
 

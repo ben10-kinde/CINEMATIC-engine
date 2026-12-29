@@ -113,3 +113,10 @@ changing the current target or zoom distance.
 The project asset browser includes live text filtering by asset name or ID and
 shows matching mesh vertex and face counts. OBJ import and selected-mesh export
 remain available from the same panel.
+
+
+## Android hierarchy multi-selection
+
+The scene hierarchy supports a multi-select mode that toggles multiple entities
+into the native editor selection. A Clear action removes the active selection;
+single-select behavior remains the default when multi-select mode is off.
