@@ -152,6 +152,7 @@ std::size_t TaskSystem::pendingCount() const {
 }
 
 std::size_t TaskSystem::workerCount() const {
+    std::lock_guard<std::mutex> lock(mutex_);
     return workers_.size();
 }
 
