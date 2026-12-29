@@ -339,6 +339,9 @@ public final class MainActivity extends Activity {
             });
         });
         panel.addView(burstVfx);
+        Button vfxSettings = actionButton("VFX SETTINGS", false);
+        vfxSettings.setOnClickListener(v -> showVfxSettings());
+        panel.addView(vfxSettings);
         panel.addView(section("PROJECT"));
         Button saveProject = actionButton("SAVE PROJECT", true);
         saveProject.setOnClickListener(v -> saveProject());
@@ -997,6 +1000,71 @@ public final class MainActivity extends Activity {
                         showConsole();
                     })
                     .setPositiveButton("CLOSE", null)
+                    .show();
+            });
+        });
+    }
+
+    private void showVfxSettings() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String encoded = NativeBridge.getVfxConfig();
+            runOnUiThread(() -> {
+                String[] values = encoded == null ? new String[0] : encoded.split("\\|", -1);
+                if (values.length != 8) {
+                    Toast.makeText(this, "VFX settings are unavailable",
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String[] labels = {"EMISSION RATE (PARTICLES/SEC)",
+                    "PARTICLE LIFETIME (SEC)", "PARTICLE SIZE",
+                    "GRAVITY Y", "MAXIMUM PARTICLES",
+                    "VELOCITY X", "VELOCITY Y", "VELOCITY Z"};
+                EditText[] fields = new EditText[8];
+                LinearLayout content = new LinearLayout(this);
+                content.setOrientation(LinearLayout.VERTICAL);
+                content.setPadding(dp(14), dp(8), dp(14), dp(4));
+                for (int i = 0; i < fields.length; i++) {
+                    content.addView(label(labels[i], 10, MUTED));
+                    EditText input = new EditText(this);
+                    input.setSingleLine(true);
+                    input.setTextColor(TEXT);
+                    input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+                        android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL |
+                        android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+                    input.setText(values[i]);
+                    fields[i] = input;
+                    content.addView(input, new LinearLayout.LayoutParams(-1, dp(40)));
+                }
+                new AlertDialog.Builder(this)
+                    .setTitle("PARTICLE EMITTER SETTINGS")
+                    .setMessage("Limits: 240 particles/sec, 10 sec lifetime, 512 particles.")
+                    .setView(content)
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("APPLY", (dialog, which) -> {
+                        try {
+                            final float rate = Float.parseFloat(fields[0].getText().toString().trim());
+                            final float lifetime = Float.parseFloat(fields[1].getText().toString().trim());
+                            final float size = Float.parseFloat(fields[2].getText().toString().trim());
+                            final float gravity = Float.parseFloat(fields[3].getText().toString().trim());
+                            final int maximum = Integer.parseInt(fields[4].getText().toString().trim());
+                            final float vx = Float.parseFloat(fields[5].getText().toString().trim());
+                            final float vy = Float.parseFloat(fields[6].getText().toString().trim());
+                            final float vz = Float.parseFloat(fields[7].getText().toString().trim());
+                            if (view == null) return;
+                            view.queueEvent(() -> {
+                                final boolean applied = NativeBridge.setVfxConfig(
+                                    rate, lifetime, size, gravity, maximum, vx, vy, vz);
+                                runOnUiThread(() -> Toast.makeText(this,
+                                    applied ? "Particle settings applied" :
+                                        "Settings are outside supported limits",
+                                    Toast.LENGTH_LONG).show());
+                            });
+                        } catch (NumberFormatException error) {
+                            Toast.makeText(this, "Enter valid numeric settings",
+                                Toast.LENGTH_SHORT).show();
+                        }
+                    })
                     .show();
             });
         });
