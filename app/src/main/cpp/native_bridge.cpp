@@ -2,6 +2,7 @@
 #include <unordered_map>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <utility>
 
@@ -21,6 +22,7 @@
 #include "cinematic/timeline.hpp"
 #include "cinematic/world_fx.hpp"
 #include "cinematic/project.hpp"
+#include "cinematic/scripting_system.hpp"
 #include "cinematic/obj_importer.hpp"
 #include "cinematic/diagnostics.hpp"
 #include "cinematic/advanced_simulation.hpp"
@@ -37,6 +39,12 @@ static cinematic::SceneEditor sceneEditor;
 static cinematic::SceneHierarchy sceneHierarchy;
 static cinematic::SceneEditorBridge sceneEditorBridge(
     scene, sceneEditor, sceneHierarchy);
+static cinematic::ScriptingSystem scriptingSystem;
+static bool scriptingInitialized = false;
+static bool initializeScriptConsole();
+static bool ensureVfxAssets();
+static void updateVfx();
+static void clearVfxEntities(bool synchronize);
 static cinematic::MeshAssetLibrary meshLibrary;
 static cinematic::MaterialLibrary materialLibrary;
 static cinematic::SceneRenderFrame renderFrame;
@@ -209,6 +217,162 @@ static bool addObject(cinematic::Mesh mesh,
         "Created mesh object: " + objectName);
     return true;
 }
+ 
+static bool scriptNumber(const std::vector<cinematic::ScriptValue>& args,
+                         std::size_t index, double& value) {
+    if (index >= args.size()) return false;
+    const auto* number = std::get_if<double>(&args[index]);
+    if (!number || !std::isfinite(*number)) return false;
+    value = *number;
+    return true;
+}
+
+static bool scriptString(const std::vector<cinematic::ScriptValue>& args,
+                         std::size_t index, std::string& value) {
+    if (index >= args.size()) return false;
+    const auto* string = std::get_if<std::string>(&args[index]);
+    if (!string || string->empty()) return false;
+    value = *string;
+    return true;
+}
+
+static bool initializeScriptConsole() {
+    if (scriptingInitialized) return true;
+    const auto registerCommand = [](const std::string& name,
+                                    std::uint64_t cost,
+                                    std::function<bool(
+                                        cinematic::ScriptInstance&,
+                                        const std::vector<cinematic::ScriptValue>&)> execute) {
+        cinematic::ScriptCommand command;
+        command.name = name;
+        command.cost = cost;
+        command.execute = std::move(execute);
+        return scriptingSystem.registerCommand(command);
+    };
+
+    if (!registerCommand("help", 1,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            logMessage(cinematic::LogLevel::Info, "scripting",
+                "Commands: help, create_cube, duplicate_selected, delete_selected, "
+                "rename_selected NAME, select_next, set_light_intensity VALUE, "
+                "start_vfx, stop_vfx, burst_particles");
+            return true;
+        }) ||
+        !registerCommand("create_cube", 10,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            return addObject(cinematic::makeBox("Script Cube", {0, 0, 0}, {1, 1, 1}),
+                             "Script Cube");
+        }) ||
+        !registerCommand("duplicate_selected", 10,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty() || !selectedEntity) return false;
+            cinematic::EntityId duplicate = 0;
+            if (!sceneEditorBridge.duplicateSceneEntity(selectedEntity, duplicate))
+                return false;
+            selectedEntity = duplicate;
+            sceneEditorBridge.selectSceneEntity(duplicate);
+            return true;
+        }) ||
+        !registerCommand("delete_selected", 10,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty() || !selectedEntity ||
+                !sceneEditorBridge.deleteSceneEntity(selectedEntity))
+                return false;
+            selectedEntity = 0;
+            for (const auto& node : scene.nodes()) {
+                if (node.kind == cinematic::NodeKind::Mesh) {
+                    selectedEntity = node.id;
+                    sceneEditorBridge.selectSceneEntity(selectedEntity);
+                    break;
+                }
+            }
+            return true;
+        }) ||
+        !registerCommand("rename_selected", 2,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            std::string name;
+            if (args.size() != 1 || !scriptString(args, 0, name) || !selectedEntity)
+                return false;
+            return sceneEditorBridge.renameSceneEntity(selectedEntity, name);
+        }) ||
+        !registerCommand("select_next", 1,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            const auto& nodes = scene.nodes();
+            std::size_t current = nodes.size();
+            for (std::size_t i = 0; i < nodes.size(); ++i)
+                if (nodes[i].id == selectedEntity) { current = i; break; }
+            for (std::size_t offset = 1; offset <= nodes.size(); ++offset) {
+                const std::size_t index = current == nodes.size()
+                    ? offset - 1 : (current + offset) % nodes.size();
+                if (nodes[index].kind != cinematic::NodeKind::Mesh) continue;
+                if (!sceneEditorBridge.selectSceneEntity(nodes[index].id))
+                    return false;
+                selectedEntity = nodes[index].id;
+                return true;
+            }
+            return false;
+        }) ||
+        !registerCommand("set_light_intensity", 1,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            double value = 0.0;
+            if (args.size() != 1 || !scriptNumber(args, 0, value) ||
+                value < 0.0 || value > 3.0)
+                return false;
+            const float direction[3] = {-0.4f, -0.8f, -0.5f};
+            const float color[3] = {1.0f, 0.92f, 0.80f};
+            const float ambient[3] = {0.22f, 0.24f, 0.30f};
+            renderer.setDirectionalLight(direction, color,
+                static_cast<float>(value), ambient);
+            return true;
+        }) ||
+        !registerCommand("start_vfx", 5,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            if (vfxEnabled) return true;
+            if (!ensureVfxAssets()) return false;
+            auto config = vfxConfig;
+            if (selectedEntity) {
+                const auto* selected = scene.find(selectedEntity);
+                if (selected) config.position = selected->transform.position;
+            }
+            vfxConfig = config;
+            vfxEmitter = cinematic::ParticleEmitter(config);
+            vfxEmitter.setEnabled(true);
+            vfxEmitter.burst(20);
+            vfxEnabled = true;
+            updateVfx();
+            return true;
+        }) ||
+        !registerCommand("stop_vfx", 2,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            if (vfxEnabled) clearVfxEntities(true);
+            return true;
+        }) ||
+        !registerCommand("burst_particles", 2,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty() || !vfxEnabled) return false;
+            vfxEmitter.burst(16);
+            updateVfx();
+            return true;
+        }))
+        return false;
+
+    cinematic::ScriptExtension extension;
+    extension.name = "android_editor";
+    extension.capabilities = {"scene.create", "scene.edit", "scene.select",
+                              "lighting.configure", "vfx.control"};
+    if (!scriptingSystem.registerExtension(extension) ||
+        !scriptingSystem.createScript(1, "Android Editor Console", 10000) ||
+        !scriptingSystem.start(1))
+        return false;
+    scriptingInitialized = true;
+    return true;
+}
+
 
 static void clearVfxEntities(bool synchronize = true) {
     for (cinematic::EntityId id : vfxEntities) {
@@ -595,6 +759,9 @@ Java_com_cinematic_engine_NativeBridge_init(JNIEnv*, jclass) {
     } else {
         logMessage(cinematic::LogLevel::Info, "engine",
             "CINEMATIC native renderer initialized");
+        if (!initializeScriptConsole())
+            logMessage(cinematic::LogLevel::Warning, "scripting",
+                "Editor scripting commands could not be initialized");
     }
 }
 
@@ -2280,4 +2447,67 @@ Java_com_cinematic_engine_NativeBridge_setVfxConfig(
     logMessage(cinematic::LogLevel::Info, "vfx",
         "Particle emitter settings updated");
     return JNI_TRUE;
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_runScriptCommand(
+    JNIEnv* env, jclass, jstring source) {
+    if (!ready || !scriptingInitialized || !source)
+        return env->NewStringUTF("ERROR: scripting runtime is unavailable");
+    const char* raw = env->GetStringUTFChars(source, nullptr);
+    if (!raw) return env->NewStringUTF("ERROR: could not read command text");
+    const std::string script(raw);
+    env->ReleaseStringUTFChars(source, raw);
+    if (script.size() > 4096)
+        return env->NewStringUTF("ERROR: command text exceeds 4096 bytes");
+
+    std::istringstream input(script);
+    std::ostringstream output;
+    std::string line;
+    std::size_t lineNumber = 0;
+    while (std::getline(input, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (++lineNumber > 64) {
+            output << "ERROR: maximum 64 commands per run\n";
+            break;
+        }
+        std::istringstream tokens(line);
+        std::string commandName;
+        if (!(tokens >> commandName)) continue;
+        std::vector<cinematic::ScriptValue> arguments;
+        if (commandName == "rename_selected") {
+            std::string name;
+            std::getline(tokens, name);
+            const auto first = name.find_first_not_of(" \t");
+            if (first != std::string::npos) name.erase(0, first);
+            const auto last = name.find_last_not_of(" \t");
+            if (last != std::string::npos) name.erase(last + 1);
+            if (name.size() >= 2 && name.front() == '"' && name.back() == '"')
+                name = name.substr(1, name.size() - 2);
+            arguments.emplace_back(name);
+        } else {
+            std::string token;
+            while (tokens >> token) {
+                char* end = nullptr;
+                const double number = std::strtod(token.c_str(), &end);
+                if (end && end != token.c_str() && *end == '\0')
+                    arguments.emplace_back(number);
+                else
+                    arguments.emplace_back(token);
+            }
+        }
+        const bool success = scriptingSystem.execute(1, commandName, arguments);
+        if (commandName == "help" && success)
+            output << "Commands: help, create_cube, duplicate_selected, delete_selected, "
+                   << "rename_selected NAME, select_next, set_light_intensity VALUE, "
+                   << "start_vfx, stop_vfx, burst_particles\n";
+        else
+            output << (success ? "OK: " : "ERROR: ") << commandName << "\n";
+        logMessage(success ? cinematic::LogLevel::Info : cinematic::LogLevel::Warning,
+            "scripting", (success ? "Executed " : "Rejected ") + commandName);
+    }
+    const std::string result = output.str().empty()
+        ? "No commands supplied" : output.str();
+    return env->NewStringUTF(result.c_str());
 }
