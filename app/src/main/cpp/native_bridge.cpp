@@ -936,15 +936,15 @@ Java_com_cinematic_engine_NativeBridge_getSelectedProperties(
            << " | Parent: " << properties.parent
            << " | Mesh: " << properties.meshAsset
            << " | Material: " << properties.material
-           << "\\nPosition: "
+           << "\nPosition: "
            << properties.transform.position.x << ", "
            << properties.transform.position.y << ", "
            << properties.transform.position.z
-           << "\\nRotation: "
+           << "\nRotation: "
            << properties.transform.rotationEuler.x << ", "
            << properties.transform.rotationEuler.y << ", "
            << properties.transform.rotationEuler.z
-           << "\\nScale: "
+           << "\nScale: "
            << properties.transform.scale.x << ", "
            << properties.transform.scale.y << ", "
            << properties.transform.scale.z;
