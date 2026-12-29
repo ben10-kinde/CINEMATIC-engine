@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <unordered_map>
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <string>
 #include <utility>
