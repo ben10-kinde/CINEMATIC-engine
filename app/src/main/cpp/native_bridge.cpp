@@ -1636,6 +1636,106 @@ Java_com_cinematic_engine_NativeBridge_selectSceneEntity(
     return JNI_TRUE;
 }
 
+static cinematic::EntityId groupSelectedSceneEntities() {
+    const auto& selection = sceneEditor.selection().objects();
+    if (selection.size() < 2 || !sceneEditorBridge.selectionMatchesScene())
+        return 0;
+
+    std::vector<cinematic::EntityId> ids;
+    ids.reserve(selection.size());
+    cinematic::EntityId parent = 0;
+    bool first = true;
+    for (cinematic::EditorObjectId selected : selection) {
+        if (selected == 0 ||
+            selected > std::numeric_limits<cinematic::EntityId>::max())
+            return 0;
+        const auto id = static_cast<cinematic::EntityId>(selected);
+        const cinematic::SceneNode* node = scene.find(id);
+        if (!node) return 0;
+        if (first) {
+            parent = node->parent;
+            first = false;
+        } else if (node->parent != parent) {
+            return 0;
+        }
+        ids.push_back(id);
+    }
+
+    std::string groupName = "Group";
+    unsigned int suffix = 1;
+    const auto nameExists = [&groupName](const std::string& candidate) {
+        for (const auto& node : scene.nodes())
+            if (node.name == candidate) return true;
+        return false;
+    };
+    while (nameExists(groupName))
+        groupName = "Group " + std::to_string(suffix++);
+
+    cinematic::EntityId groupId = 0;
+    if (!sceneEditorBridge.createSceneEntity(
+            groupName, parent, cinematic::NodeKind::Empty, groupId))
+        return 0;
+
+    std::vector<cinematic::EntityId> moved;
+    moved.reserve(ids.size());
+    for (cinematic::EntityId id : ids) {
+        if (!sceneEditorBridge.reparentSceneEntity(id, groupId)) {
+            for (auto it = moved.rbegin(); it != moved.rend(); ++it)
+                sceneEditorBridge.reparentSceneEntity(*it, parent);
+            sceneEditorBridge.deleteSceneEntity(groupId);
+            sceneEditorBridge.selectSceneEntities(ids);
+            return 0;
+        }
+        moved.push_back(id);
+    }
+
+    if (!sceneEditorBridge.selectSceneEntity(groupId)) {
+        for (auto it = moved.rbegin(); it != moved.rend(); ++it)
+            sceneEditorBridge.reparentSceneEntity(*it, parent);
+        sceneEditorBridge.deleteSceneEntity(groupId);
+        sceneEditorBridge.selectSceneEntities(ids);
+        return 0;
+    }
+
+    selectedEntity = groupId;
+    logMessage(cinematic::LogLevel::Info, "hierarchy",
+        "Grouped selected scene entities");
+    return groupId;
+}
+
+static bool ungroupSceneEntity(cinematic::EntityId groupId) {
+    const cinematic::SceneNode* group = scene.find(groupId);
+    if (!group || group->kind != cinematic::NodeKind::Empty ||
+        group->children.empty())
+        return false;
+
+    const cinematic::EntityId parent = group->parent;
+    const std::vector<cinematic::EntityId> children = group->children;
+    std::vector<cinematic::EntityId> moved;
+    moved.reserve(children.size());
+
+    for (cinematic::EntityId child : children) {
+        if (!sceneEditorBridge.reparentSceneEntity(child, parent)) {
+            for (auto it = moved.rbegin(); it != moved.rend(); ++it)
+                sceneEditorBridge.reparentSceneEntity(*it, groupId);
+            return false;
+        }
+        moved.push_back(child);
+    }
+
+    if (!sceneEditorBridge.deleteSceneEntity(groupId)) {
+        for (auto it = moved.rbegin(); it != moved.rend(); ++it)
+            sceneEditorBridge.reparentSceneEntity(*it, groupId);
+        return false;
+    }
+
+    selectedEntity = children.front();
+    sceneEditorBridge.selectSceneEntity(selectedEntity);
+    logMessage(cinematic::LogLevel::Info, "hierarchy",
+        "Ungrouped scene entities");
+    return true;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_applyGroupTransform(
     JNIEnv*, jclass, jint pivotMode,
@@ -1659,6 +1759,23 @@ Java_com_cinematic_engine_NativeBridge_applyGroupTransform(
         "editor", applied ? "Group transform applied" :
                             "Group transform rejected");
     return applied ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_cinematic_engine_NativeBridge_groupSelectedSceneEntities(
+    JNIEnv*, jclass) {
+    if (!ready) return 0;
+    return static_cast<jlong>(groupSelectedSceneEntities());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_ungroupSceneEntity(
+    JNIEnv*, jclass, jlong groupId) {
+    if (!ready || groupId <= 0 ||
+        groupId > std::numeric_limits<cinematic::EntityId>::max())
+        return JNI_FALSE;
+    return ungroupSceneEntity(static_cast<cinematic::EntityId>(groupId))
+        ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jlong JNICALL
