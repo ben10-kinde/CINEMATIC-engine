@@ -146,6 +146,16 @@ int main() {
         }
     }
 
+    // Project validation must reject unsafe particle emitter settings.
+    {
+        Project invalidVfx = source;
+        invalidVfx.vfxEmitter.maximumParticles = 257;
+        if (invalidVfx.valid() || invalidVfx.save(path)) {
+            std::cerr << "Invalid VFX settings validation failed.\\n";
+            return 17;
+        }
+    }
+
     // Animation keys must reject infinite transform components.
     {
         AnimationClip invalidClip;
