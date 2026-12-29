@@ -1,6 +1,7 @@
 #include "cinematic/task_system.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <utility>
 
@@ -27,6 +28,7 @@ bool TaskContext::cancellationRequested() const {
 
 void TaskContext::setProgress(float progress) const {
     if (!control_) return;
+    if (!std::isfinite(progress)) return;
     const float bounded = std::max(0.0f, std::min(1.0f, progress));
     control_->progress.store(bounded, std::memory_order_release);
 }
@@ -154,6 +156,7 @@ std::size_t TaskSystem::workerCount() const {
 }
 
 void TaskSystem::shutdown() {
+    std::lock_guard<std::mutex> shutdownLock(shutdownMutex_);
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (stopping_) {
@@ -177,7 +180,10 @@ void TaskSystem::shutdown() {
 
     for (auto& worker : workers_)
         if (worker.joinable()) worker.join();
-    workers_.clear();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        workers_.clear();
+    }
 }
 
 void TaskSystem::workerLoop() {
