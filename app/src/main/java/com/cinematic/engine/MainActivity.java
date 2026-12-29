@@ -212,7 +212,12 @@ public final class MainActivity extends Activity {
         PopupMenu popup = new PopupMenu(this, anchor);
         popup.getMenu().add("Perspective");
         popup.getMenu().add("Orthographic");
+        popup.getMenu().add("Camera Settings");
         popup.setOnMenuItemClickListener(item -> {
+            if (item.getTitle().toString().equals("Camera Settings")) {
+                showCameraLensSettings();
+                return true;
+            }
             final int requested = item.getTitle().toString().equals("Orthographic") ? 1 : 0;
             if (view == null) return true;
             view.queueEvent(() -> {
@@ -232,6 +237,63 @@ public final class MainActivity extends Activity {
             return true;
         });
         popup.show();
+    }
+
+    private void showCameraLensSettings() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(8), dp(14), dp(4));
+        String[] labels = {"VERTICAL FIELD OF VIEW (5–170°)",
+            "NEAR CLIP (0.01–10)", "FAR CLIP (GREATER THAN NEAR)",
+            "ORTHOGRAPHIC HEIGHT (0.1–1000)"};
+        String[] defaults = {"60", "0.1", "1000", "10"};
+        EditText[] fields = new EditText[defaults.length];
+        for (int i = 0; i < fields.length; i++) {
+            content.addView(label(labels[i], 10, MUTED));
+            EditText input = new EditText(this);
+            input.setSingleLine(true);
+            input.setTextColor(TEXT);
+            input.setText(defaults[i]);
+            input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            fields[i] = input;
+            content.addView(input, new LinearLayout.LayoutParams(-1, dp(40)));
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("CAMERA LENS SETTINGS")
+            .setMessage("Lens values apply to both projection modes; field of view is used in perspective mode.")
+            .setView(content)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("APPLY", (dialog, which) -> {
+                try {
+                    final float fov = Float.parseFloat(fields[0].getText().toString().trim());
+                    final float near = Float.parseFloat(fields[1].getText().toString().trim());
+                    final float far = Float.parseFloat(fields[2].getText().toString().trim());
+                    final float orthoHeight = Float.parseFloat(fields[3].getText().toString().trim());
+                    if (!Float.isFinite(fov) || !Float.isFinite(near) ||
+                        !Float.isFinite(far) || !Float.isFinite(orthoHeight) ||
+                        fov < 5.0f || fov > 170.0f || near < 0.01f || near > 10.0f ||
+                        far <= near || far > 100000.0f ||
+                        orthoHeight < 0.1f || orthoHeight > 1000.0f) {
+                        Toast.makeText(this, "Camera lens values are outside supported limits",
+                            Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (view == null) return;
+                    view.queueEvent(() -> {
+                        final boolean applied = NativeBridge.setCameraLens(
+                            fov, near, far, orthoHeight);
+                        runOnUiThread(() -> Toast.makeText(this,
+                            applied ? "Camera lens settings applied" :
+                                "Camera lens update failed",
+                            Toast.LENGTH_LONG).show());
+                    });
+                } catch (NumberFormatException error) {
+                    Toast.makeText(this, "Enter valid camera lens values",
+                        Toast.LENGTH_SHORT).show();
+                }
+            })
+            .show();
     }
 
     private View buildToolbar() {
