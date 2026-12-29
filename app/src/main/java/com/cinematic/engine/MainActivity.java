@@ -185,7 +185,7 @@ public final class MainActivity extends Activity {
                     case "Sphere": createPrimitive(1); break;
                     case "Plane": createPrimitive(2); break;
                     case "Rigged Character": runNative(() -> NativeBridge.createCharacter()); break;
-                    case "Procedural Terrain": runNative(() -> NativeBridge.createEnvironment()); break;
+                    case "Procedural Terrain": showEnvironmentSettings(); break;
                 }
             } else if (menuName.equals("VIEW")) {
                 if (action.equals("Console")) showConsole();
@@ -295,7 +295,7 @@ public final class MainActivity extends Activity {
         rigClips.setOnClickListener(v -> showRigAnimationClips());
         panel.addView(rigClips);
         Button environment = actionButton("GENERATE TERRAIN", true);
-        environment.setOnClickListener(v -> runNative(() -> NativeBridge.createEnvironment()));
+        environment.setOnClickListener(v -> showEnvironmentSettings());
         panel.addView(environment);
         panel.addView(section("LIGHTING"));
         panel.addView(label("Directional light intensity", 10, MUTED));
@@ -1071,6 +1071,66 @@ public final class MainActivity extends Activity {
                     .show();
             });
         });
+    }
+
+    private void showEnvironmentSettings() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(8), dp(14), dp(4));
+        String[] labels = {"GRID RESOLUTION (8–128)", "GRID SPACING (0.1–5)",
+            "HEIGHT AMPLITUDE (0–20)", "NOISE FREQUENCY (0.01–2)", "RANDOM SEED"};
+        String[] defaults = {"25", "0.5", "1.4", "0.16", "17"};
+        EditText[] fields = new EditText[defaults.length];
+        for (int i = 0; i < fields.length; i++) {
+            content.addView(label(labels[i], 10, MUTED));
+            EditText input = new EditText(this);
+            input.setSingleLine(true);
+            input.setTextColor(TEXT);
+            input.setText(defaults[i]);
+            input.setInputType(i == 0 || i == 4
+                ? android.text.InputType.TYPE_CLASS_NUMBER
+                : android.text.InputType.TYPE_CLASS_NUMBER |
+                    android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            fields[i] = input;
+            content.addView(input, new LinearLayout.LayoutParams(-1, dp(40)));
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("PROCEDURAL TERRAIN")
+            .setMessage("Generate a deterministic terrain mesh. Higher resolution creates more geometry.")
+            .setView(content)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("GENERATE", (dialog, which) -> {
+                try {
+                    final int resolution = Integer.parseInt(fields[0].getText().toString().trim());
+                    final float spacing = Float.parseFloat(fields[1].getText().toString().trim());
+                    final float amplitude = Float.parseFloat(fields[2].getText().toString().trim());
+                    final float frequency = Float.parseFloat(fields[3].getText().toString().trim());
+                    final int seed = Integer.parseInt(fields[4].getText().toString().trim());
+                    if (resolution < 8 || resolution > 128 || seed < 0 ||
+                        !Float.isFinite(spacing) || spacing < 0.1f || spacing > 5.0f ||
+                        !Float.isFinite(amplitude) || amplitude < 0.0f || amplitude > 20.0f ||
+                        !Float.isFinite(frequency) || frequency < 0.01f || frequency > 2.0f) {
+                        Toast.makeText(this, "Terrain settings are outside supported limits",
+                            Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (view == null) return;
+                    view.queueEvent(() -> {
+                        final boolean created = NativeBridge.createEnvironmentConfigured(
+                            resolution, spacing, amplitude, frequency, seed);
+                        refreshStatusOnGlThread();
+                        refreshPropertiesOnGlThread();
+                        runOnUiThread(() -> Toast.makeText(this,
+                            created ? "Procedural terrain generated" :
+                                "Terrain generation failed",
+                            Toast.LENGTH_LONG).show());
+                    });
+                } catch (NumberFormatException error) {
+                    Toast.makeText(this, "Enter valid terrain settings",
+                        Toast.LENGTH_SHORT).show();
+                }
+            })
+            .show();
     }
 
     private void showProjectSettings() {
