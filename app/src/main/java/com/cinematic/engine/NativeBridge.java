@@ -39,6 +39,8 @@ final class NativeBridge {
     static native boolean undo();
     static native boolean redo();
     static native String getSelectedName();
+    static native String getConsoleLog();
+    static native void clearConsoleLog();
 
     static native boolean selectMeshElement(
         int kind, int index, boolean additive);

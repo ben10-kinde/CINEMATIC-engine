@@ -22,6 +22,7 @@
 #include "cinematic/world_fx.hpp"
 #include "cinematic/project.hpp"
 #include "cinematic/obj_importer.hpp"
+#include "cinematic/diagnostics.hpp"
 
 static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
@@ -51,6 +52,7 @@ static std::vector<cinematic::EntityId> vfxEntities;
 static cinematic::MeshAssetId vfxMeshId = 0;
 static cinematic::MaterialId vfxMaterialId = 0;
 static bool vfxEnabled = false;
+static cinematic::Diagnostics diagnostics{512};
 static cinematic::Skeleton activeRig;
 static cinematic::Mesh activeRigBindMesh;
 static std::vector<cinematic::Transform> activeRigPose;
@@ -58,6 +60,25 @@ static cinematic::MeshAssetId activeRigMeshId = 0;
 static cinematic::EntityId activeRigEntity = 0;
 static std::uint64_t activeRigGeneration = 0;
 
+
+
+static const char* logLevelName(cinematic::LogLevel level) {
+    switch (level) {
+        case cinematic::LogLevel::Trace: return "TRACE";
+        case cinematic::LogLevel::Debug: return "DEBUG";
+        case cinematic::LogLevel::Info: return "INFO";
+        case cinematic::LogLevel::Warning: return "WARN";
+        case cinematic::LogLevel::Error: return "ERROR";
+        case cinematic::LogLevel::Critical: return "CRITICAL";
+    }
+    return "UNKNOWN";
+}
+
+static void logMessage(cinematic::LogLevel level,
+                       const std::string& category,
+                       const std::string& message) {
+    diagnostics.write(level, category, message);
+}
 
 static cinematic::Mesh makeSphere(
     const std::string& name, float radius = 1.0f) {
@@ -166,6 +187,8 @@ static bool addObject(cinematic::Mesh mesh,
     gpuMeshes.emplace(meshId, gpu);
     selectedEntity = entity;
     sceneEditorBridge.selectSceneEntity(entity);
+    logMessage(cinematic::LogLevel::Info, "scene",
+        "Created mesh object: " + objectName);
     return true;
 }
 
@@ -522,8 +545,11 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_init(JNIEnv*, jclass) {
     ready = false;
 
-    if (!renderer.initialize(viewWidth, viewHeight))
+    if (!renderer.initialize(viewWidth, viewHeight)) {
+        logMessage(cinematic::LogLevel::Critical, "renderer",
+            "OpenGL ES renderer initialization failed");
         return;
+    }
 
     const float lightDirection[3] = {-0.4f, -0.8f, -0.5f};
     const float lightColor[3] = {1.0f, 0.92f, 0.80f};
@@ -541,8 +567,13 @@ Java_com_cinematic_engine_NativeBridge_init(JNIEnv*, jclass) {
 
     ready = true;
     if (!createDefaultScene()) {
+        logMessage(cinematic::LogLevel::Critical, "scene",
+            "Default scene initialization failed");
         ready = false;
         renderer.shutdown();
+    } else {
+        logMessage(cinematic::LogLevel::Info, "engine",
+            "CINEMATIC native renderer initialized");
     }
 }
 
@@ -1261,6 +1292,9 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     activeRigPose.clear();
     for (const auto& bone : activeRig.bones)
         activeRigPose.push_back(bone.bindLocal);
+    logMessage(cinematic::LogLevel::Info, "rig",
+        "Created and bound generated humanoid skeleton (" +
+        std::to_string(activeRig.bones.size()) + " bones)");
     return JNI_TRUE;
 }
 
@@ -1380,6 +1414,8 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
     }
     const bool saved = rigReady && project.save(path);
     env->ReleaseStringUTFChars(directory, path);
+    logMessage(saved ? cinematic::LogLevel::Info : cinematic::LogLevel::Error,
+        "project", saved ? "Project saved successfully" : "Project save failed");
     return saved ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -1389,6 +1425,7 @@ Java_com_cinematic_engine_NativeBridge_toggleVfx(JNIEnv*, jclass) {
     if (!ready) return JNI_FALSE;
     if (vfxEnabled) {
         clearVfxEntities();
+        logMessage(cinematic::LogLevel::Info, "vfx", "Particle preview stopped");
         return JNI_FALSE;
     }
     if (!ensureVfxAssets())
@@ -1412,6 +1449,7 @@ Java_com_cinematic_engine_NativeBridge_toggleVfx(JNIEnv*, jclass) {
     vfxEmitter.burst(20);
     vfxEnabled = true;
     updateVfx();
+    logMessage(cinematic::LogLevel::Info, "vfx", "Particle preview started");
     return JNI_TRUE;
 }
 
@@ -1449,7 +1487,10 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     cinematic::Project parsed;
     const bool loaded = parsed.load(path);
     env->ReleaseStringUTFChars(directory, path);
-    if (!loaded) return JNI_FALSE;
+    if (!loaded) {
+        logMessage(cinematic::LogLevel::Error, "project", "Project load failed");
+        return JNI_FALSE;
+    }
 
     clearVfxEntities(false);
     vfxMeshId = 0;
@@ -1516,6 +1557,7 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
             }
         }
     }
+    logMessage(cinematic::LogLevel::Info, "project", "Project loaded successfully");
     return JNI_TRUE;
 }
 
@@ -1554,9 +1596,15 @@ Java_com_cinematic_engine_NativeBridge_importObjMesh(
 
     cinematic::Mesh mesh;
     std::string error;
-    if (!cinematic::importWavefrontObj(source, name, mesh, &error))
+    if (!cinematic::importWavefrontObj(source, name, mesh, &error)) {
+        logMessage(cinematic::LogLevel::Error, "asset",
+            "OBJ import rejected: " + error);
         return JNI_FALSE;
-    return addObject(std::move(mesh), name) ? JNI_TRUE : JNI_FALSE;
+    }
+    const bool imported = addObject(std::move(mesh), name);
+    logMessage(imported ? cinematic::LogLevel::Info : cinematic::LogLevel::Error,
+        "asset", imported ? "OBJ mesh imported: " + name : "OBJ mesh upload failed: " + name);
+    return imported ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -1569,8 +1617,13 @@ Java_com_cinematic_engine_NativeBridge_exportSelectedObj(JNIEnv* env, jclass) {
 
     std::string result;
     std::string error;
-    if (!cinematic::exportWavefrontObj(*mesh, result, &error))
+    if (!cinematic::exportWavefrontObj(*mesh, result, &error)) {
+        logMessage(cinematic::LogLevel::Error, "asset",
+            "OBJ export failed: " + error);
         return env->NewStringUTF("");
+    }
+    logMessage(cinematic::LogLevel::Info, "asset",
+        "Exported selected mesh as OBJ");
     return env->NewStringUTF(result.c_str());
 }
 
@@ -1624,5 +1677,28 @@ Java_com_cinematic_engine_NativeBridge_setRigBoneRotation(
     command.undo = [index, before, generation]() {
         return applyRigBoneRotationSnapshot(index, before, generation);
     };
-    return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
+    const bool applied = sceneEditor.execute(std::move(command));
+    logMessage(applied ? cinematic::LogLevel::Info : cinematic::LogLevel::Error,
+        "rig", applied ? "Bone rotation applied" : "Bone rotation failed");
+    return applied ? JNI_TRUE : JNI_FALSE;
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getConsoleLog(JNIEnv* env, jclass) {
+    const auto entries = diagnostics.snapshot();
+    if (entries.empty()) return env->NewStringUTF("No diagnostic events yet.\n");
+    std::ostringstream output;
+    for (const auto& entry : entries) {
+        output << "#" << entry.sequence << " "
+               << logLevelName(entry.level) << " ["
+               << entry.category << "] " << entry.message << "\n";
+    }
+    const std::string result = output.str();
+    return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_cinematic_engine_NativeBridge_clearConsoleLog(JNIEnv*, jclass) {
+    diagnostics.clear();
 }

@@ -604,7 +604,7 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 java.util.ArrayList<String> rows = new java.util.ArrayList<>();
-                for (String row : encoded.split("\\n")) {
+                for (String row : encoded.split("\n")) {
                     String[] fields = row.split("\\|", 6);
                     if (fields.length == 6)
                         rows.add(fields[0] + "  " + fields[2] +
@@ -619,7 +619,7 @@ public final class MainActivity extends Activity {
                 new AlertDialog.Builder(this)
                     .setTitle("SKELETON RIG • " + labels.length + " BONES")
                     .setItems(labels, (dialog, which) -> {
-                        String[] fields = encoded.split("\\n")[which].split("\\|", 6);
+                        String[] fields = encoded.split("\n")[which].split("\\|", 6);
                         if (fields.length != 6) return;
                         editRigBone(Integer.parseInt(fields[0]),
                             Float.parseFloat(fields[3]),
@@ -826,6 +826,7 @@ public final class MainActivity extends Activity {
             final String properties = NativeBridge.getSelectedProperties();
             final String hierarchy = NativeBridge.getSceneHierarchy();
             final String assets = NativeBridge.getAssetList();
+            final String logs = NativeBridge.getConsoleLog();
             final float frame = NativeBridge.getTimelineFrame();
             runOnUiThread(() -> {
                 int objects = hierarchy == null || hierarchy.isEmpty()
@@ -838,10 +839,22 @@ public final class MainActivity extends Activity {
                     + "\nScene nodes: " + objects
                     + "\nMesh assets: " + meshAssets
                     + "\nTimeline frame: " + Math.round(frame)
-                    + "\n\nSELECTED OBJECT\n" + properties;
+                    + "\n\nSELECTED OBJECT\n" + properties
+                    + "\n\nNATIVE DIAGNOSTICS\n" + logs;
+                ScrollView scroll = new ScrollView(this);
+                TextView output = label(report, 11, TEXT);
+                output.setTypeface(Typeface.MONOSPACE);
+                output.setTextIsSelectable(true);
+                output.setPadding(dp(12), dp(10), dp(12), dp(10));
+                scroll.addView(output, new ScrollView.LayoutParams(-1, -2));
                 new AlertDialog.Builder(this)
                     .setTitle("ENGINE CONSOLE")
-                    .setMessage(report)
+                    .setView(scroll)
+                    .setNeutralButton("CLEAR LOG", (dialog, which) -> {
+                        if (view != null)
+                            view.queueEvent(() -> NativeBridge.clearConsoleLog());
+                        showConsole();
+                    })
                     .setPositiveButton("CLOSE", null)
                     .show();
             });
@@ -886,7 +899,7 @@ public final class MainActivity extends Activity {
                 if (assets == null || assets.isEmpty()) {
                     content.append("No mesh assets in this project.");
                 } else {
-                    for (String row : assets.split("\\n")) {
+                    for (String row : assets.split("\n")) {
                         String[] fields = row.split("\\|", 4);
                         if (fields.length == 4)
                             content.append(fields[1]).append("\n")
@@ -1325,7 +1338,7 @@ public final class MainActivity extends Activity {
                 return;
             }
 
-            for (String row : hierarchy.split("\\n")) {
+            for (String row : hierarchy.split("\n")) {
                 String[] fields = row.split("\\|", 4);
                 if (fields.length < 4) continue;
 
