@@ -1,3 +1,40 @@
 #include "cinematic/viewport_controller.hpp"
+
+#include <cmath>
+#include <cstdlib>
 #include <iostream>
-int main(){cinematic::Camera camera;cinematic::ViewportController viewport;auto vp=viewport.viewProjection(camera,16.0f/9.0f);std::cout<<"CINEMATIC viewport controller ready\nInitial camera distance: "<<viewport.distance<<"\n";viewport.orbit(120,-40);viewport.zoom(1.25f);std::cout<<"Touch input simulation passed; distance: "<<viewport.distance<<"\nMatrix[0]: "<<vp.v[0]<<"\n";return 0;}
+
+static void check(bool condition, const char* message) {
+    if (!condition) {
+        std::cerr << "FAILED: " << message << '\n';
+        std::exit(1);
+    }
+}
+
+int main() {
+    cinematic::Camera camera;
+    cinematic::ViewportController viewport;
+    const auto initial = viewport.viewProjection(camera, 16.0f / 9.0f);
+    check(std::isfinite(initial.v[0]), "initial view projection matrix");
+
+    const cinematic::ViewPreset presets[] = {
+        cinematic::ViewPreset::Front, cinematic::ViewPreset::Back,
+        cinematic::ViewPreset::Left, cinematic::ViewPreset::Right,
+        cinematic::ViewPreset::Top, cinematic::ViewPreset::Bottom
+    };
+    for (const auto preset : presets) {
+        check(viewport.setPreset(preset), "camera view preset accepted");
+        const auto matrix = viewport.viewProjection(camera, 16.0f / 9.0f);
+        for (float value : matrix.v)
+            check(std::isfinite(value), "preset view projection remains finite");
+    }
+
+    viewport.orbit(120.0f, -40.0f);
+    viewport.zoom(1.25f);
+    check(viewport.distance >= viewport.minDistance &&
+          viewport.distance <= viewport.maxDistance,
+          "camera zoom remains within distance limits");
+
+    std::cout << "CINEMATIC viewport presets and touch controls passed\n";
+    return 0;
+}
