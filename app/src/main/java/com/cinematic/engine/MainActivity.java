@@ -1029,9 +1029,12 @@ public final class MainActivity extends Activity {
                     EditText input = new EditText(this);
                     input.setSingleLine(true);
                     input.setTextColor(TEXT);
-                    input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
-                        android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL |
-                        android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+                    input.setInputType(i == 4
+                        ? android.text.InputType.TYPE_CLASS_NUMBER |
+                            android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                        : android.text.InputType.TYPE_CLASS_NUMBER |
+                            android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL |
+                            android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
                     input.setText(values[i]);
                     fields[i] = input;
                     content.addView(input, new LinearLayout.LayoutParams(-1, dp(40)));
