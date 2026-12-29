@@ -811,13 +811,13 @@ public final class MainActivity extends Activity {
                                     NativeBridge.editSelected(dx * 0.01f, -dy * 0.01f, 0.0f);
                                 } else if (activeMode == 1) {
                                     NativeBridge.editSelected(dy * 0.01f, dx * 0.01f, 0.0f);
-                                } else {
+                                } else if (activeMode == 2) {
                                     float amount = (dx - dy) * 0.005f;
                                     NativeBridge.editSelected(amount, amount, amount);
-                                }
-                                if (activeMode == 4)
+                                } else if (activeMode == 4) {
                                     NativeBridge.moveMeshSelection(
                                         dx * 0.01f, -dy * 0.01f, 0.0f);
+                                }
                                 refreshPropertiesOnGlThread();
                             });
                         }
