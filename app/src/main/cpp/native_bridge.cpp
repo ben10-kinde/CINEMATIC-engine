@@ -664,6 +664,16 @@ Java_com_cinematic_engine_NativeBridge_setCameraLens(
     return JNI_TRUE;
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getCameraLens(JNIEnv* env, jclass) {
+    std::ostringstream output;
+    output << camera.verticalFovRadians * 57.29577951308232f << "|"
+           << camera.nearPlane << "|" << camera.farPlane << "|"
+           << camera.orthographicHeight;
+    const std::string values = output.str();
+    return env->NewStringUTF(values.c_str());
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_orbit(
     JNIEnv*, jclass, jfloat dx, jfloat dy) {
