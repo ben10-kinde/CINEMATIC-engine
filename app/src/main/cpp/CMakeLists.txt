@@ -3,37 +3,56 @@ project(cinematic_android LANGUAGES CXX)
 
 set(CINEMATIC_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../..")
 
+# Build the same complete engine source set used by the portable CMake project.
+# Keeping this list explicit makes Android CI catch platform-integration regressions.
 add_library(cinematic_android SHARED
     native_bridge.cpp
-
     ${CINEMATIC_ROOT}/platform/android/gles_renderer.cpp
-
-    ${CINEMATIC_ROOT}/engine/src/scene.cpp
-    ${CINEMATIC_ROOT}/engine/src/camera.cpp
-    ${CINEMATIC_ROOT}/engine/src/viewport_controller.cpp
-    ${CINEMATIC_ROOT}/engine/src/material.cpp
-    ${CINEMATIC_ROOT}/engine/src/asset.cpp
+    ${CINEMATIC_ROOT}/engine/src/advanced_simulation.cpp
+    ${CINEMATIC_ROOT}/engine/src/ai_creation.cpp
     ${CINEMATIC_ROOT}/engine/src/animation.cpp
-    ${CINEMATIC_ROOT}/engine/src/skinning.cpp
-    ${CINEMATIC_ROOT}/engine/src/mesh.cpp
-    ${CINEMATIC_ROOT}/engine/src/project.cpp
-    ${CINEMATIC_ROOT}/engine/src/render_queue.cpp
-    ${CINEMATIC_ROOT}/engine/src/scene_renderer.cpp
-    ${CINEMATIC_ROOT}/engine/src/raycast.cpp
-    ${CINEMATIC_ROOT}/engine/src/transform_gizmo.cpp
-    ${CINEMATIC_ROOT}/engine/src/transform_constraints.cpp
-
-    ${CINEMATIC_ROOT}/engine/src/editor_history.cpp
-    ${CINEMATIC_ROOT}/engine/src/editor_selection.cpp
+    ${CINEMATIC_ROOT}/engine/src/asset.cpp
+    ${CINEMATIC_ROOT}/engine/src/asset_pipeline.cpp
+    ${CINEMATIC_ROOT}/engine/src/audio_system.cpp
+    ${CINEMATIC_ROOT}/engine/src/camera.cpp
+    ${CINEMATIC_ROOT}/engine/src/camera_system.cpp
+    ${CINEMATIC_ROOT}/engine/src/editor_action_batch.cpp
     ${CINEMATIC_ROOT}/engine/src/editor_batch.cpp
     ${CINEMATIC_ROOT}/engine/src/editor_group_transform.cpp
-    ${CINEMATIC_ROOT}/engine/src/scene_hierarchy.cpp
-    ${CINEMATIC_ROOT}/engine/src/scene_editor.cpp
-    ${CINEMATIC_ROOT}/engine/src/editor_action_batch.cpp
+    ${CINEMATIC_ROOT}/engine/src/editor_history.cpp
+    ${CINEMATIC_ROOT}/engine/src/editor_selection.cpp
     ${CINEMATIC_ROOT}/engine/src/editor_session.cpp
-    ${CINEMATIC_ROOT}/engine/src/scene_editor_bridge.cpp
-    ${CINEMATIC_ROOT}/engine/src/timeline.cpp
+    ${CINEMATIC_ROOT}/engine/src/geometry_system.cpp
+    ${CINEMATIC_ROOT}/engine/src/gpu_resources.cpp
+    ${CINEMATIC_ROOT}/engine/src/graphics_foundation.cpp
+    ${CINEMATIC_ROOT}/engine/src/input_system.cpp
+    ${CINEMATIC_ROOT}/engine/src/material.cpp
+    ${CINEMATIC_ROOT}/engine/src/mesh.cpp
+    ${CINEMATIC_ROOT}/engine/src/mesh_operations.cpp
+    ${CINEMATIC_ROOT}/engine/src/node_graph.cpp
+    ${CINEMATIC_ROOT}/engine/src/physics.cpp
+    ${CINEMATIC_ROOT}/engine/src/project.cpp
+    ${CINEMATIC_ROOT}/engine/src/project_package.cpp
     ${CINEMATIC_ROOT}/engine/src/properties_inspector.cpp
+    ${CINEMATIC_ROOT}/engine/src/raycast.cpp
+    ${CINEMATIC_ROOT}/engine/src/render_graph.cpp
+    ${CINEMATIC_ROOT}/engine/src/render_queue.cpp
+    ${CINEMATIC_ROOT}/engine/src/resource_manager.cpp
+    ${CINEMATIC_ROOT}/engine/src/scene.cpp
+    ${CINEMATIC_ROOT}/engine/src/scene_editor.cpp
+    ${CINEMATIC_ROOT}/engine/src/scene_editor_bridge.cpp
+    ${CINEMATIC_ROOT}/engine/src/scene_hierarchy.cpp
+    ${CINEMATIC_ROOT}/engine/src/scene_renderer.cpp
+    ${CINEMATIC_ROOT}/engine/src/scripting_system.cpp
+    ${CINEMATIC_ROOT}/engine/src/skinning.cpp
+    ${CINEMATIC_ROOT}/engine/src/timeline.cpp
+    ${CINEMATIC_ROOT}/engine/src/timeline_system.cpp
+    ${CINEMATIC_ROOT}/engine/src/transform_constraints.cpp
+    ${CINEMATIC_ROOT}/engine/src/transform_gizmo.cpp
+    ${CINEMATIC_ROOT}/engine/src/ui_system.cpp
+    ${CINEMATIC_ROOT}/engine/src/viewport_controller.cpp
+    ${CINEMATIC_ROOT}/engine/src/workspace.cpp
+    ${CINEMATIC_ROOT}/engine/src/world_fx.cpp
 )
 
 target_include_directories(cinematic_android PRIVATE
