@@ -191,9 +191,12 @@ public final class MainActivity extends Activity {
         quick.addView(quickActions, new LinearLayout.LayoutParams(0, dp(32), 1));
         panel.addView(quick);
         panel.addView(section("CREATION TOOLS"));
-        Button character = actionButton("CREATE CHARACTER", true);
+        Button character = actionButton("CREATE RIGGED CHARACTER", true);
         character.setOnClickListener(v -> runNative(() -> NativeBridge.createCharacter()));
         panel.addView(character);
+        Button rigEditor = actionButton("OPEN RIG EDITOR", false);
+        rigEditor.setOnClickListener(v -> showRigEditor());
+        panel.addView(rigEditor);
         Button environment = actionButton("GENERATE TERRAIN", true);
         environment.setOnClickListener(v -> runNative(() -> NativeBridge.createEnvironment()));
         panel.addView(environment);
@@ -497,6 +500,95 @@ public final class MainActivity extends Activity {
             case "SUBDIV": runNative(() -> NativeBridge.subdivideSelectedMesh()); return;
         }
         refreshProperties();
+    }
+
+    private void showRigEditor() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String encoded = NativeBridge.getRigHierarchy();
+            runOnUiThread(() -> {
+                if (encoded == null || encoded.isEmpty()) {
+                    Toast.makeText(this,
+                        "Select a character created with CREATE RIGGED CHARACTER",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+                java.util.ArrayList<String> rows = new java.util.ArrayList<>();
+                for (String row : encoded.split("\\n")) {
+                    String[] fields = row.split("\\|", 6);
+                    if (fields.length == 6)
+                        rows.add(fields[0] + "  " + fields[2] +
+                            "  (parent " + fields[1] + ")");
+                }
+                if (rows.isEmpty()) {
+                    Toast.makeText(this, "Rig data is unavailable",
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String[] labels = rows.toArray(new String[0]);
+                new AlertDialog.Builder(this)
+                    .setTitle("SKELETON RIG • " + labels.length + " BONES")
+                    .setItems(labels, (dialog, which) -> {
+                        String[] fields = encoded.split("\\n")[which].split("\\|", 6);
+                        if (fields.length != 6) return;
+                        editRigBone(Integer.parseInt(fields[0]),
+                            Float.parseFloat(fields[3]),
+                            Float.parseFloat(fields[4]),
+                            Float.parseFloat(fields[5]));
+                    })
+                    .setPositiveButton("CLOSE", null)
+                    .show();
+            });
+        });
+    }
+
+    private void editRigBone(int boneIndex, float rx, float ry, float rz) {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(8), dp(14), dp(4));
+        EditText[] fields = new EditText[3];
+        String[] axes = {"ROTATION X (radians)", "ROTATION Y (radians)",
+            "ROTATION Z (radians)"};
+        float[] values = {rx, ry, rz};
+        for (int i = 0; i < fields.length; i++) {
+            content.addView(label(axes[i], 10, MUTED));
+            EditText input = new EditText(this);
+            input.setSingleLine(true);
+            input.setTextColor(TEXT);
+            input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL |
+                android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+            input.setText(Float.toString(values[i]));
+            fields[i] = input;
+            content.addView(input, new LinearLayout.LayoutParams(-1, dp(42)));
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("EDIT BONE ROTATION")
+            .setView(content)
+            .setNegativeButton("CANCEL", null)
+            .setNeutralButton("RESET", (dialog, which) -> applyRigRotation(boneIndex, 0, 0, 0))
+            .setPositiveButton("APPLY", (dialog, which) -> {
+                try {
+                    applyRigRotation(boneIndex,
+                        Float.parseFloat(fields[0].getText().toString().trim()),
+                        Float.parseFloat(fields[1].getText().toString().trim()),
+                        Float.parseFloat(fields[2].getText().toString().trim()));
+                } catch (NumberFormatException error) {
+                    Toast.makeText(this, "Enter valid rotation values",
+                        Toast.LENGTH_SHORT).show();
+                }
+            })
+            .show();
+    }
+
+    private void applyRigRotation(int boneIndex, float x, float y, float z) {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final boolean applied = NativeBridge.setRigBoneRotation(boneIndex, x, y, z);
+            refreshPropertiesOnGlThread();
+            if (!applied) runOnUiThread(() -> Toast.makeText(this,
+                "Bone rotation could not be applied", Toast.LENGTH_SHORT).show());
+        });
     }
 
     private void showTransformEditor() {
