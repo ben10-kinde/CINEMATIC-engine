@@ -61,6 +61,8 @@ static std::vector<cinematic::Transform> activeRigPose;
 static cinematic::MeshAssetId activeRigMeshId = 0;
 static cinematic::EntityId activeRigEntity = 0;
 static std::uint64_t activeRigGeneration = 0;
+static cinematic::AnimationClip activeRigClip;
+static bool applyRigAnimationFrame(float frame);
 
 
 
@@ -309,6 +311,7 @@ static bool createDefaultScene() {
     activeRigPose.clear();
     activeRigMeshId = 0;
     activeRigEntity = 0;
+    activeRigClip = cinematic::AnimationClip{};
     ++activeRigGeneration;
     vfxEntities.clear();
     vfxEmitter.clear();
@@ -1083,7 +1086,7 @@ Java_com_cinematic_engine_NativeBridge_seekTimeline(
 
     transformTimeline.seek(frame);
     transformTimeline.evaluate(scene);
-    return JNI_TRUE;
+    return applyRigAnimationFrame(frame) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -1106,7 +1109,11 @@ Java_com_cinematic_engine_NativeBridge_advanceTimeline(
         return transformTimeline.currentFrame();
 
     transformTimeline.advance(deltaSeconds, scene);
-    return transformTimeline.currentFrame();
+    const float frame = transformTimeline.currentFrame();
+    if (!applyRigAnimationFrame(frame))
+        logMessage(cinematic::LogLevel::Warning, "animation",
+            "Could not apply rig animation pose");
+    return frame;
 }
 
 extern "C" JNIEXPORT jfloat JNICALL
@@ -1290,6 +1297,8 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     activeRigBindMesh = *stored;
     activeRigMeshId = node->meshAsset;
     activeRigEntity = selectedEntity;
+    activeRigClip = cinematic::AnimationClip{};
+    activeRigClip.name = "Hero Animation";
     ++activeRigGeneration;
     activeRigPose.clear();
     for (const auto& bone : activeRig.bones)
@@ -1413,6 +1422,8 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
         project.skeletons.push_back(activeRig);
         // Persist the bind mesh and skin weights; transient preview pose resets on reload.
         rigReady = project.meshes.update(activeRigMeshId, activeRigBindMesh);
+        if (!activeRigClip.tracks.empty())
+            project.animations.push_back(activeRigClip);
     }
     const bool saved = rigReady && project.save(path);
     env->ReleaseStringUTFChars(directory, path);
@@ -1515,11 +1526,14 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     activeRigPose.clear();
     activeRigMeshId = 0;
     activeRigEntity = 0;
+    activeRigClip = cinematic::AnimationClip{};
     ++activeRigGeneration;
     meshLibrary = std::move(parsed.meshes);
     materialLibrary = std::move(parsed.materials);
     defaultMaterial = materialLibrary.all().empty() ? 0 : materialLibrary.all().front().id;
 
+    if (!parsed.animations.empty())
+        activeRigClip = parsed.animations.front();
     if (!parsed.skeletons.empty()) {
         activeRig = parsed.skeletons.front();
         ++activeRigGeneration;
