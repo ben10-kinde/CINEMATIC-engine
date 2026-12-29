@@ -20,6 +20,7 @@ final class NativeBridge {
     static native boolean createCharacter();
     static native boolean createEnvironment();
     static native String getSceneHierarchy();
+    static native boolean saveProject(String directory);
     static native boolean duplicateSelected();
     static native boolean deleteSelected();
     static native boolean selectNext();
