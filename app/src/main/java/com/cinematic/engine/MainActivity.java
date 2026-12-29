@@ -166,7 +166,20 @@ public final class MainActivity extends Activity {
         Button environment = actionButton("GENERATE TERRAIN", true);
         environment.setOnClickListener(v -> runNative(() -> NativeBridge.createEnvironment()));
         panel.addView(environment);
-        addUnavailable(panel, "ADD LIGHT");
+        panel.addView(section("LIGHTING"));
+        panel.addView(label("Directional light intensity", 10, MUTED));
+        SeekBar lightIntensity = new SeekBar(this);
+        lightIntensity.setMax(300);
+        lightIntensity.setProgress(120);
+        lightIntensity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                if (fromUser && view != null)
+                    view.queueEvent(() -> NativeBridge.setLightingIntensity(progress / 100.0f));
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        panel.addView(lightIntensity, new LinearLayout.LayoutParams(-1, dp(32)));
         addUnavailable(panel, "ADD VFX");
         panel.addView(section("PROJECT"));
         Button saveProject = actionButton("SAVE PROJECT", true);
