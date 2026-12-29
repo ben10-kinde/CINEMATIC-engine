@@ -73,6 +73,7 @@ public final class MainActivity extends Activity {
         root.addView(buildTimeline(), new LinearLayout.LayoutParams(-1, dp(112)));
         root.addView(buildBottomNavigation(), new LinearLayout.LayoutParams(-1, dp(34)));
         setContentView(root);
+        view.postDelayed(this::refreshProperties, 700);
     }
 
     private View buildHeader() {
@@ -168,7 +169,10 @@ public final class MainActivity extends Activity {
         addUnavailable(panel, "ADD LIGHT");
         addUnavailable(panel, "ADD VFX");
         panel.addView(section("PROJECT"));
-        addUnavailable(panel, "SAVE / LOAD PROJECT");
+        Button saveProject = actionButton("SAVE PROJECT", true);
+        saveProject.setOnClickListener(v -> saveProject());
+        panel.addView(saveProject);
+        addUnavailable(panel, "LOAD PROJECT");
         addUnavailable(panel, "BUILD ANDROID APK");
         addUnavailable(panel, "EXPORT");
         return panel;
@@ -347,6 +351,17 @@ public final class MainActivity extends Activity {
             case "SUBDIV": runNative(() -> NativeBridge.subdivideSelectedMesh()); return;
         }
         refreshProperties();
+    }
+
+    private void saveProject() {
+        if (view == null) return;
+        final String directory = getFilesDir().getAbsolutePath() + "/CINEMATIC_Project";
+        view.queueEvent(() -> {
+            final boolean saved = NativeBridge.saveProject(directory);
+            runOnUiThread(() -> Toast.makeText(this,
+                saved ? "Project saved successfully" : "Project save failed",
+                Toast.LENGTH_SHORT).show());
+        });
     }
 
     private void createPrimitive(int type) {
