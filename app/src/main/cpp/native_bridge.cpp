@@ -23,6 +23,8 @@
 #include "cinematic/project.hpp"
 #include "cinematic/obj_importer.hpp"
 #include "cinematic/diagnostics.hpp"
+#include "cinematic/advanced_simulation.hpp"
+#include "cinematic/skinning.hpp"
 
 static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
@@ -1657,6 +1659,22 @@ static bool applyRigBoneRotationSnapshot(std::size_t boneIndex,
     return applyMeshSnapshot(activeRigMeshId, deformed);
 }
 
+static bool applyRigBonePairSnapshot(
+    std::size_t firstIndex, const cinematic::Vec3& firstRotation,
+    std::size_t secondIndex, const cinematic::Vec3& secondRotation,
+    std::uint64_t generation) {
+    if (generation != activeRigGeneration || !scene.find(activeRigEntity) ||
+        firstIndex >= activeRigPose.size() || secondIndex >= activeRigPose.size())
+        return false;
+    activeRigPose[firstIndex].rotationEuler = firstRotation;
+    activeRigPose[secondIndex].rotationEuler = secondRotation;
+    cinematic::Mesh deformed;
+    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig,
+                                  activeRigPose, deformed))
+        return false;
+    return applyMeshSnapshot(activeRigMeshId, deformed);
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_setRigBoneRotation(
     JNIEnv*, jclass, jint boneIndex, jfloat x, jfloat y, jfloat z) {
@@ -1701,4 +1719,96 @@ Java_com_cinematic_engine_NativeBridge_getConsoleLog(JNIEnv* env, jclass) {
 extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_clearConsoleLog(JNIEnv*, jclass) {
     diagnostics.clear();
+}
+
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_solveRigTwoBoneIK(
+    JNIEnv*, jclass, jint rootBone, jint jointBone, jint endBone,
+    jfloat targetX, jfloat targetY, jfloat targetZ, jboolean bendPositive) {
+    if (!ready || !activeRigEntity || activeRigEntity != selectedEntity ||
+        rootBone < 0 || jointBone < 0 || endBone < 0 ||
+        !std::isfinite(targetX) || !std::isfinite(targetY) ||
+        !std::isfinite(targetZ))
+        return JNI_FALSE;
+
+    const auto rootIndex = static_cast<std::size_t>(rootBone);
+    const auto jointIndex = static_cast<std::size_t>(jointBone);
+    const auto endIndex = static_cast<std::size_t>(endBone);
+    if (rootIndex >= activeRig.bones.size() ||
+        jointIndex >= activeRig.bones.size() ||
+        endIndex >= activeRig.bones.size() ||
+        activeRig.bones[jointIndex].parent != rootBone ||
+        activeRig.bones[endIndex].parent != jointBone)
+        return JNI_FALSE;
+
+    std::vector<cinematic::Mat4> global;
+    if (!cinematic::buildGlobalBoneMatrices(activeRig, activeRigPose, global))
+        return JNI_FALSE;
+    const cinematic::Vec3 rootPosition =
+        cinematic::transformPoint(global[rootIndex], {});
+    const cinematic::Vec3 target{targetX, targetY, targetZ};
+    if (std::fabs(target.z - rootPosition.z) > 1e-4f)
+        return JNI_FALSE;
+
+    float parentAngle = 0.0f;
+    int parent = activeRig.bones[rootIndex].parent;
+    while (parent >= 0) {
+        const auto& rotation = activeRigPose[static_cast<std::size_t>(parent)].rotationEuler;
+        if (std::fabs(rotation.x) > 1e-4f || std::fabs(rotation.y) > 1e-4f)
+            return JNI_FALSE;
+        parentAngle += rotation.z;
+        parent = activeRig.bones[static_cast<std::size_t>(parent)].parent;
+    }
+
+    const auto& rootRotation = activeRigPose[rootIndex].rotationEuler;
+    const auto& jointRotation = activeRigPose[jointIndex].rotationEuler;
+    if (std::fabs(rootRotation.x) > 1e-4f || std::fabs(rootRotation.y) > 1e-4f ||
+        std::fabs(jointRotation.x) > 1e-4f || std::fabs(jointRotation.y) > 1e-4f)
+        return JNI_FALSE;
+
+    const auto& firstOffset = activeRig.bones[jointIndex].bindLocal.position;
+    const auto& secondOffset = activeRig.bones[endIndex].bindLocal.position;
+    const float firstLength = cinematic::length(firstOffset);
+    const float secondLength = cinematic::length(secondOffset);
+    if (firstLength <= 1e-5f || secondLength <= 1e-5f)
+        return JNI_FALSE;
+
+    const auto solved = cinematic::simulation::TwoBoneIK::solve(
+        rootPosition, target, firstLength, secondLength, bendPositive == JNI_TRUE);
+    if (!solved.reachable) {
+        logMessage(cinematic::LogLevel::Warning, "ik",
+            "Two-bone IK target is outside the arm reach");
+        return JNI_FALSE;
+    }
+
+    const float firstBaseAngle = std::atan2(firstOffset.y, firstOffset.x);
+    const float secondBaseAngle = std::atan2(secondOffset.y, secondOffset.x);
+    const float firstTargetAngle = std::atan2(
+        solved.joint.y - rootPosition.y, solved.joint.x - rootPosition.x);
+    const float secondTargetAngle = std::atan2(
+        solved.end.y - solved.joint.y, solved.end.x - solved.joint.x);
+
+    cinematic::Vec3 firstAfter = rootRotation;
+    cinematic::Vec3 secondAfter = jointRotation;
+    firstAfter.z = firstTargetAngle - parentAngle - firstBaseAngle;
+    secondAfter.z = secondTargetAngle - parentAngle - firstAfter.z - secondBaseAngle;
+    const cinematic::Vec3 firstBefore = rootRotation;
+    const cinematic::Vec3 secondBefore = jointRotation;
+    const std::uint64_t generation = activeRigGeneration;
+
+    cinematic::EditorCommand command;
+    command.label = "Solve two-bone arm IK";
+    command.redo = [rootIndex, firstAfter, jointIndex, secondAfter, generation]() {
+        return applyRigBonePairSnapshot(rootIndex, firstAfter,
+                                        jointIndex, secondAfter, generation);
+    };
+    command.undo = [rootIndex, firstBefore, jointIndex, secondBefore, generation]() {
+        return applyRigBonePairSnapshot(rootIndex, firstBefore,
+                                        jointIndex, secondBefore, generation);
+    };
+    const bool applied = sceneEditor.execute(std::move(command));
+    logMessage(applied ? cinematic::LogLevel::Info : cinematic::LogLevel::Error,
+        "ik", applied ? "Two-bone arm IK solved" : "Two-bone arm IK failed");
+    return applied ? JNI_TRUE : JNI_FALSE;
 }
