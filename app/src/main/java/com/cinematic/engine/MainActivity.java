@@ -1,6 +1,8 @@
 package com.cinematic.engine;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Handler;
@@ -22,6 +24,13 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
 public final class MainActivity extends Activity {
     private static final int BG = 0xFF101722;
     private static final int PANEL = 0xFF192433;
@@ -29,6 +38,7 @@ public final class MainActivity extends Activity {
     private static final int BLUE = 0xFF2678D8;
     private static final int TEXT = 0xFFE7EEF8;
     private static final int MUTED = 0xFF9AAABD;
+    private static final int REQUEST_EXPORT_PROJECT = 4101;
 
     private EngineView view;
     private TextView status;
@@ -231,7 +241,9 @@ public final class MainActivity extends Activity {
         Button loadProject = actionButton("LOAD PROJECT", false);
         loadProject.setOnClickListener(v -> loadProject());
         panel.addView(loadProject);
-        addUnavailable(panel, "EXPORT");
+        Button exportProject = actionButton("EXPORT PROJECT ZIP", false);
+        exportProject.setOnClickListener(v -> startProjectExport());
+        panel.addView(exportProject);
         return panel;
     }
 
@@ -663,6 +675,78 @@ public final class MainActivity extends Activity {
                 loaded ? "Project loaded successfully" : "Project load failed",
                 Toast.LENGTH_SHORT).show());
         });
+    }
+
+    private void startProjectExport() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE, "CINEMATIC_Project.zip");
+        startActivityForResult(intent, REQUEST_EXPORT_PROJECT);
+    }
+
+    @Override protected void onActivityResult(
+        int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_EXPORT_PROJECT ||
+            resultCode != RESULT_OK || data == null || data.getData() == null)
+            return;
+
+        final Uri destination = data.getData();
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final boolean saved = NativeBridge.saveProject(
+                getFilesDir().getAbsolutePath() + "/CINEMATIC_Project");
+            runOnUiThread(() -> {
+                if (!saved) {
+                    Toast.makeText(this, "Project preparation failed",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+                new Thread(() -> writeProjectZip(destination),
+                    "CINEMATIC-project-export").start();
+            });
+        });
+    }
+
+    private void writeProjectZip(Uri destination) {
+        File root = new File(getFilesDir(), "CINEMATIC_Project");
+        try (OutputStream output = getContentResolver().openOutputStream(destination);
+             ZipOutputStream zip = output == null ? null : new ZipOutputStream(output)) {
+            if (zip == null) throw new IOException("Could not open export destination");
+            addDirectoryToZip(root, root, zip);
+            zip.finish();
+            runOnUiThread(() -> Toast.makeText(this,
+                "Project ZIP exported successfully", Toast.LENGTH_LONG).show());
+        } catch (IOException error) {
+            runOnUiThread(() -> Toast.makeText(this,
+                "Project export failed: " + error.getMessage(),
+                Toast.LENGTH_LONG).show());
+        }
+    }
+
+    private void addDirectoryToZip(
+        File root, File current, ZipOutputStream zip) throws IOException {
+        File[] children = current.listFiles();
+        if (children == null) throw new IOException("Could not read project data");
+        for (File child : children) {
+            if (child.isDirectory()) {
+                addDirectoryToZip(root, child, zip);
+                continue;
+            }
+            String rootPath = root.getAbsolutePath();
+            String entryName = child.getAbsolutePath()
+                .substring(rootPath.length() + 1)
+                .replace(File.separatorChar, '/');
+            zip.putNextEntry(new ZipEntry(entryName));
+            try (FileInputStream input = new FileInputStream(child)) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1)
+                    zip.write(buffer, 0, count);
+            }
+            zip.closeEntry();
+        }
     }
 
     private void saveProject() {
