@@ -26,6 +26,8 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.zip.ZipEntry;
@@ -39,6 +41,8 @@ public final class MainActivity extends Activity {
     private static final int TEXT = 0xFFE7EEF8;
     private static final int MUTED = 0xFF9AAABD;
     private static final int REQUEST_EXPORT_PROJECT = 4101;
+    private static final int REQUEST_IMPORT_OBJ = 4102;
+    private static final int MAX_OBJ_BYTES = 32 * 1024 * 1024;
 
     private EngineView view;
     private TextView status;
@@ -713,10 +717,56 @@ public final class MainActivity extends Activity {
                 new AlertDialog.Builder(this)
                     .setTitle("PROJECT ASSETS")
                     .setMessage(content.toString())
+                    .setNeutralButton("IMPORT OBJ", (dialog, which) -> startObjImport())
                     .setPositiveButton("CLOSE", null)
                     .show();
             });
         });
+    }
+
+    private void startObjImport() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,
+            new String[]{"model/obj", "text/plain", "application/octet-stream"});
+        startActivityForResult(intent, REQUEST_IMPORT_OBJ);
+    }
+
+    private void importObjFromUri(Uri source) {
+        new Thread(() -> {
+            String contents;
+            String name = source.getLastPathSegment();
+            if (name == null || name.trim().isEmpty()) name = "Imported OBJ";
+            try (InputStream input = getContentResolver().openInputStream(source);
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                if (input == null) throw new IOException("Could not open selected file");
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > MAX_OBJ_BYTES)
+                        throw new IOException("OBJ file exceeds the 32 MiB import limit");
+                    output.write(buffer, 0, count);
+                }
+                contents = new String(output.toByteArray(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            } catch (IOException error) {
+                runOnUiThread(() -> Toast.makeText(this,
+                    "OBJ import failed: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show());
+                return;
+            }
+            final String assetName = name;
+            if (view == null) return;
+            view.queueEvent(() -> {
+                final boolean imported = NativeBridge.importObjMesh(assetName, contents);
+                refreshStatusOnGlThread();
+                refreshPropertiesOnGlThread();
+                runOnUiThread(() -> Toast.makeText(this,
+                    imported ? "OBJ mesh imported" : "OBJ file contains no valid mesh",
+                    Toast.LENGTH_LONG).show());
+            });
+        }, "CINEMATIC-OBJ-import").start();
     }
 
     private void loadProject() {
@@ -747,9 +797,14 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(
         int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_EXPORT_PROJECT ||
-            resultCode != RESULT_OK || data == null || data.getData() == null)
+        if (resultCode != RESULT_OK || data == null || data.getData() == null)
             return;
+
+        if (requestCode == REQUEST_IMPORT_OBJ) {
+            importObjFromUri(data.getData());
+            return;
+        }
+        if (requestCode != REQUEST_EXPORT_PROJECT) return;
 
         final Uri destination = data.getData();
         if (view == null) return;
