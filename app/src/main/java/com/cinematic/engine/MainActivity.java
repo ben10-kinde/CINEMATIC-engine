@@ -60,6 +60,10 @@ public final class MainActivity extends Activity {
     private TextView projectionLabel;
     private int projectionMode = 0;
     private LinearLayout hierarchyContent;
+    private Button multiSelectButton;
+    private boolean multiSelectEnabled;
+    private final java.util.LinkedHashSet<Long> multiSelectedEntities =
+        new java.util.LinkedHashSet<>();
     private int mode = 3;
     private int meshSelectionMode = -1;
     private boolean timelinePlaying = false;
@@ -356,6 +360,29 @@ public final class MainActivity extends Activity {
         waiting.setPadding(dp(4), dp(4), dp(4), dp(4));
         hierarchyContent.addView(waiting);
         panel.addView(hierarchyContent);
+        LinearLayout selectionActions = new LinearLayout(this);
+        selectionActions.setOrientation(LinearLayout.HORIZONTAL);
+        multiSelectButton = actionButton("MULTI SELECT", false);
+        multiSelectButton.setOnClickListener(v -> {
+            multiSelectEnabled = !multiSelectEnabled;
+            if (!multiSelectEnabled) multiSelectedEntities.clear();
+            multiSelectButton.setText(multiSelectEnabled ? "MULTI SELECT: ON" :
+                "MULTI SELECT");
+        });
+        selectionActions.addView(multiSelectButton,
+            new LinearLayout.LayoutParams(0, dp(32), 1));
+        Button clearSelection = actionButton("CLEAR", false);
+        clearSelection.setOnClickListener(v -> {
+            multiSelectedEntities.clear();
+            if (view != null) view.queueEvent(() -> {
+                NativeBridge.clearSceneSelection();
+                refreshStatusOnGlThread();
+                refreshPropertiesOnGlThread();
+            });
+        });
+        selectionActions.addView(clearSelection,
+            new LinearLayout.LayoutParams(dp(54), dp(32)));
+        panel.addView(selectionActions);
         panel.addView(new View(this), new LinearLayout.LayoutParams(1, dp(5)));
         Button next = actionButton("SELECT NEXT OBJECT", true);
         next.setOnClickListener(v -> runNative(() -> NativeBridge.selectNext()));
@@ -1866,14 +1893,35 @@ public final class MainActivity extends Activity {
                 item.setTextSize(10);
                 item.setPadding(dp(parentId == 0 ? 5 : 14), 0, dp(3), 0);
                 item.setOnClickListener(v -> {
-                    view.queueEvent(() -> {
-                        final boolean selected = NativeBridge.selectSceneEntity(entityId);
-                        refreshStatusOnGlThread();
-                        refreshPropertiesOnGlThread();
-                        if (!selected) runOnUiThread(() ->
-                            Toast.makeText(this, "Could not select scene object",
-                                Toast.LENGTH_SHORT).show());
-                    });
+                    if (view == null) return;
+                    if (multiSelectEnabled) {
+                        if (!multiSelectedEntities.add(entityId))
+                            multiSelectedEntities.remove(entityId);
+                        final long[] selectedIds = new long[multiSelectedEntities.size()];
+                        int selectedIndex = 0;
+                        for (Long selectedId : multiSelectedEntities)
+                            selectedIds[selectedIndex++] = selectedId;
+                        view.queueEvent(() -> {
+                            final boolean selected = selectedIds.length == 0
+                                ? NativeBridge.clearSceneSelection()
+                                : NativeBridge.selectSceneEntities(selectedIds);
+                            refreshStatusOnGlThread();
+                            refreshPropertiesOnGlThread();
+                            if (!selected) runOnUiThread(() ->
+                                Toast.makeText(this, "Could not update scene selection",
+                                    Toast.LENGTH_SHORT).show());
+                        });
+                    } else {
+                        multiSelectedEntities.clear();
+                        view.queueEvent(() -> {
+                            final boolean selected = NativeBridge.selectSceneEntity(entityId);
+                            refreshStatusOnGlThread();
+                            refreshPropertiesOnGlThread();
+                            if (!selected) runOnUiThread(() ->
+                                Toast.makeText(this, "Could not select scene object",
+                                    Toast.LENGTH_SHORT).show());
+                        });
+                    }
                 });
                 item.setOnLongClickListener(v -> {
                     EditText nameInput = new EditText(this);
