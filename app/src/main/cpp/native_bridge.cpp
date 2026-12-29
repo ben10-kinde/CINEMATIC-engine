@@ -935,3 +935,37 @@ Java_com_cinematic_engine_NativeBridge_getSelectedProperties(
     const std::string value = output.str();
     return env->NewStringUTF(value.c_str());
 }
+
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_cinematic_engine_NativeBridge_getSelectedId(JNIEnv*, jclass) {
+    return static_cast<jlong>(selectedEntity);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_selectEntity(
+    JNIEnv*, jclass, jlong entityId) {
+    if (!ready || entityId <= 0)
+        return JNI_FALSE;
+    const auto id = static_cast<cinematic::EntityId>(entityId);
+    if (!scene.find(id) || !sceneEditorBridge.selectSceneEntity(id))
+        return JNI_FALSE;
+    selectedEntity = id;
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getSceneHierarchy(
+    JNIEnv* env, jclass) {
+    if (!ready)
+        return env->NewStringUTF("Scene not ready");
+    std::ostringstream output;
+    for (const auto& node : scene.nodes()) {
+        output << static_cast<unsigned long long>(node.id) << '\t'
+               << node.name << '\t'
+               << static_cast<int>(node.kind) << '\t'
+               << (node.id == selectedEntity ? 1 : 0) << '\n';
+    }
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
