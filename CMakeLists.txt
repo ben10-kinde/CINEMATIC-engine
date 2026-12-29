@@ -574,3 +574,72 @@ add_executable(cinematic_gpu_resources_demo
 target_link_libraries(cinematic_gpu_resources_demo
     PRIVATE cinematic_gpu_resources_foundation
 )
+
+
+# Run the portable regression demos through CTest instead of reporting an empty suite.
+include(CTest)
+if(BUILD_TESTING)
+    set(CINEMATIC_DEMO_TESTS
+        cinematic_viewport_demo
+        cinematic_scene_demo
+        cinematic_animation_demo
+        cinematic_skinning_demo
+        cinematic_mesh_demo
+        cinematic_character_rig_demo
+        cinematic_asset_scene_demo
+        cinematic_asset_persistence_demo
+        cinematic_identity_restore_demo
+        cinematic_project_roundtrip_demo
+        cinematic_render_queue_demo
+        cinematic_scene_render_frame_demo
+        cinematic_normal_matrix_demo
+        cinematic_raycast_demo
+        cinematic_transform_gizmo_demo
+        cinematic_transform_constraints_demo
+        cinematic_editor_history_demo
+        cinematic_editor_selection_demo
+        cinematic_editor_batch_demo
+        cinematic_editor_group_transform_demo
+        cinematic_scene_hierarchy_demo
+        cinematic_scene_editor_demo
+        cinematic_scene_editor_transaction_demo
+        cinematic_editor_action_batch_demo
+        cinematic_editor_guarded_command_demo
+        cinematic_editor_guarded_recovery_demo
+        cinematic_editor_transaction_recovery_demo
+        cinematic_editor_session_demo
+        cinematic_scene_editor_bridge_demo
+        cinematic_scene_editor_operations_demo
+        cinematic_physics_demo
+        cinematic_timeline_demo
+        cinematic_properties_inspector_demo
+        cinematic_graphics_foundation_demo
+        cinematic_advanced_simulation_demo
+        cinematic_world_fx_demo
+        cinematic_camera_system_demo
+        cinematic_asset_pipeline_demo
+        cinematic_ai_creation_demo
+        cinematic_audio_system_demo
+        cinematic_input_system_demo
+        cinematic_ui_system_demo
+        cinematic_workspace_demo
+        cinematic_node_graph_demo
+        cinematic_timeline_system_demo
+        cinematic_scripting_system_demo
+        cinematic_project_package_demo
+        cinematic_resource_manager_demo
+        cinematic_geometry_system_demo
+        cinematic_render_graph_demo
+        cinematic_mesh_operations_demo
+        cinematic_gpu_resources_demo
+    )
+
+    foreach(test_target IN LISTS CINEMATIC_DEMO_TESTS)
+        if(TARGET ${test_target})
+            if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+                target_compile_options(${test_target} PRIVATE -UNDEBUG)
+            endif()
+            add_test(NAME ${test_target} COMMAND ${test_target})
+        endif()
+    endforeach()
+endif()
