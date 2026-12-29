@@ -1,5 +1,6 @@
 #include "cinematic/mesh.hpp"
 #include "cinematic/project.hpp"
+#include "cinematic/advanced_simulation.hpp"
 #include <filesystem>
 #include <cassert>
 #include <cmath>
@@ -8,7 +9,7 @@ using namespace cinematic;
 int main() {
     Mesh character=makeStylizedHumanoid();
     Skeleton rig=makeStylizedHumanoidSkeleton();
-    assert(character.valid() && rig.valid() && rig.bones.size()==9);
+    assert(character.valid() && rig.valid() && rig.bones.size()==11);
     assert(bindMeshToSkeleton(character,rig));
     for(const auto& v:character.vertices) {
         assert(v.skin.count>0 && v.skin.count<=4);
@@ -27,7 +28,13 @@ int main() {
         if((posed.vertices[i].position-character.vertices[i].position).length()>1e-4f) changed=true;
     assert(changed);
     std::vector<BoneLine> lines;
-    assert(buildSkeletonLines(rig,lines) && lines.size()==8);
+    assert(buildSkeletonLines(rig,lines) && lines.size()==10);
+
+    const auto ik = simulation::TwoBoneIK::solve(
+        {0, 0, 0}, {0.16f, 0.08f, 0}, 0.12f, 0.12f);
+    assert(ik.reachable);
+    assert(std::fabs(length(ik.joint - ik.root) - 0.12f) < 1e-3f);
+    assert(std::fabs(length(ik.end - ik.joint) - 0.12f) < 1e-3f);
 
     const std::string path = "character_rig_roundtrip_test";
     std::error_code ec;
@@ -51,5 +58,5 @@ int main() {
         assert(vertex.skin.count > 0 && vertex.skin.count <= 4);
     std::filesystem::remove_all(path, ec);
 
-    std::cout<<"Character rig OK: 9-bone binding, normalized weights, CPU deformation and project persistence passed.\\n";
+    std::cout<<"Character rig OK: 11-bone binding, normalized weights, CPU deformation and project persistence passed.\\n";
 }
