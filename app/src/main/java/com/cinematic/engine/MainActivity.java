@@ -156,9 +156,22 @@ public final class MainActivity extends Activity {
         panel.addView(refresh);
         LinearLayout quick = new LinearLayout(this);
         quick.setOrientation(LinearLayout.HORIZONTAL);
-        quick.addView(actionButton("TOOLBOX", false), new LinearLayout.LayoutParams(0, dp(32), 1));
-        quick.addView(actionButton("QUICK ACTIONS", false), new LinearLayout.LayoutParams(0, dp(32), 1));
+        Button toolbox = actionButton("TOOLBOX", false);
+        toolbox.setOnClickListener(v -> Toast.makeText(this, "Modeling tools are available in the top toolbar.", Toast.LENGTH_SHORT).show());
+        Button quickActions = actionButton("QUICK ACTIONS", false);
+        quickActions.setOnClickListener(v -> refreshProperties());
+        quick.addView(toolbox, new LinearLayout.LayoutParams(0, dp(32), 1));
+        quick.addView(quickActions, new LinearLayout.LayoutParams(0, dp(32), 1));
         panel.addView(quick);
+        panel.addView(section("CREATION TOOLS"));
+        addUnavailable(panel, "CREATE CHARACTER");
+        addUnavailable(panel, "ADD ENVIRONMENT");
+        addUnavailable(panel, "ADD LIGHT");
+        addUnavailable(panel, "ADD VFX");
+        panel.addView(section("PROJECT"));
+        addUnavailable(panel, "SAVE / LOAD PROJECT");
+        addUnavailable(panel, "BUILD ANDROID APK");
+        addUnavailable(panel, "EXPORT");
         return panel;
     }
 
