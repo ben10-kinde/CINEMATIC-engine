@@ -1650,12 +1650,12 @@ static bool applyRigPoseSnapshot(
     if (generation != activeRigGeneration || !scene.find(activeRigEntity) ||
         pose.size() != activeRig.bones.size())
         return false;
-    activeRigPose = pose;
     cinematic::Mesh deformed;
-    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig,
-                                  activeRigPose, deformed))
+    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig, pose, deformed))
         return false;
-    return applyMeshSnapshot(activeRigMeshId, deformed);
+    if (!applyMeshSnapshot(activeRigMeshId, deformed)) return false;
+    activeRigPose = pose;
+    return true;
 }
 
 static bool applyRigAnimationFrame(float frame) {
@@ -1739,12 +1739,14 @@ static bool applyRigBoneRotationSnapshot(std::size_t boneIndex,
                                             std::uint64_t generation) {
     if (generation != activeRigGeneration || !scene.find(activeRigEntity) ||
         boneIndex >= activeRigPose.size()) return false;
-    activeRigPose[boneIndex].rotationEuler = rotation;
+    auto pose = activeRigPose;
+    pose[boneIndex].rotationEuler = rotation;
     cinematic::Mesh deformed;
-    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig,
-                                  activeRigPose, deformed))
+    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig, pose, deformed))
         return false;
-    return applyMeshSnapshot(activeRigMeshId, deformed);
+    if (!applyMeshSnapshot(activeRigMeshId, deformed)) return false;
+    activeRigPose = std::move(pose);
+    return true;
 }
 
 static bool applyRigBonePairSnapshot(
@@ -1754,13 +1756,15 @@ static bool applyRigBonePairSnapshot(
     if (generation != activeRigGeneration || !scene.find(activeRigEntity) ||
         firstIndex >= activeRigPose.size() || secondIndex >= activeRigPose.size())
         return false;
-    activeRigPose[firstIndex].rotationEuler = firstRotation;
-    activeRigPose[secondIndex].rotationEuler = secondRotation;
+    auto pose = activeRigPose;
+    pose[firstIndex].rotationEuler = firstRotation;
+    pose[secondIndex].rotationEuler = secondRotation;
     cinematic::Mesh deformed;
-    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig,
-                                  activeRigPose, deformed))
+    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig, pose, deformed))
         return false;
-    return applyMeshSnapshot(activeRigMeshId, deformed);
+    if (!applyMeshSnapshot(activeRigMeshId, deformed)) return false;
+    activeRigPose = std::move(pose);
+    return true;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
