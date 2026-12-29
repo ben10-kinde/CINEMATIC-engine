@@ -26,6 +26,8 @@ int main() {
             if (context.cancellationRequested()) return;
             completed.fetch_add(1);
             context.setProgress(0.75f);
+            context.setProgress(1.5f);
+            context.setProgress(0.5f);
         });
     check(first.valid(), "submit accepted task");
     check(tasks.wait(first), "wait for task");
