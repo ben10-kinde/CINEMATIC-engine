@@ -59,12 +59,16 @@ int main() {
     assert(entity != 0 && project.scene.setMeshAsset(entity, meshId));
     project.skeletons.push_back(rig);
     project.animations.push_back(clip);
+    AnimationClip idleClip;
+    idleClip.name = "Idle";
+    assert(idleClip.addKey(1, 0.0f, startPose, rig.bones.size()));
+    project.animations.push_back(idleClip);
     assert(project.save(path));
 
     Project loaded;
     assert(loaded.load(path));
     assert(loaded.skeletons.size() == 1);
-    assert(loaded.animations.size() == 1);
+    assert(loaded.animations.size() == 2);
     Transform loadedSample;
     assert(loaded.animations.front().sample(0, 0.5f, loadedSample));
     assert(std::fabs(loadedSample.position.x - 0.5f) < 1e-4f);
