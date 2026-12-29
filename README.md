@@ -33,7 +33,7 @@ The portable C++ engine and subsystem demos cover:
 - Mesh creation and operations, material and asset identity, GPU resource abstractions, and project persistence.
 - Editor selection, hierarchy, command history, transactions, group transforms, and properties inspection.
 - Physics simulation, constraints, animation blending, skinning, two-bone IK, and facial animation channels.
-- Procedural terrain and particle simulation, camera systems, asset pipeline, AI-creation primitives, audio, input, UI, workspace, node graph, timeline, scripting, project packaging, and resource management.
+- Procedural terrain and particle simulation, camera systems, asset pipeline, AI-creation primitives, audio, input, UI, workspace, node graph, timeline, scripting, project packaging, resource management, and bounded asynchronous task orchestration with worker threads, cancellation, progress reporting, failure capture, and queue limits.
 
 These foundations are not all exposed as finished Android UI workflows yet.
 
