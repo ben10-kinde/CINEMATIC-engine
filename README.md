@@ -9,7 +9,7 @@ The Android app is a landscape editor with a native GLES viewport and the follow
 - Create cube, sphere, and plane primitives.
 - Orbit and zoom the viewport; tap objects to select them.
 - Select objects from the scene hierarchy and rename them with a long press.
-- Move, rotate, and scale selected objects with viewport gestures.
+- Move, rotate, and scale selected objects with viewport gestures and on-screen X/Y/Z nudge controls.
 - Edit exact position, rotation, and scale values in the Properties inspector.
 - Duplicate and delete objects, with undo and redo for supported editor operations.
 - Select mesh vertices, edges, and faces; move selected mesh elements, extrude/inset faces, and subdivide meshes.
