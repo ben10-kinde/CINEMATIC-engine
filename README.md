@@ -60,3 +60,8 @@ The Android app's native target is defined in `app/src/main/cpp/CMakeLists.txt`.
 CI verifies compilation and portable regression demos. It does not replace runtime testing on the target phone, visual inspection of every editor panel, performance profiling, or verification of long project save/load sessions on-device.
 
 Not yet complete as Android editor workflows: full skeletal rig/weight-paint editing, IK and facial-animation authoring UI, advanced particle/VFX authoring and general-purpose asset import/export, and an integrated scripting/node-graph authoring interface. These should not be treated as finished merely because their C++ foundations compile.
+
+
+## Diagnostics
+
+The diagnostics foundation provides a bounded, thread-safe log buffer with severity, category and message filtering. It is suitable as the data source for the editor console; the interactive console UI remains a separate integration task.
