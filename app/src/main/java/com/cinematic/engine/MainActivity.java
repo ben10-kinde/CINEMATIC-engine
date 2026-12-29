@@ -33,6 +33,9 @@ import java.io.OutputStreamWriter;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.zip.ZipOutputStream;
 
 public final class MainActivity extends Activity {
@@ -45,6 +48,9 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_EXPORT_PROJECT = 4101;
     private static final int REQUEST_IMPORT_OBJ = 4102;
     private static final int REQUEST_EXPORT_OBJ = 4103;
+    private static final int REQUEST_IMPORT_PROJECT = 4104;
+    private static final long MAX_PROJECT_ZIP_BYTES = 128L * 1024L * 1024L;
+    private static final long MAX_PROJECT_EXPANDED_BYTES = 256L * 1024L * 1024L;
     private static final int MAX_OBJ_BYTES = 32 * 1024 * 1024;
 
     private EngineView view;
@@ -136,7 +142,7 @@ public final class MainActivity extends Activity {
         switch (menuName) {
             case "FILE":
                 items = new String[]{"Save Project", "Load Project",
-                    "Export Project ZIP", "Import OBJ", "Export Selected OBJ",
+                    "Export Project ZIP", "Import Project ZIP", "Import OBJ", "Export Selected OBJ",
                     "Project Settings"};
                 break;
             case "EDIT":
@@ -161,6 +167,7 @@ public final class MainActivity extends Activity {
                     case "Save Project": saveProject(); break;
                     case "Load Project": loadProject(); break;
                     case "Export Project ZIP": startProjectExport(); break;
+                    case "Import Project ZIP": startProjectImport(); break;
                     case "Import OBJ": startObjImport(); break;
                     case "Export Selected OBJ": startObjExport(); break;
                     case "Project Settings": showProjectSettings(); break;
@@ -767,6 +774,9 @@ public final class MainActivity extends Activity {
         Button load = actionButton("LOAD SAVED PROJECT", false);
         load.setOnClickListener(v -> loadProject());
         content.addView(load);
+        Button importZip = actionButton("IMPORT PROJECT ZIP", false);
+        importZip.setOnClickListener(v -> startProjectImport());
+        content.addView(importZip);
         new AlertDialog.Builder(this)
             .setTitle("PROJECT SETTINGS")
             .setView(content)
@@ -909,6 +919,124 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void startProjectImport() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,
+            new String[]{"application/zip", "application/x-zip-compressed"});
+        startActivityForResult(intent, REQUEST_IMPORT_PROJECT);
+    }
+
+    private void importProjectZip(Uri source) {
+        new Thread(() -> {
+            File staging = new File(getFilesDir(), "CINEMATIC_Project_Import_Staging");
+            File project = new File(getFilesDir(), "CINEMATIC_Project");
+            try {
+                deleteDirectory(staging);
+                if (!staging.mkdirs() && !staging.isDirectory())
+                    throw new IOException("Could not create project staging directory");
+                long expanded = 0;
+                int entries = 0;
+                Set<String> paths = new HashSet<>();
+                try (InputStream raw = getContentResolver().openInputStream(source);
+                     ZipInputStream zip = raw == null ? null : new ZipInputStream(raw)) {
+                    if (zip == null) throw new IOException("Could not open project archive");
+                    byte[] buffer = new byte[8192];
+                    ZipEntry entry;
+                    while ((entry = zip.getNextEntry()) != null) {
+                        if (++entries > 10000)
+                            throw new IOException("Project archive contains too many entries");
+                        String name = entry.getName();
+                        if (name == null || name.isEmpty() || name.startsWith("/") ||
+                            name.startsWith("\\") || name.contains("\\") ||
+                            name.contains(":"))
+                            throw new IOException("Unsafe project archive path");
+                        String[] parts = name.split("/");
+                        for (String part : parts) {
+                            if (part.equals("..") || part.equals("."))
+                                throw new IOException("Unsafe project archive path");
+                        }
+                        String normalized = name.endsWith("/") ?
+                            name.substring(0, name.length() - 1) : name;
+                        if (!paths.add(normalized))
+                            throw new IOException("Duplicate project archive entry");
+                        File target = new File(staging, name);
+                        String rootPath = staging.getCanonicalPath() + File.separator;
+                        if (!target.getCanonicalPath().startsWith(rootPath))
+                            throw new IOException("Project archive path escapes staging directory");
+                        if (entry.isDirectory()) {
+                            if (!target.mkdirs() && !target.isDirectory())
+                                throw new IOException("Could not create project directory");
+                        } else {
+                            File parent = target.getParentFile();
+                            if (parent == null || (!parent.mkdirs() && !parent.isDirectory()))
+                                throw new IOException("Could not create project asset directory");
+                            try (OutputStream output = new java.io.FileOutputStream(target)) {
+                                int count;
+                                while ((count = zip.read(buffer)) != -1) {
+                                    expanded += count;
+                                    if (expanded > MAX_PROJECT_EXPANDED_BYTES)
+                                        throw new IOException("Expanded project exceeds 256 MiB");
+                                    output.write(buffer, 0, count);
+                                }
+                            }
+                        }
+                        zip.closeEntry();
+                    }
+                }
+                File root = staging;
+                if (!new File(root, "project.meta").isFile()) {
+                    File[] children = staging.listFiles(File::isDirectory);
+                    if (children != null && children.length == 1 &&
+                        new File(children[0], "project.meta").isFile())
+                        root = children[0];
+                }
+                if (!new File(root, "project.meta").isFile() ||
+                    !new File(root, "scene/main.scene").isFile() ||
+                    !new File(root, "materials/materials.dat").isFile() ||
+                    !new File(root, "lighting/lighting.dat").isFile() ||
+                    !new File(root, "animation/skeletons.dat").isFile() ||
+                    !new File(root, "animation/clips.dat").isFile() ||
+                    !new File(root, "assets/meshes").isDirectory())
+                    throw new IOException("Archive is not a complete CINEMATIC project");
+                final String importedPath = root.getAbsolutePath();
+                if (view == null) throw new IOException("Editor is not available");
+                view.queueEvent(() -> {
+                    final boolean loaded = NativeBridge.loadProject(importedPath);
+                    final boolean saved = loaded && NativeBridge.saveProject(
+                        project.getAbsolutePath());
+                    refreshStatusOnGlThread();
+                    refreshPropertiesOnGlThread();
+                    runOnUiThread(() -> Toast.makeText(this,
+                        saved ? "Project imported successfully" :
+                            loaded ? "Project loaded but could not be saved" :
+                                "Project archive could not be loaded",
+                        Toast.LENGTH_LONG).show());
+                    new Thread(() -> deleteDirectory(staging),
+                        "CINEMATIC-project-cleanup").start();
+                });
+            } catch (IOException error) {
+                deleteDirectory(staging);
+                runOnUiThread(() -> Toast.makeText(this,
+                    "Project import failed: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show());
+            }
+        }, "CINEMATIC-project-import").start();
+    }
+
+    private void deleteDirectory(File directory) {
+        if (directory == null || !directory.exists()) return;
+        File[] children = directory.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                if (child.isDirectory()) deleteDirectory(child);
+                else child.delete();
+            }
+        }
+        directory.delete();
+    }
+
     private void startProjectExport() {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -929,6 +1057,10 @@ public final class MainActivity extends Activity {
         }
         if (requestCode == REQUEST_EXPORT_OBJ) {
             writeObjExport(data.getData());
+            return;
+        }
+        if (requestCode == REQUEST_IMPORT_PROJECT) {
+            importProjectZip(data.getData());
             return;
         }
         if (requestCode != REQUEST_EXPORT_PROJECT) return;
