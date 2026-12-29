@@ -919,6 +919,37 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private static final class LimitedInputStream extends java.io.FilterInputStream {
+        private final long maximum;
+        private long consumed;
+
+        LimitedInputStream(InputStream input, long maximum) {
+            super(input);
+            this.maximum = maximum;
+        }
+
+        private void account(long count) throws IOException {
+            if (count > 0) {
+                consumed += count;
+                if (consumed > maximum)
+                    throw new IOException("Compressed project exceeds 128 MiB");
+            }
+        }
+
+        @Override public int read() throws IOException {
+            int value = super.read();
+            if (value != -1) account(1);
+            return value;
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length)
+                throws IOException {
+            int count = super.read(buffer, offset, length);
+            account(count);
+            return count;
+        }
+    }
+
     private void startProjectImport() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -939,9 +970,10 @@ public final class MainActivity extends Activity {
                 long expanded = 0;
                 int entries = 0;
                 Set<String> paths = new HashSet<>();
-                try (InputStream raw = getContentResolver().openInputStream(source);
-                     ZipInputStream zip = raw == null ? null : new ZipInputStream(raw)) {
-                    if (zip == null) throw new IOException("Could not open project archive");
+                try (InputStream raw = getContentResolver().openInputStream(source)) {
+                    if (raw == null) throw new IOException("Could not open project archive");
+                    try (ZipInputStream zip = new ZipInputStream(
+                            new LimitedInputStream(raw, MAX_PROJECT_ZIP_BYTES))) {
                     byte[] buffer = new byte[8192];
                     ZipEntry entry;
                     while ((entry = zip.getNextEntry()) != null) {
@@ -983,6 +1015,7 @@ public final class MainActivity extends Activity {
                             }
                         }
                         zip.closeEntry();
+                    }
                     }
                 }
                 File root = staging;
