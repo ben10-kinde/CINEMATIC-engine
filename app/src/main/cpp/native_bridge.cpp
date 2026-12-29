@@ -642,6 +642,28 @@ Java_com_cinematic_engine_NativeBridge_setCameraProjection(
     return JNI_TRUE;
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setCameraLens(
+    JNIEnv*, jclass, jfloat fovDegrees, jfloat nearPlane,
+    jfloat farPlane, jfloat orthographicHeight) {
+    if (!ready || !std::isfinite(fovDegrees) ||
+        !std::isfinite(nearPlane) || !std::isfinite(farPlane) ||
+        !std::isfinite(orthographicHeight) ||
+        fovDegrees < 5.0f || fovDegrees > 170.0f ||
+        nearPlane < 0.01f || nearPlane > 10.0f ||
+        farPlane <= nearPlane || farPlane > 100000.0f ||
+        orthographicHeight < 0.1f || orthographicHeight > 1000.0f)
+        return JNI_FALSE;
+
+    camera.verticalFovRadians = fovDegrees * 0.01745329251994329577f;
+    camera.nearPlane = nearPlane;
+    camera.farPlane = farPlane;
+    camera.orthographicHeight = orthographicHeight;
+    logMessage(cinematic::LogLevel::Info, "camera",
+        "Camera lens settings updated");
+    return JNI_TRUE;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_orbit(
     JNIEnv*, jclass, jfloat dx, jfloat dy) {
