@@ -485,6 +485,23 @@ target_link_libraries(cinematic_project_package_demo PRIVATE
 )
 
 
+# CINEMATIC 0.56.0 - Bounded asynchronous task orchestration
+find_package(Threads REQUIRED)
+add_library(cinematic_task_system_foundation STATIC
+    engine/src/task_system.cpp
+)
+target_include_directories(cinematic_task_system_foundation PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+target_compile_features(cinematic_task_system_foundation PUBLIC cxx_std_20)
+target_link_libraries(cinematic_task_system_foundation PUBLIC Threads::Threads)
+add_executable(cinematic_task_system_demo examples/task_system_demo.cpp)
+target_link_libraries(cinematic_task_system_demo PRIVATE cinematic_task_system_foundation)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_task_system_demo PRIVATE -UNDEBUG)
+endif()
+
+
 # CINEMATIC 0.51.0 - Resource management and memory foundation
 add_library(cinematic_resource_manager_foundation STATIC
     engine/src/resource_manager.cpp
@@ -632,6 +649,7 @@ if(BUILD_TESTING)
         cinematic_render_graph_demo
         cinematic_mesh_operations_demo
         cinematic_gpu_resources_demo
+        cinematic_task_system_demo
     )
 
     foreach(test_target IN LISTS CINEMATIC_DEMO_TESTS)
