@@ -153,7 +153,7 @@ public final class MainActivity extends Activity {
                     "Rigged Character", "Procedural Terrain"};
                 break;
             case "VIEW":
-                items = new String[]{"Console", "Asset Browser"};
+                items = new String[]{"Console", "Asset Browser", "Rig Editor"};
                 break;
             default:
                 items = new String[]{"About CINEMATIC"};
@@ -190,6 +190,7 @@ public final class MainActivity extends Activity {
             } else if (menuName.equals("VIEW")) {
                 if (action.equals("Console")) showConsole();
                 else if (action.equals("Asset Browser")) showAssetBrowser();
+                else if (action.equals("Rig Editor")) showRigEditor();
             } else {
                 new AlertDialog.Builder(this)
                     .setTitle("CINEMATIC ENGINE")
