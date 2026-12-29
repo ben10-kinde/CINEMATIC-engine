@@ -1644,6 +1644,44 @@ Java_com_cinematic_engine_NativeBridge_exportSelectedObj(JNIEnv* env, jclass) {
 }
 
 
+static bool applyRigPoseSnapshot(
+    const std::vector<cinematic::Transform>& pose,
+    std::uint64_t generation) {
+    if (generation != activeRigGeneration || !scene.find(activeRigEntity) ||
+        pose.size() != activeRig.bones.size())
+        return false;
+    activeRigPose = pose;
+    cinematic::Mesh deformed;
+    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig,
+                                  activeRigPose, deformed))
+        return false;
+    return applyMeshSnapshot(activeRigMeshId, deformed);
+}
+
+static bool applyRigAnimationFrame(float frame) {
+    if (!activeRigEntity || !scene.find(activeRigEntity) ||
+        activeRigClip.tracks.empty())
+        return true;
+    if (!std::isfinite(frame) || frame < 0.0f) return false;
+
+    std::vector<cinematic::Transform> pose;
+    pose.reserve(activeRig.bones.size());
+    for (const auto& bone : activeRig.bones)
+        pose.push_back(bone.bindLocal);
+    bool sampled = false;
+    const float time = frame / 24.0f;
+    for (const auto& track : activeRigClip.tracks) {
+        if (track.bone >= pose.size()) return false;
+        cinematic::Transform value;
+        if (activeRigClip.sample(track.bone, time, value)) {
+            pose[track.bone] = value;
+            sampled = true;
+        }
+    }
+    if (!sampled) return true;
+    return applyRigPoseSnapshot(pose, activeRigGeneration);
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_cinematic_engine_NativeBridge_getRigHierarchy(JNIEnv* env, jclass) {
     if (!ready || !activeRigEntity || activeRigEntity != selectedEntity ||
@@ -1659,6 +1697,42 @@ Java_com_cinematic_engine_NativeBridge_getRigHierarchy(JNIEnv* env, jclass) {
     const std::string value = output.str();
     return env->NewStringUTF(value.c_str());
 }
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_addRigKeyframe(JNIEnv*, jclass) {
+    if (!ready || !activeRigEntity || activeRigEntity != selectedEntity ||
+        activeRig.bones.empty() || activeRigPose.size() != activeRig.bones.size())
+        return JNI_FALSE;
+
+    const float time = transformTimeline.currentFrame() / 24.0f;
+    const cinematic::AnimationClip before = activeRigClip;
+    cinematic::AnimationClip after = activeRigClip;
+    if (after.name.empty()) after.name = "Character Animation";
+    for (std::size_t i = 0; i < activeRigPose.size(); ++i) {
+        if (!after.addKey(static_cast<cinematic::BoneId>(i), time,
+                          activeRigPose[i], activeRig.bones.size()))
+            return JNI_FALSE;
+    }
+
+    const std::uint64_t generation = activeRigGeneration;
+    cinematic::EditorCommand command;
+    command.label = "Add rig keyframe";
+    command.redo = [after, generation]() {
+        if (generation != activeRigGeneration) return false;
+        activeRigClip = after;
+        return applyRigAnimationFrame(transformTimeline.currentFrame());
+    };
+    command.undo = [before, generation]() {
+        if (generation != activeRigGeneration) return false;
+        activeRigClip = before;
+        return applyRigAnimationFrame(transformTimeline.currentFrame());
+    };
+    const bool added = sceneEditor.execute(std::move(command));
+    logMessage(added ? cinematic::LogLevel::Info : cinematic::LogLevel::Error,
+        "animation", added ? "Recorded rig pose keyframe" : "Rig keyframe failed");
+    return added ? JNI_TRUE : JNI_FALSE;
+}
+
 
 static bool applyRigBoneRotationSnapshot(std::size_t boneIndex,
                                             const cinematic::Vec3& rotation,
