@@ -1,6 +1,7 @@
 package com.cinematic.engine;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -253,7 +254,7 @@ public final class MainActivity extends Activity {
                 if (tab.contains("CONSOLE")) {
                     Toast.makeText(this, "Console: native engine status is shown above.", Toast.LENGTH_SHORT).show();
                 } else if (tab.contains("ASSET")) {
-                    Toast.makeText(this, "Asset pipeline is linked; asset import UI is not yet connected.", Toast.LENGTH_SHORT).show();
+                    showAssetBrowser();
                 } else if (tab.contains("PROJECT")) {
                     Toast.makeText(this, "Project package system is linked; project browser UI is not yet connected.", Toast.LENGTH_SHORT).show();
                 } else if (tab.contains("TIMELINE")) {
@@ -366,6 +367,33 @@ public final class MainActivity extends Activity {
             case "SUBDIV": runNative(() -> NativeBridge.subdivideSelectedMesh()); return;
         }
         refreshProperties();
+    }
+
+    private void showAssetBrowser() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String assets = NativeBridge.getAssetList();
+            runOnUiThread(() -> {
+                StringBuilder content = new StringBuilder();
+                if (assets == null || assets.isEmpty()) {
+                    content.append("No mesh assets in this project.");
+                } else {
+                    for (String row : assets.split("\\n")) {
+                        String[] fields = row.split("\\|", 4);
+                        if (fields.length == 4)
+                            content.append(fields[1]).append("\\n")
+                                .append("ID ").append(fields[0])
+                                .append("  •  ").append(fields[2]).append(" vertices")
+                                .append("  •  ").append(fields[3]).append(" faces\\n\\n");
+                    }
+                }
+                new AlertDialog.Builder(this)
+                    .setTitle("PROJECT ASSETS")
+                    .setMessage(content.toString())
+                    .setPositiveButton("CLOSE", null)
+                    .show();
+            });
+        });
     }
 
     private void loadProject() {
