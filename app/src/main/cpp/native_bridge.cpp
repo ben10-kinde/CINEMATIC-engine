@@ -1257,7 +1257,7 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     activeRigPose.clear();
     for (const auto& bone : activeRig.bones)
         activeRigPose.push_back(bone.bindLocal);
-    return true ? JNI_TRUE : JNI_FALSE;
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -1512,6 +1512,17 @@ Java_com_cinematic_engine_NativeBridge_getRigHierarchy(JNIEnv* env, jclass) {
     return env->NewStringUTF(value.c_str());
 }
 
+static bool applyRigBoneRotationSnapshot(std::size_t boneIndex,
+                                            const cinematic::Vec3& rotation) {
+    if (boneIndex >= activeRigPose.size()) return false;
+    activeRigPose[boneIndex].rotationEuler = rotation;
+    cinematic::Mesh deformed;
+    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig,
+                                  activeRigPose, deformed))
+        return false;
+    return applyMeshSnapshot(activeRigMeshId, deformed);
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_setRigBoneRotation(
     JNIEnv*, jclass, jint boneIndex, jfloat x, jfloat y, jfloat z) {
@@ -1520,12 +1531,16 @@ Java_com_cinematic_engine_NativeBridge_setRigBoneRotation(
         !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
         return JNI_FALSE;
 
-    activeRigPose[static_cast<std::size_t>(boneIndex)].rotationEuler = {x, y, z};
-    cinematic::Mesh deformed;
-    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig,
-                                  activeRigPose, deformed))
-        return JNI_FALSE;
-    if (!applyMeshSnapshot(activeRigMeshId, deformed))
-        return JNI_FALSE;
-    return JNI_TRUE;
+    const auto index = static_cast<std::size_t>(boneIndex);
+    const cinematic::Vec3 before = activeRigPose[index].rotationEuler;
+    const cinematic::Vec3 after{x, y, z};
+    cinematic::EditorCommand command;
+    command.label = "Rotate rig bone";
+    command.redo = [index, after]() {
+        return applyRigBoneRotationSnapshot(index, after);
+    };
+    command.undo = [index, before]() {
+        return applyRigBoneRotationSnapshot(index, before);
+    };
+    return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
 }
