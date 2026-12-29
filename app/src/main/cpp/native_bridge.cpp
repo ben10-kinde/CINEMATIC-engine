@@ -384,22 +384,11 @@ static bool pickViewport(
                 bestIndex = i;
             }
         }
-        const auto& edge = edges[bestIndex];
-        if (!mesh->selectEdge(bestIndex, false) ||
-            !mesh->selectVertex(edge.a, false) ||
-            !mesh->selectVertex(edge.b, true))
-            return false;
-        return true;
+        return mesh->selectEdge(bestIndex, false);
     }
 
-    if (selectionMode == 2) {
-        if (!mesh->selectFace(closestFace, false) ||
-            !mesh->selectVertex(face.a, false) ||
-            !mesh->selectVertex(face.b, true) ||
-            !mesh->selectVertex(face.c, true))
-            return false;
-        return true;
-    }
+    if (selectionMode == 2)
+        return mesh->selectFace(closestFace, false);
 
     return false;
 }
