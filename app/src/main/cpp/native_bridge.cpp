@@ -19,6 +19,7 @@
 #include <sstream>
 #include "cinematic/properties_inspector.hpp"
 #include "cinematic/timeline.hpp"
+#include "cinematic/world_fx.hpp"
 
 static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
@@ -935,6 +936,73 @@ Java_com_cinematic_engine_NativeBridge_getSelectedProperties(
            << " | Mesh: " << properties.meshAsset
            << " | Material: " << properties.material;
 
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
+    if (!ready) return JNI_FALSE;
+    cinematic::Mesh character = cinematic::makeStylizedHumanoid("Hero");
+    if (!character.valid()) return JNI_FALSE;
+    return addObject(std::move(character), "Hero") ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_createEnvironment(JNIEnv*, jclass) {
+    if (!ready) return JNI_FALSE;
+    cinematic::TerrainConfig config;
+    config.width = 25;
+    config.depth = 25;
+    config.spacing = 0.5f;
+    config.amplitude = 1.4f;
+    config.frequency = 0.16f;
+    config.seed = 17;
+    cinematic::ProceduralTerrain terrain(config);
+    if (!terrain.generate()) return JNI_FALSE;
+
+    cinematic::Mesh mesh;
+    mesh.name = "Procedural Terrain";
+    const std::size_t width = config.width;
+    const std::size_t depth = config.depth;
+    mesh.vertices.reserve(width * depth);
+    for (std::size_t z = 0; z < depth; ++z) {
+        for (std::size_t x = 0; x < width; ++x) {
+            cinematic::MeshVertex vertex;
+            vertex.position = {
+                (static_cast<float>(x) - static_cast<float>(width - 1) * 0.5f) * config.spacing,
+                terrain.heightAt(x, z),
+                (static_cast<float>(z) - static_cast<float>(depth - 1) * 0.5f) * config.spacing
+            };
+            vertex.color = {0.24f, 0.42f, 0.22f};
+            vertex.uv = {
+                static_cast<float>(x) / static_cast<float>(width - 1),
+                static_cast<float>(z) / static_cast<float>(depth - 1)
+            };
+            mesh.vertices.push_back(vertex);
+        }
+    }
+    for (std::size_t z = 0; z + 1 < depth; ++z) {
+        for (std::size_t x = 0; x + 1 < width; ++x) {
+            const std::uint32_t a = static_cast<std::uint32_t>(z * width + x);
+            const std::uint32_t b = a + static_cast<std::uint32_t>(width);
+            mesh.triangles.push_back({a, b, a + 1});
+            mesh.triangles.push_back({a + 1, b, b + 1});
+        }
+    }
+    if (!mesh.recalculateNormals() || !mesh.valid()) return JNI_FALSE;
+    return addObject(std::move(mesh), "Procedural Terrain") ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getSceneHierarchy(JNIEnv* env, jclass) {
+    if (!ready) return env->NewStringUTF("");
+    std::ostringstream output;
+    for (const auto& node : scene.nodes()) {
+        output << node.id << "|" << node.parent << "|" << node.name << "|"
+               << static_cast<int>(node.kind) << "\n";
+    }
     const std::string value = output.str();
     return env->NewStringUTF(value.c_str());
 }
