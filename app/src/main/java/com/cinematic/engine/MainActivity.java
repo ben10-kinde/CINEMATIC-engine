@@ -32,7 +32,7 @@ public final class MainActivity extends Activity {
     private TextView inspector;
     private TextView frameLabel;
     private LinearLayout hierarchyContent;
-    private int mode = 0;
+    private int mode = 3;
     private boolean facePickMode = false;
     private boolean timelinePlaying = false;
 
@@ -352,7 +352,7 @@ public final class MainActivity extends Activity {
 
     private void handleTool(String name) {
         switch (name) {
-            case "SELECT": mode = 0; view.queueEvent(() -> NativeBridge.setEditMode(0)); break;
+            case "SELECT": mode = 3; refreshStatusOnGlThread(); break;
             case "MOVE": mode = 0; view.queueEvent(() -> NativeBridge.setEditMode(0)); break;
             case "ROTATE": mode = 1; view.queueEvent(() -> NativeBridge.setEditMode(1)); break;
             case "SCALE": mode = 2; view.queueEvent(() -> NativeBridge.setEditMode(2)); break;
@@ -448,7 +448,7 @@ public final class MainActivity extends Activity {
         final String name = NativeBridge.getSelectedName();
         runOnUiThread(() -> {
             if (status != null) status.setText("Selected: " + name + "  |  " +
-                new String[]{"MOVE", "ROTATE", "SCALE"}[mode]);
+                new String[]{"MOVE", "ROTATE", "SCALE", "SELECT"}[mode]);
         });
     }
 
@@ -584,7 +584,20 @@ public final class MainActivity extends Activity {
                         if (!touchMoved && tx * tx + ty * ty > 64.0f) touchMoved = true;
                         if (touchMoved) {
                             final float dx = x - lastX, dy = y - lastY;
-                            queueEvent(() -> NativeBridge.orbit(dx, dy));
+                            final int activeMode = mode;
+                            queueEvent(() -> {
+                                if (activeMode == 3) {
+                                    NativeBridge.orbit(dx, dy);
+                                } else if (activeMode == 0) {
+                                    NativeBridge.editSelected(dx * 0.01f, -dy * 0.01f, 0.0f);
+                                } else if (activeMode == 1) {
+                                    NativeBridge.editSelected(dy * 0.01f, dx * 0.01f, 0.0f);
+                                } else {
+                                    float amount = (dx - dy) * 0.005f;
+                                    NativeBridge.editSelected(amount, amount, amount);
+                                }
+                                refreshPropertiesOnGlThread();
+                            });
                         }
                         lastX = x; lastY = y;
                     }
