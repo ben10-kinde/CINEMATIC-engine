@@ -99,3 +99,10 @@ It uses the engine's deterministic scene suggestion system to create bounded
 primitive-based layouts for forest, city, space, and village prompts. Layout
 count is limited to 32 and spacing is validated at the native boundary. This is
 a procedural layout tool, not a cloud or machine-learning scene generator.
+
+
+## Android viewport view presets
+
+The viewport projection menu also provides Front, Back, Left, Right, Top, and
+Bottom camera presets. Presets change the orbit camera orientation without
+changing the current target or zoom distance.
