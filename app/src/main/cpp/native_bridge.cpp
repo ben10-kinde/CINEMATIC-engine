@@ -45,6 +45,11 @@ static int editMode = 0;
 static int viewWidth = 1;
 static int viewHeight = 1;
 static bool ready = false;
+static cinematic::ParticleEmitter vfxEmitter;
+static std::vector<cinematic::EntityId> vfxEntities;
+static cinematic::MeshAssetId vfxMeshId = 0;
+static cinematic::MaterialId vfxMaterialId = 0;
+static bool vfxEnabled = false;
 
 static cinematic::Mesh makeSphere(
     const std::string& name, float radius = 1.0f) {
@@ -156,6 +161,92 @@ static bool addObject(cinematic::Mesh mesh,
     return true;
 }
 
+static void clearVfxEntities(bool synchronize = true) {
+    for (cinematic::EntityId id : vfxEntities)
+        scene.destroyNode(id, true);
+    vfxEntities.clear();
+    vfxEmitter.clear();
+    vfxEmitter.setEnabled(false);
+    vfxEnabled = false;
+    if (synchronize && ready)
+        sceneEditorBridge.synchronize();
+}
+
+static bool ensureVfxAssets() {
+    using namespace cinematic;
+    if (!vfxMeshId) {
+        Mesh mesh = makeBox("VFX Particle", {0, 0, 0}, {1, 1, 1});
+        vfxMeshId = meshLibrary.create(mesh);
+        if (!vfxMeshId) return false;
+        GpuMesh gpu;
+        const Mesh* stored = meshLibrary.find(vfxMeshId);
+        if (!stored || !renderer.uploadMesh(*stored, gpu)) {
+            meshLibrary.erase(vfxMeshId);
+            vfxMeshId = 0;
+            return false;
+        }
+        gpuMeshes.emplace(vfxMeshId, gpu);
+    }
+    if (!vfxMaterialId) {
+        vfxMaterialId = materialLibrary.create(
+            "VFX Ember",
+            Material{0, "VFX Ember",
+                {1.0f, 0.38f, 0.06f}, 0.35f, 0.0f,
+                {1.0f, 0.12f, 0.01f}, 1.4f});
+        if (!vfxMaterialId) return false;
+    }
+    return true;
+}
+
+static cinematic::EntityId createVfxEntity() {
+    using namespace cinematic;
+    const EntityId id = scene.createNode(
+        "VFX Particle", 0, NodeKind::Mesh);
+    if (!id || !scene.setMeshAsset(id, vfxMeshId) ||
+        !scene.setMaterial(id, vfxMaterialId)) {
+        if (id) scene.destroyNode(id, true);
+        return 0;
+    }
+    return id;
+}
+
+static void updateVfx() {
+    if (!vfxEnabled) return;
+    vfxEmitter.update(1.0f / 60.0f);
+    const auto& particles = vfxEmitter.particles();
+    bool hierarchyChanged = false;
+
+    while (vfxEntities.size() > particles.size()) {
+        scene.destroyNode(vfxEntities.back(), true);
+        vfxEntities.pop_back();
+        hierarchyChanged = true;
+    }
+    while (vfxEntities.size() < particles.size()) {
+        const auto id = createVfxEntity();
+        if (!id) break;
+        vfxEntities.push_back(id);
+        hierarchyChanged = true;
+    }
+
+    const std::size_t count = std::min(vfxEntities.size(), particles.size());
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!scene.find(vfxEntities[i])) {
+            const auto replacement = createVfxEntity();
+            if (!replacement) continue;
+            vfxEntities[i] = replacement;
+            hierarchyChanged = true;
+        }
+        Transform transform;
+        transform.position = particles[i].position;
+        const float size = std::clamp(particles[i].size, 0.015f, 0.5f);
+        transform.scale = {size, size, size};
+        scene.setTransform(vfxEntities[i], transform);
+    }
+
+    if (hierarchyChanged)
+        sceneEditorBridge.synchronize();
+}
+
 static bool createDefaultScene() {
     using namespace cinematic;
 
@@ -165,6 +256,12 @@ static bool createDefaultScene() {
     gpuMeshes.clear();
     renderFrame.clear();
     selectedEntity = 0;
+    vfxEntities.clear();
+    vfxEmitter.clear();
+    vfxEmitter.setEnabled(false);
+    vfxEnabled = false;
+    vfxMeshId = 0;
+    vfxMaterialId = 0;
 
     Mesh cube = makeBox("Cube", {0, 0, 0}, {2, 2, 2});
     if (!cube.valid()) return false;
@@ -437,6 +534,7 @@ Java_com_cinematic_engine_NativeBridge_render(JNIEnv*, jclass) {
 
     if (transformTimeline.playing())
         transformTimeline.advance(1.0f / 60.0f, scene);
+    updateVfx();
 
     renderer.beginFrame();
 
