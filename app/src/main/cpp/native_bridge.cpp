@@ -216,6 +216,7 @@ static cinematic::EntityId createVfxEntity() {
 }
 
 static void updateVfx() {
+    using namespace cinematic;
     if (!vfxEnabled) return;
     vfxEmitter.update(1.0f / 60.0f);
     const auto& particles = vfxEmitter.particles();
