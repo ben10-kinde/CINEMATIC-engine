@@ -72,3 +72,13 @@ The diagnostics foundation provides a bounded, thread-safe log buffer with sever
 ## Skeleton retargeting
 
 The portable animation foundation includes a validated, name-based skeleton mapping and local-pose retargeter. It applies source bind-pose deltas to matching target bones, preserves target-only bones at bind pose, reports unmatched bones, and rejects ambiguous names or invalid transforms. It is a baseline retargeting layer; limb-length correction, IK fitting, and an interactive retargeting editor remain separate work.
+
+
+## Android procedural environment controls
+
+The Android editor exposes procedural terrain generation from the Create menu and
+the Properties panel. The generator accepts a square grid resolution (8–128),
+grid spacing (0.1–5), height amplitude (0–20), noise frequency (0.01–2), and a
+non-negative deterministic seed. Inputs are validated in both the Java UI and
+the native JNI boundary before geometry is created. The default preset remains
+25 × 25 with 0.5 spacing, 1.4 amplitude, 0.16 frequency, and seed 17.
