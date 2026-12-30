@@ -210,8 +210,9 @@ public final class MainActivity extends Activity {
     }
 
     private void executeMcpAction(McpBridgeServer.PendingAction request) {
-        if (view == null || mcpBridgeServer == null) {
-            if (mcpBridgeServer != null) mcpBridgeServer.resolve(request.id, false, null);
+        final McpBridgeServer bridge = mcpBridgeServer;
+        if (view == null || bridge == null) {
+            if (bridge != null) bridge.resolve(request.id, false, null);
             return;
         }
         view.queueEvent(() -> {
@@ -269,7 +270,7 @@ public final class MainActivity extends Activity {
                 try { result.put("success", false).put("error", "Invalid or unsupported action arguments"); }
                 catch (Exception ignored) {}
             }
-            mcpBridgeServer.resolve(request.id, true, result);
+            bridge.resolve(request.id, true, result);
             final boolean applied = success;
             uiHandler.post(() -> {
                 if (status != null) {
