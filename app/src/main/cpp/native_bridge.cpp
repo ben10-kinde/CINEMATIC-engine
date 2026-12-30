@@ -100,6 +100,7 @@ static std::vector<cinematic::EntityId> vfxEntities;
 static cinematic::MeshAssetId vfxMeshId = 0;
 static cinematic::MaterialId vfxMaterialId = 0;
 static bool vfxEnabled = false;
+static float mcpLightingIntensity = 1.2f;
 static cinematic::Diagnostics diagnostics{512};
 static cinematic::Skeleton activeRig;
 static cinematic::Mesh activeRigBindMesh;
@@ -2287,11 +2288,71 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_setLightingIntensity(
     JNIEnv*, jclass, jfloat intensity) {
     if (!ready || !std::isfinite(intensity)) return;
+    mcpLightingIntensity = std::clamp(intensity, 0.0f, 3.0f);
     const float direction[3] = {-0.4f, -0.8f, -0.5f};
     const float color[3] = {1.0f, 0.92f, 0.80f};
     const float ambient[3] = {0.22f, 0.24f, 0.30f};
-    renderer.setDirectionalLight(direction, color,
-        std::clamp(intensity, 0.0f, 3.0f), ambient);
+    renderer.setDirectionalLight(direction, color, mcpLightingIntensity, ambient);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setMcpLightingIntensity(
+    JNIEnv*, jclass, jfloat intensity) {
+    if (!ready || !std::isfinite(intensity) || intensity < 0.0f || intensity > 3.0f)
+        return JNI_FALSE;
+    const float before = mcpLightingIntensity;
+    const float after = intensity;
+    auto apply = [](float value) {
+        mcpLightingIntensity = value;
+        const float direction[3] = {-0.4f, -0.8f, -0.5f};
+        const float color[3] = {1.0f, 0.92f, 0.80f};
+        const float ambient[3] = {0.22f, 0.24f, 0.30f};
+        renderer.setDirectionalLight(direction, color, value, ambient);
+        return true;
+    };
+    cinematic::EditorCommand command;
+    command.label = "AI: Set lighting intensity";
+    command.redo = [apply, after]() { return apply(after); };
+    command.undo = [apply, before]() { return apply(before); };
+    return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setMcpVfxConfig(
+    JNIEnv*, jclass, jfloat emissionRate, jfloat lifetime,
+    jfloat particleSize, jfloat gravityY, jint maximumParticles,
+    jfloat velocityX, jfloat velocityY, jfloat velocityZ) {
+    const float values[] = {emissionRate, lifetime, particleSize, gravityY,
+                            velocityX, velocityY, velocityZ};
+    for (float value : values) if (!std::isfinite(value)) return JNI_FALSE;
+    if (!ready || emissionRate < 0.0f || emissionRate > 240.0f ||
+        lifetime < 0.1f || lifetime > 10.0f || particleSize < 0.01f ||
+        particleSize > 1.0f || gravityY < -20.0f || gravityY > 20.0f ||
+        maximumParticles < 1 || maximumParticles > 256 ||
+        std::fabs(velocityX) > 20.0f || std::fabs(velocityY) > 20.0f ||
+        std::fabs(velocityZ) > 20.0f) return JNI_FALSE;
+    const cinematic::ParticleEmitterConfig before = vfxConfig;
+    cinematic::ParticleEmitterConfig after = before;
+    after.emissionRate = emissionRate;
+    after.particleLifetime = lifetime;
+    after.particleSize = particleSize;
+    after.gravity.y = gravityY;
+    after.maximumParticles = static_cast<std::size_t>(maximumParticles);
+    after.initialVelocity = {velocityX, velocityY, velocityZ};
+    auto apply = [](const cinematic::ParticleEmitterConfig& config) {
+        vfxConfig = config;
+        vfxEmitter.setConfig(vfxConfig);
+        if (vfxEnabled) {
+            vfxEmitter.setEnabled(true);
+            updateVfx();
+        }
+        return true;
+    };
+    cinematic::EditorCommand command;
+    command.label = "AI: Set VFX emitter";
+    command.redo = [apply, after]() { return apply(after); };
+    command.undo = [apply, before]() { return apply(before); };
+    return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
 }
 
 
