@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """CINEMATIC Engine MCP server (stdio transport, Python standard library only).
 
-This first integration exposes bounded, read-only project and asset inspection.
-Editor mutations are deliberately not exposed until the native editor bridge can
-validate and undo every requested operation.
+Saved-project and asset inspection remain read-only. When an authenticated
+loopback editor bridge is available, the server also exposes live session,
+scene, selection and history inspection plus typed two-phase mutation proposals.
+The Android editor owns final approval and applies changes through undoable
+commands; the MCP host never edits project files directly.
 """
 from __future__ import annotations
 
