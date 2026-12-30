@@ -215,6 +215,11 @@ public final class MainActivity extends Activity {
             if (bridge != null) bridge.resolve(request.id, false, null);
             return;
         }
+        if (!bridge.beginExecution(request.id)) {
+            Toast.makeText(this, "AI approval expired or is no longer pending",
+                Toast.LENGTH_LONG).show();
+            return;
+        }
         view.queueEvent(() -> {
             boolean success = false;
             JSONObject result = new JSONObject();
