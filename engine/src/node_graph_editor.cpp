@@ -87,7 +87,7 @@ bool NodeGraphEditor::validate() const {
 }
 bool NodeGraphEditor::saveLayout(std::string& bytes,std::size_t limit) const {
     if(!validate()||graph_.nodeCount()>100000||selection_.size()>graph_.nodeCount())return false;
-    const std::uint64_t required=24ull+16ull*positions_.size()+8ull*selection_.size();
+    const std::uint64_t required=28ull+16ull*positions_.size()+8ull*selection_.size();
     if(required>limit)return false;
     std::string out;out.reserve(static_cast<std::size_t>(required));
     put32(out,kMagic);put32(out,kVersion);put32(out,static_cast<std::uint32_t>(positions_.size()));
@@ -101,7 +101,7 @@ bool NodeGraphEditor::saveLayout(std::string& bytes,std::size_t limit) const {
     if(out.size()>limit)return false;bytes=std::move(out);return true;
 }
 bool NodeGraphEditor::loadLayout(const std::string& bytes,std::size_t limit) {
-    if(bytes.size()>limit||bytes.size()<24)return false;
+    if(bytes.size()>limit||bytes.size()<28)return false;
     std::size_t p=0;std::uint32_t magic,version,count,selected;
     GraphViewState view;
     if(!get32(bytes,p,magic)||!get32(bytes,p,version)||!get32(bytes,p,count)||
@@ -109,7 +109,7 @@ bool NodeGraphEditor::loadLayout(const std::string& bytes,std::size_t limit) {
        count>100000||selected>count||!getFloat(bytes,p,view.pan.x)||
        !getFloat(bytes,p,view.pan.y)||!getFloat(bytes,p,view.zoom)||
        view.zoom<0.1f||view.zoom>4.0f)return false;
-    const std::uint64_t expected=24ull+16ull*count+8ull*selected;
+    const std::uint64_t expected=28ull+16ull*count+8ull*selected;
     if(expected!=bytes.size()||count!=graph_.nodeCount())return false;
     std::unordered_map<std::uint64_t,GraphPoint> positions;positions.reserve(count);
     for(std::uint32_t i=0;i<count;++i){std::uint64_t id;GraphPoint point;
