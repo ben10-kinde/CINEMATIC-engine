@@ -72,8 +72,21 @@ The editor endpoint contract is:
   execute only after explicit user approval in the editor and must be committed
   through the editor's undoable command/transaction system.
 
-To enable the client, launch the stdio server with `--editor-bridge-url http://127.0.0.1:8765` and set `CINEMATIC_EDITOR_BRIDGE_TOKEN` in the process environment. The token is never passed as a command-line argument. The client currently defines and tests this authenticated protocol boundary.
-It is not yet a running Android/desktop endpoint: live snapshots and approved
-mutations remain unavailable until the native editor hosts this endpoint and
-the approval panel is wired to it. The stdio MCP server therefore remains
-read-only until that integration is complete.
+To enable the client, launch the stdio server with `--editor-bridge-url http://127.0.0.1:8765` and set `CINEMATIC_EDITOR_BRIDGE_TOKEN` in the process environment. The token is never passed as a command-line argument. The Android editor now hosts this endpoint on loopback port 8765, creates a fresh
+session token on launch, and shows a per-action Approve/Reject dialog. Open
+**HELP → AI Bridge Pairing** in the editor to copy the token. The endpoint is
+bound to 127.0.0.1, so a local MCP process on the same Android device (for
+example, Termux) can connect without exposing the editor to the LAN.
+
+For bridge-only mode, where the project directory is private to the Android
+app and cannot be read by Termux, launch:
+
+```sh
+export CINEMATIC_EDITOR_BRIDGE_TOKEN='paste-the-session-token'
+python3 tools/mcp_server/server.py --editor-bridge-url http://127.0.0.1:8765
+```
+
+The MCP process advertises live editor tools only when this authenticated
+bridge is configured. The Android endpoint and the MCP client are implemented,
+but the Android APK still needs a successful CI build and runtime validation
+on the target phone before this integration can be called verified.
