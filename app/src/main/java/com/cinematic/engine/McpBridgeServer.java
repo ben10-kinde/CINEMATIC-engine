@@ -302,13 +302,16 @@ final class McpBridgeServer implements AutoCloseable {
         JSONObject args = request.optJSONObject("arguments");
         if (args == null) return errorResponse("arguments_must_be_object");
         if (!validActionArguments(actionName, args)) return errorResponse("invalid_action_arguments");
-        if (pending.size() >= 32) return errorResponse("approval_queue_full");
         String id = request.optString("request_id");
         if (id.length() < 16 || id.length() > 128 ||
-                !id.matches("[A-Za-z0-9_-]+") || pending.containsKey(id))
+                !id.matches("[A-Za-z0-9_-]+"))
             return errorResponse("invalid_or_duplicate_request_id");
         PendingAction action = new PendingAction(id, actionName, args);
-        pending.put(id, action);
+        synchronized (pending) {
+            if (pending.size() >= 32) return errorResponse("approval_queue_full");
+            if (pending.putIfAbsent(id, action) != null)
+                return errorResponse("invalid_or_duplicate_request_id");
+        }
         mainHandler.post(() -> listener.onApprovalRequest(action));
         return new JSONObject().put("protocol", PROTOCOL).put("status", "pending")
             .put("request_id", id).put("approval_state", "pending");
