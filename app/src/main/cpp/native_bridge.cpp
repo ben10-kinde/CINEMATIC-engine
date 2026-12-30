@@ -3089,6 +3089,35 @@ Java_com_cinematic_engine_NativeBridge_setVfxConfig(
 }
 
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setMcpVolumetricWeather(
+    JNIEnv*, jclass, jfloat density, jfloat windX, jfloat windZ, jint steps) {
+    if (!ready || !std::isfinite(density) || !std::isfinite(windX) ||
+        !std::isfinite(windZ) || density < 0.0f || density > 1.0f ||
+        windX < -3.0f || windX > 3.0f || windZ < -3.0f || windZ > 3.0f ||
+        steps < 0 || steps > 8) return JNI_FALSE;
+    const float beforeDensity = volumetricDensity;
+    const float beforeWindX = volumetricWindX;
+    const float beforeWindZ = volumetricWindZ;
+    const int beforeSteps = volumetricSteps;
+    auto apply = [](float d, float x, float z, int count) {
+        volumetricDensity = d;
+        volumetricWindX = x;
+        volumetricWindZ = z;
+        volumetricSteps = count;
+        return true;
+    };
+    cinematic::EditorCommand command;
+    command.label = "AI: Set volumetric weather";
+    command.redo = [apply, density, windX, windZ, steps]() {
+        return apply(density, windX, windZ, steps);
+    };
+    command.undo = [apply, beforeDensity, beforeWindX, beforeWindZ, beforeSteps]() {
+        return apply(beforeDensity, beforeWindX, beforeWindZ, beforeSteps);
+    };
+    return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_cinematic_engine_NativeBridge_runScriptCommand(
     JNIEnv* env, jclass, jstring source) {
