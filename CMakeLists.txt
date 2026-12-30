@@ -668,6 +668,16 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cinematic_obj_importer_demo PRIVATE -UNDEBUG)
 endif()
 
+# CINEMATIC mobile VFX: stable-fluid field, volumetric density and weather transitions
+add_library(cinematic_fluid_vfx STATIC engine/src/fluid_vfx.cpp)
+target_include_directories(cinematic_fluid_vfx PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include)
+target_compile_features(cinematic_fluid_vfx PUBLIC cxx_std_17)
+add_executable(cinematic_fluid_vfx_demo examples/fluid_vfx_demo.cpp)
+target_link_libraries(cinematic_fluid_vfx_demo PRIVATE cinematic_fluid_vfx)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_fluid_vfx_demo PRIVATE -UNDEBUG)
+endif()
+
 # Run the portable regression demos through CTest instead of reporting an empty suite.
 include(CTest)
 if(BUILD_TESTING)
@@ -733,6 +743,7 @@ if(BUILD_TESTING)
         cinematic_diagnostics_demo
         cinematic_retargeting_demo
         cinematic_obj_importer_demo
+        cinematic_fluid_vfx_demo
     )
 
     foreach(test_target IN LISTS CINEMATIC_DEMO_TESTS)

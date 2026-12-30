@@ -15,6 +15,7 @@ add_library(cinematic_android SHARED
     ${CINEMATIC_ROOT}/engine/src/ai_engine.cpp
     ${CINEMATIC_ROOT}/engine/src/animation.cpp
     ${CINEMATIC_ROOT}/engine/src/facial_rig.cpp
+    ${CINEMATIC_ROOT}/engine/src/fluid_vfx.cpp
     ${CINEMATIC_ROOT}/engine/src/asset.cpp
     ${CINEMATIC_ROOT}/engine/src/asset_pipeline.cpp
     ${CINEMATIC_ROOT}/engine/src/asset_formats.cpp
