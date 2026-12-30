@@ -731,3 +731,16 @@ target_link_libraries(cinematic_asset_formats_demo PRIVATE cinematic_engine)
 # Ordered weighted animation pose constraints regression
 add_executable(cinematic_pose_constraint_stack_demo examples/pose_constraint_stack_demo.cpp)
 target_link_libraries(cinematic_pose_constraint_stack_demo PRIVATE cinematic_advanced_simulation)
+
+# Execute new subsystem regression demos under CTest, including Release builds.
+enable_testing()
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_asset_formats_demo PRIVATE -UNDEBUG)
+    target_compile_options(cinematic_pose_constraint_stack_demo PRIVATE -UNDEBUG)
+    target_compile_options(cinematic_facial_rig_demo PRIVATE -UNDEBUG)
+    target_compile_options(cinematic_node_graph_demo PRIVATE -UNDEBUG)
+endif()
+add_test(NAME asset_formats_roundtrip COMMAND cinematic_asset_formats_demo)
+add_test(NAME pose_constraint_stack COMMAND cinematic_pose_constraint_stack_demo)
+add_test(NAME facial_rig_authoring COMMAND cinematic_facial_rig_demo)
+add_test(NAME node_graph_authoring COMMAND cinematic_node_graph_demo)
