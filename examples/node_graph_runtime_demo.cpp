@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <vector>
 
 using namespace cinematic;
 
@@ -42,10 +43,28 @@ int main() {
         [](const GraphNode&, const NodeInputValues&, NodeOutputValues& out,
            std::string*) { out.emplace("Value", 3.0f); return true; }));
 
+    std::vector<std::uint8_t> encoded;
+    assert(graph.serialize(encoded));
+    NodeGraph restored;
+    assert(restored.deserialize(encoded));
+    assert(restored.nodeCount() == graph.nodeCount());
+    assert(restored.connectionCount() == graph.connectionCount());
+    assert(restored.validate());
+
     const auto result = runtime.evaluate(graph);
     assert(result.success);
     assert(std::fabs(std::get<float>(result.outputs.at(sum).at("Value")) - 5.0f) < 1e-6f);
     assert(std::fabs(std::get<float>(result.outputs.at(product).at("Value")) - 10.0f) < 1e-6f);
+
+    const auto restoredResult = runtime.evaluate(restored);
+    assert(restoredResult.success);
+    assert(std::fabs(std::get<float>(
+        restoredResult.outputs.at(product).at("Value")) - 10.0f) < 1e-6f);
+    auto corrupt = encoded;
+    corrupt[4] = 0xff;
+    const auto oldCount = restored.nodeCount();
+    assert(!restored.deserialize(corrupt));
+    assert(restored.nodeCount() == oldCount);
 
     NodeGraph unsupported;
     NodeDefinition unknown;
