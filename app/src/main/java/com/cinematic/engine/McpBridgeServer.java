@@ -266,7 +266,12 @@ final class McpBridgeServer implements AutoCloseable {
             if ("pending".equals(action.state) && isExpired(action)) {
                 action.state = "expired";
             }
-            if ("expired".equals(action.state)) pending.remove(action.id, action);
+            // Preserve expired results for MCP status polling; reclaim abandoned entries later.
+            if ("expired".equals(action.state) &&
+                    android.os.SystemClock.elapsedRealtime() - action.createdAtMs >
+                        APPROVAL_TIMEOUT_MS * 2) {
+                pending.remove(action.id, action);
+            }
         }
     }
 
