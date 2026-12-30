@@ -432,6 +432,7 @@ endif()
 # CINEMATIC 0.47.0 - Independent procedural node graph foundation
 target_sources(cinematic_engine PRIVATE
     engine/src/node_graph.cpp
+    engine/src/node_graph_editor.cpp
 )
 
 add_executable(cinematic_node_graph_demo
@@ -694,6 +695,7 @@ if(BUILD_TESTING)
         cinematic_ui_system_demo
         cinematic_workspace_demo
         cinematic_node_graph_demo
+        cinematic_node_graph_editor_demo
         cinematic_timeline_system_demo
         cinematic_scripting_system_demo
         cinematic_project_package_demo
