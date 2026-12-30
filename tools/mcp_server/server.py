@@ -16,6 +16,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from editor_bridge import ALLOWED_ACTIONS, EditorBridgeClient, EditorBridgeError
+
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "cinematic-engine"
 SERVER_VERSION = "0.1.0"
@@ -207,8 +209,8 @@ class ProjectInspector:
         raise ProjectAccessError(f"Scene entity {entity_id} was not found")
 
 
-def tool_specs() -> list[dict[str, Any]]:
-    return [
+def tool_specs(bridge_enabled: bool = False) -> list[dict[str, Any]]:
+    tools = [
         {
             "name": "project_inspect",
             "description": "Return a bounded inventory of the opened CINEMATIC project. Read-only.",
@@ -237,11 +239,18 @@ def tool_specs() -> list[dict[str, Any]]:
             },
         },
     ]
+    if bridge_enabled:
+        tools.extend([
+            {"name": "editor_live_snapshot", "description": "Read the current live editor scene through the authenticated local editor bridge.", "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
+            {"name": "editor_request_action", "description": "Request an allow-listed editor action. The editor must show an approval prompt; pending or rejected requests never execute.", "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": sorted(ALLOWED_ACTIONS)}, "arguments": {"type": "object"}}, "required": ["action", "arguments"], "additionalProperties": False}},
+        ])
+    return tools
 
 
 class MCPServer:
-    def __init__(self, inspector: ProjectInspector):
+    def __init__(self, inspector: ProjectInspector, bridge: EditorBridgeClient | None = None):
         self.inspector = inspector
+        self.bridge = bridge
 
     def dispatch(self, message: dict[str, Any]) -> dict[str, Any] | None:
         if message.get("jsonrpc") != "2.0":
@@ -261,7 +270,7 @@ class MCPServer:
         if method == "ping":
             return self._result(request_id, {})
         if method == "tools/list":
-            return self._result(request_id, {"tools": tool_specs()})
+            return self._result(request_id, {"tools": tool_specs(self.bridge is not None)})
         if method == "resources/list":
             return self._result(request_id, {"resources": [{
                 "uri": "cinematic://project/summary",
@@ -300,6 +309,17 @@ class MCPServer:
                     if unknown:
                         raise ProjectAccessError("Unknown arguments: " + ", ".join(sorted(unknown)))
                     data = self.inspector.list_assets(args.get("category", "all"), args.get("limit", 100))
+                elif name in {"editor_live_snapshot", "editor_request_action"}:
+                    if self.bridge is None:
+                        raise ProjectAccessError("Authenticated live editor bridge is not configured")
+                    if name == "editor_live_snapshot":
+                        if args:
+                            raise ProjectAccessError("editor_live_snapshot accepts no arguments")
+                        data = self.bridge.live_snapshot()
+                    else:
+                        if set(args) != {"action", "arguments"}:
+                            raise ProjectAccessError("editor_request_action requires action and arguments")
+                        data = self.bridge.request_action(args["action"], args["arguments"])
                 else:
                     return self._error(request_id, -32602, "Unknown tool")
                 return self._result(request_id, {
@@ -307,7 +327,7 @@ class MCPServer:
                     "structuredContent": data,
                     "isError": False,
                 })
-            except ProjectAccessError as exc:
+            except (ProjectAccessError, EditorBridgeError) as exc:
                 return self._result(request_id, {
                     "content": [{"type": "text", "text": str(exc)}],
                     "isError": True,
@@ -326,13 +346,18 @@ class MCPServer:
 def main() -> int:
     parser = argparse.ArgumentParser(description="CINEMATIC Engine MCP server")
     parser.add_argument("--project-root", required=True, help="Path to the opened CINEMATIC project")
+    parser.add_argument("--editor-bridge-url", help="Optional loopback editor bridge URL, e.g. http://127.0.0.1:8765")
     args = parser.parse_args()
     try:
         inspector = ProjectInspector(Path(args.project_root))
-    except (OSError, ProjectAccessError) as exc:
+        bridge = None
+        if args.editor_bridge_url:
+            token = os.environ.get("CINEMATIC_EDITOR_BRIDGE_TOKEN", "")
+            bridge = EditorBridgeClient(args.editor_bridge_url, token)
+        server = MCPServer(inspector, bridge)
+    except (OSError, ProjectAccessError, EditorBridgeError) as exc:
         print(f"cinematic-mcp: {exc}", file=sys.stderr)
         return 2
-    server = MCPServer(inspector)
     for line in sys.stdin:
         try:
             message = json.loads(line)
