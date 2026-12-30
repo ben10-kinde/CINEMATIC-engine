@@ -64,6 +64,4 @@ loopback bridge client (127.0.0.1:39741 by default). The MCP tool list includes:
 The client authenticates with HMAC-SHA256 challenge response. Set a random
 32–4096 byte token in the environment shared with the native endpoint. Do not
 put it in command-line arguments, project files, APK resources or source
-control. The native endpoint is not yet implemented in this branch, so these
-live tools return a safe disconnected error until an editor build provides it.
-Saved-scene inspection remains available independently.
+control. The Android editor now provides this authenticated endpoint while its MCP Bridge is active. Set the copied pairing token in the MCP host process environment as `CINEMATIC_BRIDGE_TOKEN`. If the endpoint is stopped or unavailable, live tools return a safe disconnected error. Saved-scene inspection remains available independently.
