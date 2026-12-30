@@ -24,7 +24,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         payload = json.loads(self.rfile.read(length))
         self.received.append(payload)
-        result = self.response_factory(payload)
+        result = type(self).response_factory(payload)
         raw = json.dumps(result).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
