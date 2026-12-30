@@ -278,7 +278,7 @@ public final class MainActivity extends Activity {
                     status.setTextColor(applied ? 0xFF4DDB87 : 0xFFFF6B6B);
                 }
                 refreshProperties();
-                refreshHierarchy();
+                view.queueEvent(this::refreshHierarchyOnGlThread);
             });
         });
     }
