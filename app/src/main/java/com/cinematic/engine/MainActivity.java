@@ -1459,6 +1459,7 @@ private void generateRigWalkCycle() {
     }
 
     private JSONObject handleMcpRequest(String method, JSONObject params) throws Exception {
+        if (mcpBridgeServer == null) throw new SecurityException("MCP bridge is stopped");
         if ("session.inspect".equals(method) || "scene.inspect".equals(method) ||
             "selection.inspect".equals(method) || "history.inspect".equals(method)) {
             final String[] value = new String[1];
@@ -1601,6 +1602,7 @@ private void generateRigWalkCycle() {
             });
             if (!approvalLatch.await(60, TimeUnit.SECONDS)) throw new IOException("Editor approval timed out");
             if (!approved[0]) throw new SecurityException("Operation rejected by editor user");
+            if (mcpBridgeServer == null) throw new SecurityException("MCP bridge was stopped before apply");
             final boolean[] applied = new boolean[1];
             CountDownLatch applyLatch = new CountDownLatch(1);
             EngineView target = view;
