@@ -1949,6 +1949,60 @@ Java_com_cinematic_engine_NativeBridge_getSceneHierarchy(JNIEnv* env, jclass) {
     return env->NewStringUTF(value.c_str());
 }
 
+static std::string jsonEscapeText(const std::string& value) {
+    static const char hex[] = "0123456789abcdef";
+    std::string escaped;
+    escaped.reserve(value.size() + 8);
+    for (unsigned char c : value) {
+        switch (c) {
+            case '"': escaped += "\\\""; break;
+            case '\\': escaped += "\\\\"; break;
+            case '\b': escaped += "\\b"; break;
+            case '\f': escaped += "\\f"; break;
+            case '\n': escaped += "\\n"; break;
+            case '\r': escaped += "\\r"; break;
+            case '\t': escaped += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    escaped += "\\u00";
+                    escaped += hex[(c >> 4) & 0x0f];
+                    escaped += hex[c & 0x0f];
+                } else escaped += static_cast<char>(c);
+                break;
+        }
+    }
+    return escaped;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getMcpSceneSnapshot(JNIEnv* env, jclass) {
+    if (!ready) return env->NewStringUTF("{}");
+    std::ostringstream output;
+    output << "{\"source\":\"live_editor\",\"live_editor_state\":true,"
+           << "\"mode\":\"read-only snapshot\",\"entity_count\":"
+           << scene.nodes().size() << ",\"entities\":[";
+    bool first = true;
+    for (const auto& node : scene.nodes()) {
+        if (!first) output << ",";
+        first = false;
+        const auto& t = node.transform;
+        output << "{\"id\":" << node.id
+               << ",\"parent_id\":" << node.parent
+               << ",\"name\":\"" << jsonEscapeText(node.name) << "\""
+               << ",\"kind\":\"" << (node.kind == cinematic::NodeKind::Mesh ? "mesh" :
+                    node.kind == cinematic::NodeKind::Camera ? "camera" :
+                    node.kind == cinematic::NodeKind::Light ? "light" : "empty") << "\""
+               << ",\"position\":[" << t.position.x << "," << t.position.y << "," << t.position.z << "]"
+               << ",\"rotation_euler_radians\":[" << t.rotationEuler.x << "," << t.rotationEuler.y << "," << t.rotationEuler.z << "]"
+               << ",\"scale\":[" << t.scale.x << "," << t.scale.y << "," << t.scale.z << "]"
+               << ",\"material_id\":" << node.material
+               << ",\"mesh_asset_id\":" << node.meshAsset << "}";
+    }
+    output << "]}";
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_selectSceneEntity(
