@@ -20,9 +20,9 @@ class ProjectInspectorTests(unittest.TestCase):
         (self.root / "textures" / "albedo.png").write_bytes(b"PNG")
         (self.root / "scene").mkdir()
         (self.root / "scene" / "main.scene").write_text(
-            'CINEMATIC_SCENE 3\\n2\\n'
-            '1 0 1 "Hero Character" 1 2 3 0 0 0 1 1 1 4 7\\n'
-            '2 1 0 "Camera" 0 1 5 0 0 0 1 1 1 0 0\\n', encoding="utf-8")
+            'CINEMATIC_SCENE 3\n2\n'
+            '1 0 1 "Hero Character" 1 2 3 0 0 0 1 1 1 4 7\n'
+            '2 1 0 "Camera" 0 1 5 0 0 0 1 1 1 0 0\n', encoding="utf-8")
         (self.root / "notes.txt").write_text("project notes", encoding="utf-8")
         self.inspector = module.ProjectInspector(self.root)
 
@@ -80,9 +80,9 @@ class ProjectInspectorTests(unittest.TestCase):
     def test_scene_hierarchy_cycle_is_rejected(self):
         scene_path = self.root / "scene" / "main.scene"
         scene_path.write_text(
-            'CINEMATIC_SCENE 3\\n2\\n'
-            '1 2 0 "A" 0 0 0 0 0 0 1 1 1 0 0\\n'
-            '2 1 0 "B" 0 0 0 0 0 0 1 1 1 0 0\\n', encoding="utf-8")
+            'CINEMATIC_SCENE 3\n2\n'
+            '1 2 0 "A" 0 0 0 0 0 0 1 1 1 0 0\n'
+            '2 1 0 "B" 0 0 0 0 0 0 1 1 1 0 0\n', encoding="utf-8")
         with self.assertRaises(module.ProjectAccessError):
             self.inspector.scene_snapshot()
 
