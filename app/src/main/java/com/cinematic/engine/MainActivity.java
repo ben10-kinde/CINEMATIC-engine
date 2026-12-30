@@ -1441,6 +1441,10 @@ private void generateRigWalkCycle() {
             .setNegativeButton("CLOSE", null).show();
     }
 
+    private static Object materialize(String value) {
+        return value == null ? "" : value;
+    }
+
     private static boolean bounded(double value, double minimum, double maximum) {
         return !Double.isNaN(value) && !Double.isInfinite(value) &&
             value >= minimum && value <= maximum;
@@ -1463,19 +1467,38 @@ private void generateRigWalkCycle() {
         if ("session.inspect".equals(method) || "scene.inspect".equals(method) ||
             "selection.inspect".equals(method) || "history.inspect".equals(method)) {
             final String[] value = new String[1];
+            final String[] material = new String[1];
+            final String[] facial = new String[1];
+            final String[] clips = new String[1];
+            final String[] vfx = new String[1];
+            final String[] weather = new String[1];
             CountDownLatch latch = new CountDownLatch(1);
             EngineView target = view;
             if (target == null) throw new IllegalStateException("Editor viewport is unavailable");
             target.queueEvent(() -> {
                 try {
-                    if ("selection.inspect".equals(method)) value[0] = NativeBridge.getSelectedProperties();
-                    else value[0] = NativeBridge.getMcpSceneSnapshot();
+                    if ("selection.inspect".equals(method)) {
+                        value[0] = NativeBridge.getSelectedProperties();
+                        material[0] = NativeBridge.getSelectedMaterial();
+                        facial[0] = NativeBridge.getFacialRigControls();
+                        clips[0] = NativeBridge.getRigAnimationClips();
+                        vfx[0] = NativeBridge.getVfxConfig();
+                        weather[0] = NativeBridge.getVolumetricWeather();
+                    } else value[0] = NativeBridge.getMcpSceneSnapshot();
                 } finally { latch.countDown(); }
             });
             if (!latch.await(5, TimeUnit.SECONDS)) throw new IOException("Editor thread timed out");
             JSONObject result = new JSONObject();
             result.put("format", "cinematic-live-snapshot-v1");
             result.put("raw", value[0] == null ? "" : value[0]);
+            if ("selection.inspect".equals(method)) {
+                result.put("properties", materialize(value[0]));
+                result.put("material", material[0] == null ? "" : material[0]);
+                result.put("facial_controls", facial[0] == null ? "" : facial[0]);
+                result.put("animation_clips", clips[0] == null ? "" : clips[0]);
+                result.put("vfx_config", vfx[0] == null ? "" : vfx[0]);
+                result.put("volumetric_weather", weather[0] == null ? "" : weather[0]);
+            }
             if ("history.inspect".equals(method)) {
                 String[] lines = (value[0] == null ? "" : value[0]).split("\\n");
                 if (lines.length > 0) {
