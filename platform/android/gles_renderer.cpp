@@ -1,5 +1,6 @@
 #include "gles_renderer.hpp"
 #if defined(__ANDROID__)
+#include <algorithm>
 #include <cstddef>
 #include <cmath>
 #include <limits>
