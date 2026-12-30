@@ -123,6 +123,17 @@ class EditorBridgeTests(unittest.TestCase):
         result = self.client().request_action("scene.delete_entity", {"entity_id": 1})
         self.assertEqual(result["status"], "rejected")
 
+    def test_action_status_reports_pending_approval(self):
+        request_id = "request-id-123456"
+        BridgeHandler.response_factory = lambda payload: {
+            "protocol": "cinematic-editor-bridge/1",
+            "status": "pending",
+            "request_id": request_id,
+            "approval_state": "pending",
+        }
+        result = self.client().action_status(request_id)
+        self.assertEqual(result["status"], "pending")
+
     def test_unlisted_actions_are_rejected_before_network_access(self):
         with self.assertRaises(module.EditorBridgeError):
             self.client().request_action("shell.execute", {"command": "anything"})
