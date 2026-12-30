@@ -1544,14 +1544,18 @@ private void generateRigWalkCycle() {
                     } else if ("animation".equals(kind)) {
                         String channel=operation.optString("channel","");
                         double value=operation.optDouble("value",-1);
-                        if (entity<=0 || !("facial_control".equals(channel) || "bone_rotation".equals(channel)) ||
-                            !bounded(value,-1000,1000) || ("facial_control".equals(channel) && !bounded(value,0,1)))
-                            response[0]="ERROR|animation requires a supported channel, entity_id and bounded value";
-                        else if ("facial_control".equals(channel) && operation.optString("name","").isEmpty())
-                            response[0]="ERROR|facial control name required";
-                        else if ("bone_rotation".equals(channel) && (operation.optInt("bone_index",-1)<0 ||
-                            operation.optJSONArray("rotation")==null || operation.optJSONArray("rotation").length()!=3))
-                            response[0]="ERROR|bone rotation requires bone_index and rotation[3]";
+                        JSONArray rotation=operation.optJSONArray("rotation");
+                        if (entity<=0 || !("facial_control".equals(channel) || "bone_rotation".equals(channel)))
+                            response[0]="ERROR|animation requires a supported channel and entity_id";
+                        else if ("facial_control".equals(channel) &&
+                            (operation.optString("name","").isEmpty() || !bounded(value,0,1)))
+                            response[0]="ERROR|facial control requires a name and value in [0,1]";
+                        else if ("bone_rotation".equals(channel) &&
+                            (operation.optInt("bone_index",-1)<0 || rotation==null || rotation.length()!=3 ||
+                             !bounded(rotation.optDouble(0,999),-100,100) ||
+                             !bounded(rotation.optDouble(1,999),-100,100) ||
+                             !bounded(rotation.optDouble(2,999),-100,100)))
+                            response[0]="ERROR|bone rotation requires bone_index and three finite values in [-100,100]";
                         else { proposalId[0]=newMcpProposalId(); summary[0]="Adjust "+channel+" on entity "+entity; }
                     } else if ("vfx".equals(kind)) {
                         JSONArray velocity=operation.optJSONArray("velocity");
