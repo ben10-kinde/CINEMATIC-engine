@@ -1,4 +1,5 @@
 #include "cinematic/node_graph_runtime.hpp"
+#include "cinematic/node_graph_editor.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -53,6 +54,32 @@ int main() {
     assert(unsupported.addNode(unknown));
     const auto rejected = runtime.evaluate(unsupported);
     assert(!rejected.success && !rejected.error.empty());
+
+    NodeGraph editorGraph;
+    NodeGraphEditor editor(editorGraph);
+    const auto left = editor.createNode(two, {24.0f, 48.0f});
+    const auto right = editor.createNode(add, {280.0f, 48.0f});
+    assert(left && right && editor.connect(left, "Value", right, "A"));
+    assert(editor.select(right));
+    assert(editor.setView({16.0f, -8.0f}, 1.5f));
+    std::string layout;
+    assert(editor.saveLayout(layout));
+    NodeGraph restoredGraph;
+    NodeGraphEditor restored(restoredGraph);
+    const auto restoredLeft = restored.createNode(two, {});
+    const auto restoredRight = restored.createNode(add, {});
+    assert(restoredLeft == left && restoredRight == right);
+    assert(restored.connect(restoredLeft, "Value", restoredRight, "A"));
+    assert(restored.loadLayout(layout) && restored.validate());
+    GraphPoint restoredPosition;
+    assert(restored.nodePosition(right, restoredPosition));
+    assert(std::fabs(restoredPosition.x - 280.0f) < 1e-6f);
+    assert(restored.selection().size() == 1 && restored.selection()[0] == right);
+    const auto oldZoom = restored.view().zoom;
+    std::string corrupt = layout;
+    corrupt[0] = 'X';
+    assert(!restored.loadLayout(corrupt));
+    assert(std::fabs(restored.view().zoom - oldZoom) < 1e-6f);
 
     std::cout << "Node graph runtime: typed topological evaluation (2 + 3) * 2 = 10 and deterministic errors passed.\\n";
     return 0;
