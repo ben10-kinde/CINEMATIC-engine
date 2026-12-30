@@ -220,3 +220,11 @@ It installs the APK, launches the editor, checks that the process remains
 alive and scans recent logcat output for fatal crashes. It does not simulate
 touch interaction or certify thermal, memory, GPU-driver and long-session
 behavior; those still require manual testing on the actual target phone.
+
+## Procedural rig animation
+
+The rig animation clip menu includes a one-second cyclic walk-cycle generator.
+It creates skeletal tracks for the 11-bone stylized humanoid rig, including
+opposed arm/leg swings, elbow bends and a small body bounce. The generated clip
+is selected in the existing timeline clip workflow; it remains a procedural
+starter animation rather than a learned motion-capture generator.

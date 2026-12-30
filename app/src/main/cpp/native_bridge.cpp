@@ -2808,6 +2808,59 @@ Java_com_cinematic_engine_NativeBridge_createRigAnimationClip(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_generateRigWalkCycle(JNIEnv*,jclass) {
+    if(!ready || !activeRigEntity || activeRigEntity!=selectedEntity ||
+       activeRig.bones.size()<11 || activeRigPose.size()!=activeRig.bones.size() ||
+       rigAnimationClips.size()>=64) return JNI_FALSE;
+    const cinematic::AnimationClip previousClip=activeRigClip;
+    const std::size_t previousIndex=activeRigClipIndex;
+    if(activeRigClipIndex<rigAnimationClips.size())
+        rigAnimationClips[activeRigClipIndex]=activeRigClip;
+    cinematic::AnimationClip clip;
+    clip.name="Generated Walk Cycle";
+    unsigned suffix=1;
+    auto exists=[&](const std::string& name) {
+        return std::any_of(rigAnimationClips.begin(),rigAnimationClips.end(),
+            [&](const cinematic::AnimationClip& item){return item.name==name;});
+    };
+    while(exists(clip.name) && suffix<1000)
+        clip.name="Generated Walk Cycle "+std::to_string(++suffix);
+    clip.duration=1.0f;
+    constexpr float pi=3.14159265358979323846f;
+    const float times[5]={0.0f,0.25f,0.5f,0.75f,1.0f};
+    for(float time:times) {
+        const float phase=(time>=0.999f)?0.0f:std::sin(2.0f*pi*time);
+        const float bounce=0.035f*(1.0f-std::cos(4.0f*pi*time))*0.5f;
+        auto pose=activeRigPose;
+        pose[1].position.y=activeRig.bones[1].bindLocal.position.y+bounce;
+        pose[2].rotationEuler.z=activeRig.bones[2].bindLocal.rotationEuler.z-phase*0.055f;
+        pose[3].rotationEuler.z=activeRig.bones[3].bindLocal.rotationEuler.z+phase*0.42f;
+        pose[4].rotationEuler.z=activeRig.bones[4].bindLocal.rotationEuler.z+
+            std::max(0.0f,-phase)*0.22f;
+        pose[6].rotationEuler.z=activeRig.bones[6].bindLocal.rotationEuler.z-phase*0.42f;
+        pose[7].rotationEuler.z=activeRig.bones[7].bindLocal.rotationEuler.z+
+            std::max(0.0f,phase)*0.22f;
+        pose[9].rotationEuler.z=activeRig.bones[9].bindLocal.rotationEuler.z-phase*0.58f;
+        pose[10].rotationEuler.z=activeRig.bones[10].bindLocal.rotationEuler.z+phase*0.58f;
+        for(std::size_t bone=0;bone<pose.size();++bone)
+            if(!clip.addKey(static_cast<cinematic::BoneId>(bone),time,
+                pose[bone],activeRig.bones.size())) return JNI_FALSE;
+    }
+    rigAnimationClips.push_back(clip);
+    activeRigClipIndex=rigAnimationClips.size()-1;
+    activeRigClip=std::move(clip);
+    if(!applyRigAnimationFrame(transformTimeline.currentFrame())) {
+        rigAnimationClips.pop_back();
+        activeRigClip=previousClip;
+        activeRigClipIndex=previousIndex;
+        return JNI_FALSE;
+    }
+    logMessage(cinematic::LogLevel::Info,"animation",
+        "Generated a one-second cyclic walk animation with all rig bone tracks");
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
     JNIEnv*, jclass, jint clipIndex) {
     if (!ready || !activeRigEntity || activeRigEntity != selectedEntity ||

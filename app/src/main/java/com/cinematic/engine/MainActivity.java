@@ -932,7 +932,14 @@ private void showFacialRigEditor() {
                         Toast.makeText(this, "Select a rigged character first",
                             Toast.LENGTH_SHORT).show();
                     } else {
-                        showCreateRigAnimationClipDialog();
+                        new AlertDialog.Builder(this)
+                            .setTitle("RIG ANIMATION")
+                            .setMessage("Create an empty clip for manual keyframing or generate a cyclic walk clip.")
+                            .setNegativeButton("GENERATE WALK CYCLE", (dialog, which) ->
+                                generateRigWalkCycle())
+                            .setPositiveButton("NEW CLIP", (dialog, which) ->
+                                showCreateRigAnimationClipDialog())
+                            .show();
                     }
                     return;
                 }
@@ -959,6 +966,8 @@ private void showFacialRigEditor() {
                                 Toast.LENGTH_SHORT).show());
                         });
                     })
+                    .setNegativeButton("GENERATE WALK CYCLE", (dialog, which) ->
+                        generateRigWalkCycle())
                     .setNeutralButton("NEW CLIP", (dialog, which) ->
                         showCreateRigAnimationClipDialog())
                     .setPositiveButton("CLOSE", null)
@@ -967,7 +976,18 @@ private void showFacialRigEditor() {
         });
     }
 
-    private void showCreateRigAnimationClipDialog() {
+private void generateRigWalkCycle() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final boolean generated = NativeBridge.generateRigWalkCycle();
+            runOnUiThread(() -> Toast.makeText(this,
+                generated ? "Procedural walk cycle generated and selected" :
+                    "Could not generate a walk cycle for the selected rig",
+                Toast.LENGTH_LONG).show());
+        });
+    }
+
+        private void showCreateRigAnimationClipDialog() {
         EditText name = new EditText(this);
         name.setSingleLine(true);
         name.setTextColor(TEXT);
