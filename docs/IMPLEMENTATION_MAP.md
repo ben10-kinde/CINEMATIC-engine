@@ -43,7 +43,7 @@ Status meanings:
 | editor/scene_hierarchy | scene_hierarchy.* and scene editor bridge | Foundation | Parenting UX, filtering, drag/drop and undo coverage |
 | editor/properties | properties_inspector.* | Partial | Complete typed inspectors and property validation |
 | editor/transform_gizmos | transform_gizmo.* and constraints | Partial | Screen-space handles, snapping, axis constraints and touch precision |
-| editor/node_editor | node_graph.* and node_graph_editor.*; typed connections, cycle checks, positioned nodes, selection and pan/zoom authoring model | Partial | Build an interactive canvas UI, node registry, evaluation/runtime, graph persistence and Android/desktop integration |
+| editor/node_editor | node_graph.* and node_graph_editor.*; typed connections, cycle checks, positioned nodes, selection, pan/zoom, registered typed operations and topological runtime evaluation | Partial | Build an interactive canvas UI, persistent graph assets, broader node library and Android/desktop integration |
 | editor/asset_browser | asset_pipeline/resource_manager and Android asset list | Partial | Thumbnails, filtering, metadata, drag/drop and import status |
 | editor/workspace | workspace.* and Android panels | Partial | Docking/layout persistence and responsive panel management |
 | editor/console | no verified interactive console | Missing | Log routing, filters, command execution and scripting diagnostics |
