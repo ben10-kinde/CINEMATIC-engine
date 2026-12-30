@@ -154,6 +154,34 @@ struct FacialChannel {
     float maximum{1.0f};
 };
 
+enum class PoseConstraintType {
+    CopyPosition, CopyRotation, CopyScale,
+    LimitPosition, LimitRotation, LimitScale
+};
+
+struct PoseConstraint {
+    PoseConstraintType type{PoseConstraintType::CopyPosition};
+    AnimationPose target{};
+    Vec3 minimum{-1.0e6f,-1.0e6f,-1.0e6f};
+    Vec3 maximum{1.0e6f,1.0e6f,1.0e6f};
+    float weight{1.0f};
+    bool enabled{true};
+};
+
+// Deterministic, ordered pose constraints. Copy constraints blend toward a
+// target pose; limit constraints clamp each component before blending.
+class PoseConstraintStack {
+public:
+    bool add(const PoseConstraint& constraint);
+    bool setEnabled(std::size_t index, bool enabled);
+    bool remove(std::size_t index);
+    bool evaluate(const AnimationPose& input, AnimationPose& output) const;
+    const std::vector<PoseConstraint>& constraints() const { return constraints_; }
+    void clear() { constraints_.clear(); }
+private:
+    std::vector<PoseConstraint> constraints_;
+};
+
 class FacialAnimationRig {
 public:
     bool addChannel(const std::string& name,
