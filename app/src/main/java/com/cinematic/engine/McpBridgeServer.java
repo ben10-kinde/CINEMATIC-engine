@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import android.util.Base64;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 
 /** Authenticated loopback MCP bridge. All edits require an explicit editor approval. */
 final class McpBridgeServer implements AutoCloseable {
@@ -24,6 +25,7 @@ final class McpBridgeServer implements AutoCloseable {
     static final int MAX_BODY = 64 * 1024;
     static final int MAX_HEADER = 8 * 1024;
     static final long APPROVAL_TIMEOUT_MS = 5 * 60 * 1000L;
+    static final int MAX_CLIENTS = 8;
 
     interface Listener {
         JSONObject liveSnapshot() throws Exception;
@@ -49,6 +51,7 @@ final class McpBridgeServer implements AutoCloseable {
     private final Listener listener;
     private final String token;
     private final ConcurrentHashMap<String, PendingAction> pending = new ConcurrentHashMap<>();
+    private final Semaphore clientSlots = new Semaphore(MAX_CLIENTS);
     private volatile boolean running;
     private ServerSocket serverSocket;
     private Thread acceptThread;
@@ -72,7 +75,17 @@ final class McpBridgeServer implements AutoCloseable {
             while (running) {
                 try {
                     Socket socket = serverSocket.accept();
-                    Thread worker = new Thread(() -> handle(socket), "cinematic-mcp-client");
+                    if (!clientSlots.tryAcquire()) {
+                        try (Socket rejected = socket) {
+                            writeResponse(rejected.getOutputStream(), 503,
+                                new JSONObject().put("error", "server_busy"));
+                        } catch (Exception ignored) {}
+                        continue;
+                    }
+                    Thread worker = new Thread(() -> {
+                        try { handle(socket); }
+                        finally { clientSlots.release(); }
+                    }, "cinematic-mcp-client");
                     worker.setDaemon(true);
                     worker.start();
                 } catch (IOException error) {
@@ -347,7 +360,8 @@ final class McpBridgeServer implements AutoCloseable {
         byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
         String status = code == 200 ? "OK" : code == 401 ? "Unauthorized" :
             code == 404 ? "Not Found" : code == 413 ? "Payload Too Large" :
-            code == 431 ? "Request Header Fields Too Large" : "Bad Request";
+            code == 431 ? "Request Header Fields Too Large" :
+            code == 503 ? "Service Unavailable" : "Bad Request";
         String header = "HTTP/1.1 " + code + " " + status + "\r\n" +
             "Content-Type: application/json; charset=utf-8\r\n" +
             "Content-Length: " + data.length + "\r\n" +
