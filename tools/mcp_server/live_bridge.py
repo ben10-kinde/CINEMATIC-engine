@@ -79,7 +79,7 @@ class AuthenticatedEditorBridge:
         token: str | None = None,
         host: str = "127.0.0.1",
         port: int = DEFAULT_PORT,
-        timeout: float = 2.0,
+        timeout: float = 75.0,
     ) -> None:
         secret = token if token is not None else os.environ.get("CINEMATIC_BRIDGE_TOKEN", "")
         if not isinstance(secret, str) or not 32 <= len(secret.encode("utf-8")) <= MAX_TOKEN_BYTES:
@@ -88,8 +88,8 @@ class AuthenticatedEditorBridge:
             raise BridgeError("The live editor bridge is restricted to IPv4 loopback")
         if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
             raise BridgeError("Invalid bridge port")
-        if not isinstance(timeout, (int, float)) or not 0.1 <= timeout <= 10:
-            raise BridgeError("Bridge timeout must be between 0.1 and 10 seconds")
+        if not isinstance(timeout, (int, float)) or not 0.1 <= timeout <= 120:
+            raise BridgeError("Bridge timeout must be between 0.1 and 120 seconds")
         self._token = secret.encode("utf-8")
         self.host, self.port, self.timeout = host, port, float(timeout)
 
