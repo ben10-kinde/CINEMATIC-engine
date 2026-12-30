@@ -727,3 +727,7 @@ endif()
 # Bounded STL geometry and PPM texture interchange regression
 add_executable(cinematic_asset_formats_demo examples/asset_formats_demo.cpp)
 target_link_libraries(cinematic_asset_formats_demo PRIVATE cinematic_engine)
+
+# Ordered weighted animation pose constraints regression
+add_executable(cinematic_pose_constraint_stack_demo examples/pose_constraint_stack_demo.cpp)
+target_link_libraries(cinematic_pose_constraint_stack_demo PRIVATE cinematic_advanced_simulation)
