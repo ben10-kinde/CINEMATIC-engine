@@ -2336,6 +2336,26 @@ Java_com_cinematic_engine_NativeBridge_importStlMesh(
     return imported ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_cinematic_engine_NativeBridge_exportSelectedStl(JNIEnv* env, jclass) {
+    if (!ready || !selectedEntity) return env->NewByteArray(0);
+    const auto* node = scene.find(selectedEntity);
+    if (!node || !node->meshAsset) return env->NewByteArray(0);
+    const auto* mesh = meshLibrary.find(node->meshAsset);
+    if (!mesh) return env->NewByteArray(0);
+    std::string bytes, error;
+    if (!cinematic::exportBinaryStl(*mesh, bytes, &error) ||
+        bytes.size() > static_cast<std::size_t>(std::numeric_limits<jsize>::max())) {
+        logMessage(cinematic::LogLevel::Error, "asset", "STL export failed: " + error);
+        return env->NewByteArray(0);
+    }
+    jbyteArray result = env->NewByteArray(static_cast<jsize>(bytes.size()));
+    if (!result) return nullptr;
+    env->SetByteArrayRegion(result, 0, static_cast<jsize>(bytes.size()),
+        reinterpret_cast<const jbyte*>(bytes.data()));
+    return result;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_cinematic_engine_NativeBridge_exportSelectedObj(JNIEnv* env, jclass) {
     if (!ready || !selectedEntity) return env->NewStringUTF("");
