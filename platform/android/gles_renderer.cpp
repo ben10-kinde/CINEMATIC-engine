@@ -1,5 +1,6 @@
 #include "gles_renderer.hpp"
 #if defined(__ANDROID__)
+#include <algorithm>
 #include <cstddef>
 #include <cmath>
 #include <limits>
@@ -57,6 +58,10 @@ uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform float uSaturation;
 uniform float uContrast;
+uniform float uVolumetricDensity;
+uniform vec2 uWeatherWind;
+uniform float uWeatherTime;
+uniform int uVolumetricSteps;
 out vec4 fragColor;
 void main() {
     vec3 n = normalize(vNormal);
@@ -85,6 +90,31 @@ void main() {
     float depth = gl_FragCoord.z;
     float fog = 1.0 - exp(-max(uFogDensity, 0.0) * depth * 8.0);
     color = mix(color, uFogColor, clamp(fog, 0.0, 0.92));
+    if (uVolumetricDensity > 0.0001 && uVolumetricSteps > 0) {
+        vec3 ray = vWorldPosition - uCameraPosition;
+        float rayLength = length(ray);
+        float stepLength = rayLength / float(uVolumetricSteps);
+        float transmittance = 1.0;
+        float scattering = 0.0;
+        for (int i = 0; i < 8; ++i) {
+            if (i >= uVolumetricSteps) break;
+            float t = (float(i) + 0.5) / float(uVolumetricSteps);
+            vec3 samplePosition = uCameraPosition + ray * t;
+            samplePosition.xz += uWeatherWind * uWeatherTime;
+            vec3 cell = floor(samplePosition * 0.32);
+            float noiseValue = fract(sin(dot(cell,
+                vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+            float heightFade = clamp(1.0 - max(samplePosition.y, 0.0) * 0.04,
+                                     0.15, 1.0);
+            float localDensity = uVolumetricDensity *
+                (0.55 + 0.45 * noiseValue) * heightFade;
+            float attenuation = exp(-localDensity * stepLength);
+            scattering += transmittance * (1.0 - attenuation);
+            transmittance *= attenuation;
+        }
+        color = mix(color, uFogColor, clamp(scattering, 0.0, 0.88));
+    }
+
     fragColor = vec4(max(color, vec3(0.0)), 1.0);
 }
 )GLSL";
@@ -164,6 +194,10 @@ bool GLESRenderer::createProgram() {
     fogDensityLocation_ = glGetUniformLocation(program_, "uFogDensity");
     saturationLocation_ = glGetUniformLocation(program_, "uSaturation");
     contrastLocation_ = glGetUniformLocation(program_, "uContrast");
+    volumetricDensityLocation_ = glGetUniformLocation(program_, "uVolumetricDensity");
+    weatherWindLocation_ = glGetUniformLocation(program_, "uWeatherWind");
+    weatherTimeLocation_ = glGetUniformLocation(program_, "uWeatherTime");
+    volumetricStepsLocation_ = glGetUniformLocation(program_, "uVolumetricSteps");
     if (mvpLocation_ >= 0 && modelLocation_ >= 0 &&
         normalMatrixLocation_ >= 0 && cameraPositionLocation_ >= 0 &&
         baseColorLocation_ >= 0 && roughnessLocation_ >= 0 &&
@@ -173,7 +207,9 @@ bool GLESRenderer::createProgram() {
         ambientLocation_ >= 0 && bandCountLocation_ >= 0 &&
         outlineStrengthLocation_ >= 0 && rimStrengthLocation_ >= 0 &&
         fogColorLocation_ >= 0 && fogDensityLocation_ >= 0 &&
-        saturationLocation_ >= 0 && contrastLocation_ >= 0) {
+        saturationLocation_ >= 0 && contrastLocation_ >= 0 &&
+        volumetricDensityLocation_ >= 0 && weatherWindLocation_ >= 0 &&
+        weatherTimeLocation_ >= 0 && volumetricStepsLocation_ >= 0) {
         glUseProgram(program_);
         glUniform1f(bandCountLocation_, 4.0f);
         glUniform1f(outlineStrengthLocation_, 0.0f);
@@ -182,6 +218,10 @@ bool GLESRenderer::createProgram() {
         glUniform1f(fogDensityLocation_, 0.0f);
         glUniform1f(saturationLocation_, 1.0f);
         glUniform1f(contrastLocation_, 1.0f);
+        glUniform1f(volumetricDensityLocation_, 0.0f);
+        glUniform2f(weatherWindLocation_, 0.0f, 0.0f);
+        glUniform1f(weatherTimeLocation_, 0.0f);
+        glUniform1i(volumetricStepsLocation_, 0);
         const Mat4 identity4 = Mat4::identity();
         const Mat3 identity3 = Mat3::identity();
         glUniformMatrix4fv(modelLocation_, 1, GL_FALSE, identity4.v.data());
@@ -623,6 +663,21 @@ void GLESRenderer::setPainterlyStyle(float bandCount, float outlineStrength, flo
     glUniform1f(fogDensityLocation_, fogDensity);
     glUniform1f(saturationLocation_, saturation);
     glUniform1f(contrastLocation_, contrast);
+}
+
+void GLESRenderer::setVolumetricWeather(float density,float windX,float windZ,
+                                           float timeSeconds,int steps) {
+    if (!program_) return;
+    density=std::clamp(density,0.0f,1.0f);
+    windX=std::clamp(windX,-3.0f,3.0f);
+    windZ=std::clamp(windZ,-3.0f,3.0f);
+    timeSeconds=std::isfinite(timeSeconds)?std::clamp(timeSeconds,0.0f,100000.0f):0.0f;
+    steps=std::clamp(steps,0,8);
+    glUseProgram(program_);
+    glUniform1f(volumetricDensityLocation_,density);
+    glUniform2f(weatherWindLocation_,windX,windZ);
+    glUniform1f(weatherTimeLocation_,timeSeconds);
+    glUniform1i(volumetricStepsLocation_,steps);
 }
 
 void GLESRenderer::shutdown() {
