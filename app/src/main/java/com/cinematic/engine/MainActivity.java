@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_IMPORT_PROJECT = 4104;
     private static final long MAX_PROJECT_ZIP_BYTES = 128L * 1024L * 1024L;
     private static final long MAX_PROJECT_EXPANDED_BYTES = 256L * 1024L * 1024L;
-    private static final int MAX_OBJ_BYTES = 32 * 1024 * 1024;
+    private static final int MAX_OBJ_BYTES = 32 * 1024 * 1024;\n    private static final int MAX_STL_BYTES = 64 * 1024 * 1024;
 
     private EngineView view;
     private TextView status;
@@ -152,7 +152,7 @@ public final class MainActivity extends Activity {
         switch (menuName) {
             case "FILE":
                 items = new String[]{"Save Project", "Load Project",
-                    "Export Project ZIP", "Import Project ZIP", "Import OBJ", "Export Selected OBJ",
+                    "Export Project ZIP", "Import Project ZIP", "Import OBJ / STL", "Export Selected OBJ",
                     "Project Settings"};
                 break;
             case "EDIT":
@@ -178,7 +178,7 @@ public final class MainActivity extends Activity {
                     case "Load Project": loadProject(); break;
                     case "Export Project ZIP": startProjectExport(); break;
                     case "Import Project ZIP": startProjectImport(); break;
-                    case "Import OBJ": startObjImport(); break;
+                    case "Import OBJ / STL": startObjImport(); break;
                     case "Export Selected OBJ": startObjExport(); break;
                     case "Project Settings": showProjectSettings(); break;
                 }
@@ -1594,7 +1594,7 @@ public final class MainActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_MIME_TYPES,
-            new String[]{"model/obj", "text/plain", "application/octet-stream"});
+            new String[]{"model/obj", "model/stl", "text/plain", "application/octet-stream"});
         startActivityForResult(intent, REQUEST_IMPORT_OBJ);
     }
 
@@ -1632,6 +1632,41 @@ public final class MainActivity extends Activity {
                     Toast.LENGTH_LONG).show());
             });
         }, "CINEMATIC-OBJ-import").start();
+    }
+
+    private void importStlFromUri(Uri source) {
+        new Thread(() -> {
+            byte[] contents;
+            String name = source.getLastPathSegment();
+            if (name == null || name.trim().isEmpty()) name = "Imported STL";
+            try (InputStream input = getContentResolver().openInputStream(source);
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                if (input == null) throw new IOException("Could not open selected file");
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > MAX_STL_BYTES)
+                        throw new IOException("STL file exceeds the 64 MiB import limit");
+                    output.write(buffer, 0, count);
+                }
+                contents = output.toByteArray();
+            } catch (IOException error) {
+                runOnUiThread(() -> Toast.makeText(this,
+                    "STL import failed: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show());
+                return;
+            }
+            final String assetName = name;
+            if (view == null) return;
+            view.queueEvent(() -> {
+                final boolean imported = NativeBridge.importStlMesh(assetName, contents);
+                refreshStatusOnGlThread();
+                refreshPropertiesOnGlThread();
+                runOnUiThread(() -> Toast.makeText(this,
+                    imported ? "STL mesh imported" : "STL file contains no valid mesh",
+                    Toast.LENGTH_LONG).show());
+            });
+        }, "CINEMATIC-STL-import").start();
     }
 
     private void loadProject() {
