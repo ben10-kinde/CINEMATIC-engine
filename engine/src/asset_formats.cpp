@@ -48,7 +48,7 @@ bool importStl(const std::string& b,const std::string& name,Mesh& output,std::st
   while(in>>word){if(word=="vertex"){Vec3 v;if(!(in>>v.x>>v.y>>v.z)||!finite(v)){fail(error,"Malformed ASCII STL vertex");return false;}verts.push_back(v);if(verts.size()>3000000u){fail(error,"STL vertex limit exceeded");return false;}}}
   if(verts.empty()||verts.size()%3){fail(error,"ASCII STL must contain complete triangles");return false;}
   m.vertices.reserve(verts.size());m.triangles.reserve(verts.size()/3);
-  for(std::size_t i=0;i<verts.size();i+=3){auto base=static_cast<std::uint32_t>(m.vertices.size());Vec3 n=(verts[i+1]-verts[i]).normalized();n={n.y*(verts[i+2].z-verts[i].z)-n.z*(verts[i+2].y-verts[i].y),n.z*(verts[i+2].x-verts[i].x)-n.x*(verts[i+2].z-verts[i].z),n.x*(verts[i+2].y-verts[i].y)-n.y*(verts[i+2].x-verts[i].x)}.normalized();for(int k=0;k<3;++k)m.vertices.push_back({verts[i+k],n,{1,1,1},{},{}});m.triangles.push_back({base,base+1,base+2});}
+  for(std::size_t i=0;i<verts.size();i+=3){auto base=static_cast<std::uint32_t>(m.vertices.size());Vec3 n=(verts[i+1]-verts[i]).normalized();n=Vec3{n.y*(verts[i+2].z-verts[i].z)-n.z*(verts[i+2].y-verts[i].y),n.z*(verts[i+2].x-verts[i].x)-n.x*(verts[i+2].z-verts[i].z),n.x*(verts[i+2].y-verts[i].y)-n.y*(verts[i+2].x-verts[i].x)}.normalized();for(int k=0;k<3;++k)m.vertices.push_back({verts[i+k],n,{1,1,1},{},{}});m.triangles.push_back({base,base+1,base+2});}
  }
  if(!m.valid()){fail(error,"Imported STL mesh failed validation");return false;}
  output=std::move(m);if(error)error->clear();return true;
