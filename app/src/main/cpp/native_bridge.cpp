@@ -2594,12 +2594,7 @@ static bool applyRigBoneRotationSnapshot(std::size_t boneIndex,
         boneIndex >= activeRigPose.size()) return false;
     auto pose = activeRigPose;
     pose[boneIndex].rotationEuler = rotation;
-    cinematic::Mesh deformed;
-    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig, pose, deformed))
-        return false;
-    if (!applyMeshSnapshot(activeRigMeshId, deformed)) return false;
-    activeRigPose = std::move(pose);
-    return true;
+    return applyRigPoseSnapshot(pose, generation);
 }
 
 static bool applyRigBonePairSnapshot(
@@ -2612,12 +2607,7 @@ static bool applyRigBonePairSnapshot(
     auto pose = activeRigPose;
     pose[firstIndex].rotationEuler = firstRotation;
     pose[secondIndex].rotationEuler = secondRotation;
-    cinematic::Mesh deformed;
-    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig, pose, deformed))
-        return false;
-    if (!applyMeshSnapshot(activeRigMeshId, deformed)) return false;
-    activeRigPose = std::move(pose);
-    return true;
+    return applyRigPoseSnapshot(pose, generation);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
