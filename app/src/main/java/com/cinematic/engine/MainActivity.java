@@ -1405,10 +1405,13 @@ private void generateRigWalkCycle() {
 
     private void startMcpBridge() {
         if (mcpBridgeServer != null) return;
-        byte[] token = new byte[32];
-        new SecureRandom().nextBytes(token);
+        byte[] random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        StringBuilder encoded = new StringBuilder(random.length * 2);
+        for (byte b : random) encoded.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+        String token = encoded.toString();
         try {
-            mcpBridgeServer = new McpBridgeServer(token, this::handleMcpRequest);
+            mcpBridgeServer = new McpBridgeServer(token.getBytes(java.nio.charset.StandardCharsets.UTF_8), this::handleMcpRequest);
             mcpBridgeServer.start();
             if (view != null) view.queueEvent(() -> NativeBridge.setMcpMutationPermission(true));
             showMcpPairingToken(token);
@@ -1417,15 +1420,12 @@ private void generateRigWalkCycle() {
             mcpBridgeServer = null;
             Toast.makeText(this, "Could not start secure MCP bridge: " + error.getMessage(), Toast.LENGTH_LONG).show();
         } finally {
-            java.util.Arrays.fill(token, (byte) 0);
+            java.util.Arrays.fill(random, (byte) 0);
         }
     }
 
-    private void showMcpPairingToken(byte[] token) {
-        if (mcpBridgeServer == null || token == null) return;
-        StringBuilder hex = new StringBuilder(token.length * 2);
-        for (byte b : token) hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
-        final String secret = hex.toString();
+    private void showMcpPairingToken(String secret) {
+        if (mcpBridgeServer == null || secret == null) return;
         new AlertDialog.Builder(this)
             .setTitle("MCP BRIDGE PAIRING TOKEN")
             .setMessage("Copy this token into the MCP host environment as CINEMATIC_BRIDGE_TOKEN. The endpoint is loopback-only at 127.0.0.1:39741. This token is shown once; stopping the bridge revokes it. Keep it private.\\n\\n" + secret)
@@ -1439,19 +1439,6 @@ private void generateRigWalkCycle() {
                 }
             })
             .setNegativeButton("CLOSE", null).show();
-    }
-
-    private static Object materialize(String value) {
-        return value == null ? "" : value;
-    }
-
-    private static boolean bounded(double value, double minimum, double maximum) {
-        return !Double.isNaN(value) && !Double.isInfinite(value) &&
-            value >= minimum && value <= maximum;
-    }
-
-    private static long newMcpProposalId() {
-        return (System.nanoTime() & 0x3fffffffffffffffL) | (1L << 62);
     }
 
     private void stopMcpBridge() {
