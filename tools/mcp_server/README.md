@@ -70,9 +70,10 @@ The editor endpoint contract is:
 - `scene.snapshot` returns `status: ok` and a live `snapshot`.
 - `action.request` includes a unique request ID, an allow-listed action and
   validated arguments. The editor must display the request to the user and
-  return `approval_state: pending`, `approved`, or `rejected`.
+  return `approval_state: pending`, `approved`, `rejected`, or `expired`.
 - `action.status` lets the MCP client poll a pending request by its opaque ID;
-  only an editor-reported approved result is returned as successful.
+  approved, rejected, and expired outcomes are reported distinctly. Only an
+  editor-reported approved result is returned as approved.
 - The editor, not the MCP caller, is authoritative for approval. An action may
   execute only after explicit user approval in the editor and must be committed
   through the editor's undoable command/transaction system.
