@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cinematic {
@@ -16,7 +17,13 @@ struct FacialShape {
     float maximumWeight{1.0f};
 };
 
-struct FacialControlKeyframe {\n    std::string control;\n    float time{};\n    float value{};\n};\n\nstruct FacialControlBinding {
+struct FacialControlKeyframe {
+    std::string control;
+    float time{};
+    float value{};
+};
+
+struct FacialControlBinding {
     std::string control;
     std::string shape;
     float scale{1.0f};
@@ -35,7 +42,12 @@ public:
                         const Vec3& delta);
     bool bindControl(const std::string& control, const std::string& shape,
                      float scale = 1.0f, float bias = 0.0f);
-    bool setControl(const std::string& control, float value);\n    bool addControlKeyframe(const std::string& control, float time, float value);\n    bool sampleControl(const std::string& control, float time, float& value) const;\n    bool evaluateControlsAtTime(float time);\n    std::size_t keyframeCount(const std::string& control) const;\n    bool hasKeyframes() const { return !keyframes_.empty(); }
+    bool setControl(const std::string& control, float value);
+    bool addControlKeyframe(const std::string& control, float time, float value);
+    bool sampleControl(const std::string& control, float time, float& value) const;
+    bool evaluateControlsAtTime(float time);
+    std::size_t keyframeCount(const std::string& control) const;
+    bool hasKeyframes() const { return !keyframes_.empty(); }
     bool evaluate(Mesh& output) const;
     bool valid() const;
 
@@ -50,7 +62,8 @@ private:
     Mesh bindMesh_;
     std::vector<FacialShape> shapes_;
     std::vector<FacialControlBinding> bindings_;
-    std::vector<std::pair<std::string, float>> controls_;\n    std::vector<FacialControlKeyframe> keyframes_;
+    std::vector<std::pair<std::string, float>> controls_;
+    std::vector<FacialControlKeyframe> keyframes_;
 };
 
 } // namespace cinematic
