@@ -261,7 +261,7 @@ public final class MainActivity extends Activity {
                             (float)args.getDouble("metallic"));
                 } else if ("lighting.set_intensity".equals(action)) {
                     double value = args.getDouble("value");
-                    if (Double.isFinite(value) && value >= 0.0 && value <= 3.0) {
+                    if (!Double.isNaN(value) && !Double.isInfinite(value) && value >= 0.0 && value <= 3.0) {
                         NativeBridge.setLightingIntensity((float)value);
                         success = true;
                     }
