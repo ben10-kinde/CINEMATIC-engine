@@ -207,3 +207,16 @@ wind-driven procedural density. It is disabled by default and exposes density,
 wind direction and 0–8 raymarch steps in the VFX panel. The fixed eight-step
 upper bound is intended to keep the cost predictable on mobile GPUs; it is a
 screen-space volumetric atmosphere approximation, not a full 3D fluid solver.
+
+## Physical Android device smoke test
+
+A host-side ADB smoke script is provided for a connected Android phone:
+
+```sh
+bash tools/android_physical_device_smoke.sh path/to/CINEMATIC.apk
+```
+
+It installs the APK, launches the editor, checks that the process remains
+alive and scans recent logcat output for fatal crashes. It does not simulate
+touch interaction or certify thermal, memory, GPU-driver and long-session
+behavior; those still require manual testing on the actual target phone.
