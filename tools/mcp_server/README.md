@@ -1,0 +1,49 @@
+# CINEMATIC MCP server
+
+This folder contains a dependency-free Model Context Protocol server using the
+MCP stdio transport. It is the first integration slice for connecting an MCP
+client (including an AI host) to a CINEMATIC project.
+
+## Current capabilities
+
+- `project_inspect`: bounded inventory of the selected project directory.
+- `asset_list`: list supported model, texture, audio, and animation files.
+- `scene_inspect`: inspect the last saved `scene/main.scene` hierarchy and entity transforms.
+- `scene_get_entity`: inspect one saved scene entity by ID.
+- `cinematic://project/summary`: read-only project inventory resource.
+
+Scene inspection reads the last persisted scene snapshot. It does not observe unsaved/live editor state. The server deliberately does not expose scene mutation, arbitrary scripting,
+shell execution, or file writes. Those operations must be connected to the
+native editor command system with schema validation, permission checks, and
+undo/redo before being made available to an AI client. This prevents an MCP
+client from bypassing the editor's safety and transaction model.
+
+## Run
+
+Requires Python 3.10+ and no third-party packages:
+
+```sh
+python3 tools/mcp_server/server.py --project-root /absolute/path/to/project
+```
+
+The process speaks newline-delimited JSON-RPC on stdin/stdout. Diagnostics are
+written to stderr so stdout remains protocol-clean.
+
+## Test
+
+```sh
+python3 -m unittest discover -s tools/mcp_server -p 'test_*.py' -v
+```
+
+## Connect an MCP client
+
+Configure the client to launch the command above as a stdio MCP server. The
+project root must be an explicitly selected directory. Do not put API keys in
+this server or in the Android APK; the AI host owns model credentials.
+
+## Next integration stage
+
+Add a native editor bridge that exposes a narrow allow-list of undoable actions
+and read-only scene snapshots. The bridge should be hosted by the running
+desktop/Android editor, and the MCP server should connect to that authenticated
+local endpoint rather than attempting to parse or modify engine internals.
