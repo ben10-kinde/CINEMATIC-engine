@@ -1,0 +1,25 @@
+name: CINEMATIC MCP server tests
+
+on:
+  push:
+    paths:
+      - "tools/mcp_server/**"
+      - ".github/workflows/mcp-server.yml"
+  pull_request:
+    paths:
+      - "tools/mcp_server/**"
+      - ".github/workflows/mcp-server.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  mcp-server-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run MCP protocol and project inspection tests
+        run: python -m unittest discover -s tools/mcp_server -p 'test_*.py' -v
