@@ -4,6 +4,7 @@
 #include <map>
 #include <set>
 #include <utility>
+#include <cstdint>
 
 namespace cinematic {
 
@@ -382,6 +383,151 @@ void NodeGraph::clear() {
     nodes_.clear();
     connections_.clear();
     nextNodeId_ = 1;
+}
+
+
+namespace {
+constexpr std::uint8_t kGraphMagic[4] = {'C', 'N', 'G', 'R'};
+constexpr std::uint32_t kGraphVersion = 1;
+constexpr std::uint32_t kMaxGraphNodes = 100000;
+constexpr std::uint32_t kMaxGraphConnections = 500000;
+constexpr std::uint32_t kMaxGraphString = 4096;
+constexpr std::uint32_t kMaxGraphPins = 256;
+
+void putU32(std::vector<std::uint8_t>& out, std::uint32_t v) {
+    for (unsigned i = 0; i < 4; ++i) out.push_back(
+        static_cast<std::uint8_t>((v >> (i * 8)) & 0xff));
+}
+void putU64(std::vector<std::uint8_t>& out, std::uint64_t v) {
+    for (unsigned i = 0; i < 8; ++i) out.push_back(
+        static_cast<std::uint8_t>((v >> (i * 8)) & 0xff));
+}
+void putString(std::vector<std::uint8_t>& out, const std::string& s) {
+    putU32(out, static_cast<std::uint32_t>(s.size()));
+    out.insert(out.end(), s.begin(), s.end());
+}
+bool getU32(const std::vector<std::uint8_t>& in, std::size_t& p,
+            std::uint32_t& v) {
+    if (p > in.size() || in.size() - p < 4) return false;
+    v = 0;
+    for (unsigned i = 0; i < 4; ++i)
+        v |= static_cast<std::uint32_t>(in[p++]) << (i * 8);
+    return true;
+}
+bool getU64(const std::vector<std::uint8_t>& in, std::size_t& p,
+            std::uint64_t& v) {
+    if (p > in.size() || in.size() - p < 8) return false;
+    v = 0;
+    for (unsigned i = 0; i < 8; ++i)
+        v |= static_cast<std::uint64_t>(in[p++]) << (i * 8);
+    return true;
+}
+bool getString(const std::vector<std::uint8_t>& in, std::size_t& p,
+               std::string& s) {
+    std::uint32_t n = 0;
+    if (!getU32(in, p, n) || n > kMaxGraphString ||
+        p > in.size() || in.size() - p < n) return false;
+    s.assign(reinterpret_cast<const char*>(in.data() + p), n);
+    p += n;
+    return true;
+}
+bool validPinType(std::uint32_t type) {
+    return type <= static_cast<std::uint32_t>(NodePinType::Shader);
+}
+}
+
+bool NodeGraph::serialize(std::vector<std::uint8_t>& output) const {
+    if (!validate() || nodes_.size() > kMaxGraphNodes ||
+        connections_.size() > kMaxGraphConnections) return false;
+    std::vector<std::uint8_t> staged;
+    staged.insert(staged.end(), std::begin(kGraphMagic), std::end(kGraphMagic));
+    putU32(staged, kGraphVersion);
+    putU32(staged, static_cast<std::uint32_t>(nodes_.size()));
+    putU32(staged, static_cast<std::uint32_t>(connections_.size()));
+    for (const auto& node : nodes_) {
+        if (node.definition.inputs.size() > kMaxGraphPins ||
+            node.definition.outputs.size() > kMaxGraphPins) return false;
+        putU64(staged, node.id);
+        putString(staged, node.definition.name);
+        putString(staged, node.definition.category);
+        putU32(staged, static_cast<std::uint32_t>(node.definition.inputs.size()));
+        for (const auto& pin : node.definition.inputs) {
+            putString(staged, pin.name);
+            putU32(staged, static_cast<std::uint32_t>(pin.type));
+        }
+        putU32(staged, static_cast<std::uint32_t>(node.definition.outputs.size()));
+        for (const auto& pin : node.definition.outputs) {
+            putString(staged, pin.name);
+            putU32(staged, static_cast<std::uint32_t>(pin.type));
+        }
+    }
+    for (const auto& edge : connections_) {
+        putU64(staged, edge.sourceNode);
+        putString(staged, edge.sourcePin);
+        putU64(staged, edge.destinationNode);
+        putString(staged, edge.destinationPin);
+    }
+    output.swap(staged);
+    return true;
+}
+
+bool NodeGraph::deserialize(const std::vector<std::uint8_t>& input) {
+    if (input.size() < 16 || input.size() > 64u * 1024u * 1024u ||
+        !std::equal(std::begin(kGraphMagic), std::end(kGraphMagic), input.begin()))
+        return false;
+    std::size_t p = 4;
+    std::uint32_t version = 0, nodeCount = 0, edgeCount = 0;
+    if (!getU32(input, p, version) || version != kGraphVersion ||
+        !getU32(input, p, nodeCount) || nodeCount > kMaxGraphNodes ||
+        !getU32(input, p, edgeCount) || edgeCount > kMaxGraphConnections)
+        return false;
+
+    NodeGraph staged;
+    std::uint64_t maximumId = 0;
+    for (std::uint32_t i = 0; i < nodeCount; ++i) {
+        GraphNode node;
+        std::uint32_t count = 0;
+        if (!getU64(input, p, node.id) || node.id == 0 ||
+            !getString(input, p, node.definition.name) ||
+            !getString(input, p, node.definition.category) ||
+            !getU32(input, p, count) || count > kMaxGraphPins) return false;
+        for (std::uint32_t j = 0; j < count; ++j) {
+            NodePin pin;
+            std::uint32_t type = 0;
+            if (!getString(input, p, pin.name) || !getU32(input, p, type) ||
+                !validPinType(type)) return false;
+            pin.type = static_cast<NodePinType>(type);
+            node.definition.inputs.push_back(std::move(pin));
+        }
+        if (!getU32(input, p, count) || count > kMaxGraphPins) return false;
+        for (std::uint32_t j = 0; j < count; ++j) {
+            NodePin pin;
+            std::uint32_t type = 0;
+            if (!getString(input, p, pin.name) || !getU32(input, p, type) ||
+                !validPinType(type)) return false;
+            pin.type = static_cast<NodePinType>(type);
+            node.definition.outputs.push_back(std::move(pin));
+        }
+        if (!validDefinition(node.definition) || staged.findNode(node.id))
+            return false;
+        maximumId = std::max(maximumId, node.id);
+        staged.nodes_.push_back(std::move(node));
+    }
+    for (std::uint32_t i = 0; i < edgeCount; ++i) {
+        NodeConnection edge;
+        if (!getU64(input, p, edge.sourceNode) ||
+            !getString(input, p, edge.sourcePin) ||
+            !getU64(input, p, edge.destinationNode) ||
+            !getString(input, p, edge.destinationPin)) return false;
+        staged.connections_.push_back(std::move(edge));
+    }
+    if (p != input.size() || !staged.validate() ||
+        maximumId == UINT64_MAX) return false;
+    staged.nextNodeId_ = maximumId + 1;
+    nodes_.swap(staged.nodes_);
+    connections_.swap(staged.connections_);
+    nextNodeId_ = staged.nextNodeId_;
+    return true;
 }
 
 }

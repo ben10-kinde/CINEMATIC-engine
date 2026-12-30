@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <cstddef>
 #include <vector>
 
 namespace cinematic {
@@ -88,6 +89,10 @@ public:
     std::size_t connectionCount() const;
 
     void clear();
+
+    // Versioned, bounded binary graph format. Deserialization is transactional.
+    bool serialize(std::vector<std::uint8_t>& output) const;
+    bool deserialize(const std::vector<std::uint8_t>& input);
 
 private:
     bool wouldCreateCycle(
