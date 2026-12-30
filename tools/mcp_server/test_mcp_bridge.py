@@ -16,6 +16,9 @@ class FakeBridge:
     def request_action(self, action, arguments):
         return {"status": "pending", "request_id": "request-1"}
 
+    def action_status(self, request_id):
+        return {"status": "approved", "request_id": request_id, "result": {"changed": True}}
+
 
 class MCPBridgeIntegrationTests(unittest.TestCase):
     def setUp(self):
@@ -57,6 +60,12 @@ class MCPBridgeIntegrationTests(unittest.TestCase):
                            {"action": "scene.rename_entity", "arguments": {"entity_id": 2, "name": "Hero"}})
         self.assertFalse(result["result"]["isError"])
         self.assertEqual(result["result"]["structuredContent"]["status"], "pending")
+
+    def test_action_status_dispatches_approval_result(self):
+        result = self.call(server_module.MCPServer(self.inspector, FakeBridge()),
+                           "editor_action_status", {"request_id": "request-id-123456"})
+        self.assertFalse(result["result"]["isError"])
+        self.assertEqual(result["result"]["structuredContent"]["status"], "approved")
 
     def test_bridge_tools_fail_closed_when_unconfigured(self):
         result = self.call(server_module.MCPServer(self.inspector),
