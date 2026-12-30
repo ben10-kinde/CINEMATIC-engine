@@ -7,7 +7,7 @@ add_library(cinematic_engine STATIC engine/src/scene.cpp engine/src/camera.cpp e
     engine/src/physics.cpp
     engine/src/timeline.cpp
     engine/src/properties_inspector.cpp)
-target_sources(cinematic_engine PRIVATE engine/src/render_queue.cpp engine/src/scene_renderer.cpp
+target_sources(cinematic_engine PRIVATE engine/src/asset_formats.cpp engine/src/render_queue.cpp engine/src/scene_renderer.cpp
     engine/src/raycast.cpp
     engine/src/transform_gizmo.cpp)
 target_include_directories(cinematic_engine PUBLIC engine/include)
@@ -723,3 +723,7 @@ if(BUILD_TESTING)
         endif()
     endforeach()
 endif()
+
+# Bounded STL geometry and PPM texture interchange regression
+add_executable(cinematic_asset_formats_demo examples/asset_formats_demo.cpp)
+target_link_libraries(cinematic_asset_formats_demo PRIVATE cinematic_engine)
