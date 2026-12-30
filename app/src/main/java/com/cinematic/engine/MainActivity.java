@@ -262,8 +262,7 @@ public final class MainActivity extends Activity {
                 } else if ("lighting.set_intensity".equals(action)) {
                     double value = args.getDouble("value");
                     if (!Double.isNaN(value) && !Double.isInfinite(value) && value >= 0.0 && value <= 3.0) {
-                        NativeBridge.setLightingIntensity((float)value);
-                        success = true;
+                        success = NativeBridge.setLightingIntensity((float)value);
                     }
                 } else if ("animation.add_keyframe".equals(action)) {
                     success = NativeBridge.addRigKeyframe();
