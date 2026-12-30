@@ -39,6 +39,7 @@ final class McpBridgeServer implements AutoCloseable {
         final long createdAtMs = android.os.SystemClock.elapsedRealtime();
         volatile String state = "pending";
         volatile JSONObject result = new JSONObject();
+        volatile long finishedAtMs;
 
         PendingAction(String id, String action, JSONObject arguments) {
             this.id = id;
@@ -123,6 +124,7 @@ final class McpBridgeServer implements AutoCloseable {
             }
             action.result = result == null ? new JSONObject() : result;
             action.state = approved ? "approved" : "rejected";
+            action.finishedAtMs = android.os.SystemClock.elapsedRealtime();
         }
     }
 
@@ -284,10 +286,12 @@ final class McpBridgeServer implements AutoCloseable {
             synchronized (action) {
                 if ("pending".equals(action.state) && isExpired(action)) {
                     action.state = "expired";
+                    action.finishedAtMs = android.os.SystemClock.elapsedRealtime();
                 }
-                // Preserve expired results for MCP status polling; reclaim abandoned entries later.
-                if ("expired".equals(action.state) &&
-                        android.os.SystemClock.elapsedRealtime() - action.createdAtMs >
+                // Bound abandoned terminal entries so clients that never poll cannot fill the queue.
+                if (("expired".equals(action.state) || "approved".equals(action.state) ||
+                        "rejected".equals(action.state)) && action.finishedAtMs > 0 &&
+                        android.os.SystemClock.elapsedRealtime() - action.finishedAtMs >
                             APPROVAL_TIMEOUT_MS * 2) {
                     pending.remove(action.id, action);
                 }
@@ -322,7 +326,10 @@ final class McpBridgeServer implements AutoCloseable {
         PendingAction action = pending.get(id);
         if (action == null) return errorResponse("request_not_found");
         synchronized (action) {
-            if ("pending".equals(action.state) && isExpired(action)) action.state = "expired";
+            if ("pending".equals(action.state) && isExpired(action)) {
+                action.state = "expired";
+                action.finishedAtMs = android.os.SystemClock.elapsedRealtime();
+            }
             if ("executing".equals(action.state)) return new JSONObject().put("protocol", PROTOCOL)
                 .put("request_id", id).put("approval_state", "pending").put("status", "pending");
             JSONObject response = new JSONObject().put("protocol", PROTOCOL)
