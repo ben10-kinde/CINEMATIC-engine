@@ -265,7 +265,7 @@ class MCPServer:
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}, "resources": {"subscribe": False, "listChanged": False}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
-                "instructions": "CINEMATIC project and saved-scene inspection is read-only. Scene inspection reads the last saved scene, not live editor state. No scene edits or file writes are exposed.",
+                "instructions": "Saved-project inspection is read-only. When configured, live snapshots and allow-listed action requests use an authenticated loopback editor bridge. The editor must obtain explicit user approval before any mutation; pending and rejected requests do not execute.",
             })
         if method == "ping":
             return self._result(request_id, {})
