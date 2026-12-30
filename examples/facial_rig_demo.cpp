@@ -23,5 +23,14 @@ int main() {
     assert(rig.removeShape("EyeBlink"));
     assert(rig.valid());
     assert(!rig.setControl("Missing",0.5f));
+    assert(rig.addControlKeyframe("MouthSmile",0.0f,0.0f));
+    assert(rig.addControlKeyframe("MouthSmile",1.0f,1.0f));
+    assert(rig.hasKeyframes());
+    assert(rig.keyframeCount("MouthSmile")==2);
+    float sampled=0.0f;
+    assert(rig.sampleControl("MouthSmile",0.5f,sampled));
+    assert(std::fabs(sampled-0.5f)<1e-5f);
+    assert(rig.evaluateControlsAtTime(0.5f));
+    assert(std::fabs(rig.controlValue("MouthSmile")-0.5f)<1e-5f);
     std::cout<<"Facial rig authoring: shape editing, controls, evaluation and validation passed.\n";
 }
