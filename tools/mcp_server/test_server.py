@@ -18,6 +18,11 @@ class ProjectInspectorTests(unittest.TestCase):
         (self.root / "textures").mkdir()
         (self.root / "models" / "hero.glb").write_bytes(b"glTF")
         (self.root / "textures" / "albedo.png").write_bytes(b"PNG")
+        (self.root / "scene").mkdir()
+        (self.root / "scene" / "main.scene").write_text(
+            'CINEMATIC_SCENE 3\\n2\\n'
+            '1 0 1 "Hero Character" 1 2 3 0 0 0 1 1 1 4 7\\n'
+            '2 1 0 "Camera" 0 1 5 0 0 0 1 1 1 0 0\\n', encoding="utf-8")
         (self.root / "notes.txt").write_text("project notes", encoding="utf-8")
         self.inspector = module.ProjectInspector(self.root)
 
@@ -49,6 +54,37 @@ class ProjectInspectorTests(unittest.TestCase):
         self.assertFalse(call["result"]["isError"])
         payload = json.loads(call["result"]["content"][0]["text"])
         self.assertEqual(payload["assets"][0]["path"], "textures/albedo.png")
+
+    def test_saved_scene_snapshot_parses_hierarchy_and_transform(self):
+        snapshot = self.inspector.scene_snapshot()
+        self.assertEqual(snapshot["entity_count"], 2)
+        self.assertFalse(snapshot["live_editor_state"])
+        self.assertEqual(snapshot["entities"][0]["name"], "Hero Character")
+        self.assertEqual(snapshot["entities"][1]["parent_id"], 1)
+        self.assertEqual(snapshot["entities"][0]["position"], [1.0, 2.0, 3.0])
+
+    def test_get_scene_entity_and_missing_id(self):
+        entity = self.inspector.get_scene_entity(2)["entity"]
+        self.assertEqual(entity["name"], "Camera")
+        with self.assertRaises(module.ProjectAccessError):
+            self.inspector.get_scene_entity(999)
+
+    def test_scene_tool_dispatch(self):
+        call = module.MCPServer(self.inspector).dispatch({
+            "jsonrpc": "2.0", "id": 8, "method": "tools/call",
+            "params": {"name": "scene_inspect", "arguments": {}}
+        })
+        self.assertFalse(call["result"]["isError"])
+        self.assertEqual(call["result"]["structuredContent"]["entity_count"], 2)
+
+    def test_scene_hierarchy_cycle_is_rejected(self):
+        scene_path = self.root / "scene" / "main.scene"
+        scene_path.write_text(
+            'CINEMATIC_SCENE 3\\n2\\n'
+            '1 2 0 "A" 0 0 0 0 0 0 1 1 1 0 0\\n'
+            '2 1 0 "B" 0 0 0 0 0 0 1 1 1 0 0\\n', encoding="utf-8")
+        with self.assertRaises(module.ProjectAccessError):
+            self.inspector.scene_snapshot()
 
     def test_unknown_tool_is_rejected(self):
         response = module.MCPServer(self.inspector).dispatch({
