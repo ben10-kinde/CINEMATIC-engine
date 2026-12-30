@@ -1578,6 +1578,15 @@ private void generateRigWalkCycle() {
                             !bounded(velocity.optDouble(2,999),-20,20))
                             response[0]="ERROR|invalid VFX emitter parameters or values outside supported limits";
                         else { proposalId[0]=newMcpProposalId(); summary[0]="Update particle emitter: rate "+rate+", lifetime "+life+", size "+size+", gravity "+gravity+", max particles "+maximum+", velocity "+velocity.toString(); }
+                    } else if ("weather".equals(kind)) {
+                        double density=operation.optDouble("density",-1);
+                        double windX=operation.optDouble("wind_x",999);
+                        double windZ=operation.optDouble("wind_z",999);
+                        int steps=operation.optInt("steps",-1);
+                        if (!bounded(density,0,1) || !bounded(windX,-3,3) ||
+                            !bounded(windZ,-3,3) || steps<0 || steps>8)
+                            response[0]="ERROR|weather requires density [0,1], wind components [-3,3] and steps [0,8]";
+                        else { proposalId[0]=newMcpProposalId(); summary[0]="Set volumetric weather: density "+density+", wind "+windX+"/"+windZ+", steps "+steps; }
                     } else response[0] = "ERROR|unsupported operation kind";
                 } finally { latch.countDown(); }
             });
@@ -1677,6 +1686,10 @@ private void generateRigWalkCycle() {
                                 (float)op.optDouble("particle_size"), (float)op.optDouble("gravity_y"),
                                 op.optInt("maximum_particles"), (float)velocity.optDouble(0),
                                 (float)velocity.optDouble(1), (float)velocity.optDouble(2));
+                        } else if ("weather".equals(kind)) {
+                            applied[0] = NativeBridge.setMcpVolumetricWeather(
+                                (float)op.optDouble("density"), (float)op.optDouble("wind_x"),
+                                (float)op.optDouble("wind_z"), op.optInt("steps"));
                         }
                     }
                 } finally { applyLatch.countDown(); }
