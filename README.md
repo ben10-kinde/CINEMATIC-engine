@@ -191,3 +191,11 @@ cmake --build build-desktop --target cinematic_desktop_editor --parallel 2
 This is a desktop viewport shell, not yet a full parity editor: desktop scene
 hierarchy, inspectors, node-graph panels, asset workflows and animation UI are
 still outstanding.
+
+## Android emulator smoke validation
+
+Pull requests run an Android API 35 x86_64 emulator smoke test that installs and
+launches the landscape editor Activity. The release APK continues to include
+the ARMv7 ABI for the target phone. Emulator launch validation is not a
+substitute for touch, thermal, memory and long-session testing on the physical
+itel A631W.
