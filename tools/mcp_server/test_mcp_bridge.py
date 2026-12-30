@@ -48,6 +48,13 @@ class MCPBridgeIntegrationTests(unittest.TestCase):
         self.assertIn("editor_live_snapshot", names)
         self.assertIn("editor_request_action", names)
 
+    def test_bridge_only_mode_needs_no_project_filesystem(self):
+        server = server_module.MCPServer(None, FakeBridge())
+        result = server.dispatch({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        names = {tool["name"] for tool in result["result"]["tools"]}
+        self.assertIn("editor_live_snapshot", names)
+        self.assertNotIn("project_inspect", names)
+
     def test_live_snapshot_dispatches_through_bridge(self):
         result = self.call(server_module.MCPServer(self.inspector, FakeBridge()),
                            "editor_live_snapshot", {})
