@@ -300,7 +300,7 @@ class MCPServer:
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}, "resources": {"subscribe": False, "listChanged": False}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
-                "instructions": "CINEMATIC project and saved-scene inspection is read-only. Scene inspection reads the last saved scene, not live editor state. No scene edits or file writes are exposed.",
+                "instructions": "Saved project inspection is read-only. When the authenticated Android editor bridge is paired, live scene inspection and typed, undoable scene/material/lighting/animation/VFX proposals are available. Each mutation requires confirmation in the editor UI; destructive deletion requires a second confirmation. No shell, arbitrary scripting, or filesystem mutation tools are exposed.",
             })
         if method == "ping":
             return self._result(request_id, {})
