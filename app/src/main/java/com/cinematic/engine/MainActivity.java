@@ -87,7 +87,7 @@ public final class MainActivity extends Activity {
     private byte[] pendingStlExport = null;
     private byte[] pendingTextureExport = null;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
-    private McpBridgeServer mcpBridgeServer;
+    private volatile McpBridgeServer mcpBridgeServer;
     private final Map<Long, McpPendingProposal> mcpPending = new HashMap<>();
 
     private static final class McpPendingProposal {
