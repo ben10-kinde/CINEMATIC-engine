@@ -243,6 +243,7 @@ def tool_specs(bridge_enabled: bool = False) -> list[dict[str, Any]]:
         tools.extend([
             {"name": "editor_live_snapshot", "description": "Read the current live editor scene through the authenticated local editor bridge.", "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
             {"name": "editor_request_action", "description": "Request an allow-listed editor action. The editor must show an approval prompt; pending or rejected requests never execute.", "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": sorted(ALLOWED_ACTIONS)}, "arguments": {"type": "object"}}, "required": ["action", "arguments"], "additionalProperties": False}},
+            {"name": "editor_action_status", "description": "Check whether a previously requested editor action is still pending, approved, or rejected.", "inputSchema": {"type": "object", "properties": {"request_id": {"type": "string", "minLength": 16, "maxLength": 128}}, "required": ["request_id"], "additionalProperties": False}},
         ])
     return tools
 
@@ -309,17 +310,21 @@ class MCPServer:
                     if unknown:
                         raise ProjectAccessError("Unknown arguments: " + ", ".join(sorted(unknown)))
                     data = self.inspector.list_assets(args.get("category", "all"), args.get("limit", 100))
-                elif name in {"editor_live_snapshot", "editor_request_action"}:
+                elif name in {"editor_live_snapshot", "editor_request_action", "editor_action_status"}:
                     if self.bridge is None:
                         raise ProjectAccessError("Authenticated live editor bridge is not configured")
                     if name == "editor_live_snapshot":
                         if args:
                             raise ProjectAccessError("editor_live_snapshot accepts no arguments")
                         data = self.bridge.live_snapshot()
-                    else:
+                    elif name == "editor_request_action":
                         if set(args) != {"action", "arguments"}:
                             raise ProjectAccessError("editor_request_action requires action and arguments")
                         data = self.bridge.request_action(args["action"], args["arguments"])
+                    else:
+                        if set(args) != {"request_id"}:
+                            raise ProjectAccessError("editor_action_status requires request_id")
+                        data = self.bridge.action_status(args["request_id"])
                 else:
                     return self._error(request_id, -32602, "Unknown tool")
                 return self._result(request_id, {
