@@ -92,6 +92,7 @@ public final class MainActivity extends Activity {
 
     private static final class McpPendingProposal {
         final String summary; final boolean destructive; final JSONObject operation; final boolean nativeProposal;
+        final long createdAt = System.currentTimeMillis();
         McpPendingProposal(String summary, boolean destructive, JSONObject operation, boolean nativeProposal) {
             this.summary = summary; this.destructive = destructive;
             this.operation = operation; this.nativeProposal = nativeProposal;
@@ -1593,6 +1594,9 @@ private void generateRigWalkCycle() {
             }
             JSONObject stored = new JSONObject(operation.toString());
             synchronized (mcpPending) {
+                long now = System.currentTimeMillis();
+                mcpPending.entrySet().removeIf(entry -> now - entry.getValue().createdAt > 120000);
+                if (mcpPending.size() >= 128) throw new IllegalStateException("Too many pending MCP proposals");
                 mcpPending.put(proposalId[0], new McpPendingProposal(summary[0], destructive[0], stored, nativeProposal));
             }
             JSONObject result = new JSONObject();
@@ -1606,7 +1610,10 @@ private void generateRigWalkCycle() {
             long proposalId = params.optLong("proposal_id", 0);
             McpPendingProposal pending;
             synchronized (mcpPending) { pending = mcpPending.get(proposalId); }
-            if (pending == null) throw new IllegalArgumentException("Unknown or expired proposal");
+            if (pending == null || System.currentTimeMillis() - pending.createdAt > 120000) {
+                synchronized (mcpPending) { mcpPending.remove(proposalId); }
+                throw new IllegalArgumentException("Unknown or expired proposal");
+            }
             final boolean[] approved = new boolean[1];
             CountDownLatch approvalLatch = new CountDownLatch(1);
             runOnUiThread(() -> {
