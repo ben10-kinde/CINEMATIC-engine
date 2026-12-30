@@ -41,12 +41,14 @@ Configure the client to launch the command above as a stdio MCP server. The
 project root must be an explicitly selected directory. Do not put API keys in
 this server or in the Android APK; the AI host owns model credentials.
 
-## Next integration stage
+## Live editor integration
 
-Add a native editor bridge that exposes a narrow allow-list of undoable actions
-and read-only scene snapshots. The bridge should be hosted by the running
-desktop/Android editor, and the MCP server should connect to that authenticated
-local endpoint rather than attempting to parse or modify engine internals.
+The Android editor hosts the authenticated loopback endpoint and exposes a live
+scene hierarchy snapshot. AI mutation requests are presented in an editor-owned
+Approve/Reject dialog and are dispatched through existing native editor APIs.
+Scene, transform, material, lighting, animation, particle-emitter and weather
+operations are restricted to a fixed allow-list; native editor commands provide
+undo/redo for the exposed mutation operations.
 
 
 ## Authenticated live-editor bridge client
