@@ -23,6 +23,7 @@ final class McpBridgeServer implements AutoCloseable {
     static final int PORT = 8765;
     static final int MAX_BODY = 64 * 1024;
     static final int MAX_HEADER = 8 * 1024;
+    static final long APPROVAL_TIMEOUT_MS = 5 * 60 * 1000L;
 
     interface Listener {
         JSONObject liveSnapshot() throws Exception;
@@ -33,6 +34,7 @@ final class McpBridgeServer implements AutoCloseable {
         final String id;
         final String action;
         final JSONObject arguments;
+        final long createdAtMs = android.os.SystemClock.elapsedRealtime();
         volatile String state = "pending";
         volatile JSONObject result = new JSONObject();
 
@@ -85,6 +87,10 @@ final class McpBridgeServer implements AutoCloseable {
     void resolve(String requestId, boolean approved, JSONObject result) {
         PendingAction action = pending.get(requestId);
         if (action == null || !"pending".equals(action.state)) return;
+        if (isExpired(action)) {
+            action.state = "expired";
+            return;
+        }
         action.result = result == null ? new JSONObject() : result;
         action.state = approved ? "approved" : "rejected";
     }
@@ -238,7 +244,21 @@ final class McpBridgeServer implements AutoCloseable {
         return false;
     }
 
+    private static boolean isExpired(PendingAction action) {
+        return android.os.SystemClock.elapsedRealtime() - action.createdAtMs > APPROVAL_TIMEOUT_MS;
+    }
+
+    private void pruneExpiredRequests() {
+        for (PendingAction action : pending.values()) {
+            if ("pending".equals(action.state) && isExpired(action)) {
+                action.state = "expired";
+            }
+            if ("expired".equals(action.state)) pending.remove(action.id, action);
+        }
+    }
+
     private JSONObject requestAction(JSONObject request) throws Exception {
+        pruneExpiredRequests();
         String actionName = request.optString("action");
         if (!isAllowedAction(actionName)) return errorResponse("action_not_allowed");
         JSONObject args = request.optJSONObject("arguments");
@@ -262,7 +282,12 @@ final class McpBridgeServer implements AutoCloseable {
         if (action == null) return errorResponse("request_not_found");
         JSONObject response = new JSONObject().put("protocol", PROTOCOL)
             .put("request_id", id).put("approval_state", action.state);
+        if ("pending".equals(action.state) && isExpired(action)) action.state = "expired";
         if ("pending".equals(action.state)) return response.put("status", "pending");
+        if ("expired".equals(action.state)) {
+            pending.remove(id, action);
+            return response.put("status", "expired");
+        }
         if ("rejected".equals(action.state)) {
             pending.remove(id);
             return response.put("status", "rejected");
