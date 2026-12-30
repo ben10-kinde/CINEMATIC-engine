@@ -61,13 +61,13 @@ bool LocalProvider::plan(const Prompt& prompt, Plan& output,
         output.actions.push_back(action(ActionKind::SelectNext, "Select next object", "select_next"));
     } else if (has(text, "burst") && (has(text, "particle") || has(text, "effect"))) {
         output.explanation = "Trigger a particle burst.";
-        output.actions.push_back(action(ActionKind::BurstParticles, "Burst particles"));
+        output.actions.push_back(action(ActionKind::BurstParticles, "Burst particles", "burst_particles"));
     } else if (has(text, "start") && (has(text, "particle") || has(text, "vfx"))) {
         output.explanation = "Start the particle emitter.";
-        output.actions.push_back(action(ActionKind::StartParticles, "Start particles"));
+        output.actions.push_back(action(ActionKind::StartParticles, "Start particles", "start_vfx"));
     } else if (has(text, "stop") && (has(text, "particle") || has(text, "vfx"))) {
         output.explanation = "Stop the particle emitter.";
-        output.actions.push_back(action(ActionKind::StopParticles, "Stop particles"));
+        output.actions.push_back(action(ActionKind::StopParticles, "Stop particles", "stop_vfx"));
     } else {
         error = "The offline assistant does not recognize that request yet. Try: create a cube, create a sphere, duplicate selected, delete selected, or help.";
         return false;
