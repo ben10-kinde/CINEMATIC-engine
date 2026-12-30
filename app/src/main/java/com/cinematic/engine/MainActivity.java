@@ -2,6 +2,8 @@ package com.cinematic.engine;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 import android.net.Uri;
 import android.app.AlertDialog;
 import android.os.Bundle;
@@ -36,6 +38,10 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONObject;
 import java.util.zip.ZipOutputStream;
 
 public final class MainActivity extends Activity {
@@ -79,6 +85,7 @@ public final class MainActivity extends Activity {
     private byte[] pendingStlExport = null;
     private byte[] pendingTextureExport = null;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private McpBridgeServer mcpBridgeServer;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -123,7 +130,172 @@ public final class MainActivity extends Activity {
         root.addView(buildTimeline(), new LinearLayout.LayoutParams(-1, dp(112)));
         root.addView(buildBottomNavigation(), new LinearLayout.LayoutParams(-1, dp(34)));
         setContentView(root);
+        try {
+            mcpBridgeServer = new McpBridgeServer(uiHandler, new McpBridgeServer.Listener() {
+                @Override public JSONObject liveSnapshot() throws Exception {
+                    return createLiveMcpSnapshot();
+                }
+                @Override public void onApprovalRequest(McpBridgeServer.PendingAction action) {
+                    showMcpApproval(action);
+                }
+            });
+            mcpBridgeServer.start();
+        } catch (IOException error) {
+            status.setText("MCP OFF");
+            status.setTextColor(0xFFFF6B6B);
+        }
         view.postDelayed(this::refreshProperties, 700);
+    }
+
+    private void showMcpBridgePairing() {
+        if (mcpBridgeServer == null) {
+            new AlertDialog.Builder(this).setTitle("AI Bridge unavailable")
+                .setMessage("The local MCP bridge could not start.")
+                .setPositiveButton("CLOSE", null).show();
+            return;
+        }
+        final String token = mcpBridgeServer.pairingToken();
+        new AlertDialog.Builder(this)
+            .setTitle("AI Assistant · Local MCP Bridge")
+            .setMessage("Endpoint (same Android device):\n" + mcpBridgeServer.endpoint()
+                + "\n\nSession token:\n" + token
+                + "\n\nKeep this token private. It grants access to the local editor bridge.")
+            .setPositiveButton("COPY TOKEN", (dialog, which) -> {
+                ClipboardManager clipboard = (ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("CINEMATIC MCP token", token));
+                    Toast.makeText(this, "Bridge token copied", Toast.LENGTH_SHORT).show();
+                }
+            })
+            .setNegativeButton("CLOSE", null)
+            .show();
+    }
+
+    private JSONObject createLiveMcpSnapshot() throws Exception {
+        if (view == null) throw new IOException("Editor viewport is not ready");
+        AtomicReference<JSONObject> result = new AtomicReference<>();
+        AtomicReference<Exception> failure = new AtomicReference<>();
+        CountDownLatch latch = new CountDownLatch(1);
+        view.queueEvent(() -> {
+            try {
+                String raw = NativeBridge.getSceneHierarchy();
+                org.json.JSONArray entities = new org.json.JSONArray();
+                if (raw != null && !raw.isEmpty()) {
+                    for (String line : raw.split("\\n")) {
+                        if (line.isEmpty()) continue;
+                        String[] fields = line.split("\\|", 4);
+                        if (fields.length != 4) continue;
+                        int kind = Integer.parseInt(fields[3]);
+                        String kindName = kind == 1 ? "mesh" : kind == 2 ? "camera" :
+                            kind == 3 ? "light" : "empty";
+                        entities.put(new JSONObject().put("id", Long.parseLong(fields[0]))
+                            .put("parent_id", Long.parseLong(fields[1]))
+                            .put("name", fields[2]).put("kind", kindName));
+                    }
+                }
+                result.set(new JSONObject().put("source", "live_editor")
+                    .put("live_editor_state", true).put("mode", "read-only snapshot")
+                    .put("entity_count", entities.length()).put("entities", entities));
+            } catch (Exception error) {
+                failure.set(error);
+            } finally {
+                latch.countDown();
+            }
+        });
+        view.requestRender();
+        if (!latch.await(2, TimeUnit.SECONDS)) throw new IOException("Live editor snapshot timed out");
+        if (failure.get() != null) throw failure.get();
+        if (result.get() == null) throw new IOException("Live editor snapshot failed");
+        return result.get();
+    }
+
+    private void showMcpApproval(McpBridgeServer.PendingAction request) {
+        new AlertDialog.Builder(this)
+            .setTitle("AI action requires approval")
+            .setMessage("CINEMATIC AI is requesting:\n\n" + request.action
+                + "\n\nArguments:\n" + request.arguments.toString())
+            .setPositiveButton("APPROVE", (dialog, which) -> executeMcpAction(request))
+            .setNegativeButton("REJECT", (dialog, which) -> {
+                if (mcpBridgeServer != null) mcpBridgeServer.resolve(request.id, false, null);
+            })
+            .setOnCancelListener(dialog -> {
+                if (mcpBridgeServer != null) mcpBridgeServer.resolve(request.id, false, null);
+            })
+            .show();
+    }
+
+    private void executeMcpAction(McpBridgeServer.PendingAction request) {
+        if (view == null || mcpBridgeServer == null) {
+            if (mcpBridgeServer != null) mcpBridgeServer.resolve(request.id, false, null);
+            return;
+        }
+        view.queueEvent(() -> {
+            boolean success = false;
+            JSONObject result = new JSONObject();
+            try {
+                JSONObject args = request.arguments;
+                String action = request.action;
+                if ("scene.create_entity".equals(action)) {
+                    success = NativeBridge.createPrimitive(args.optInt("primitive_type", 0));
+                    if (success) result.put("created_name", NativeBridge.getSelectedName());
+                } else if ("scene.duplicate_entity".equals(action)) {
+                    long id = NativeBridge.duplicateSceneEntity(args.getLong("entity_id"));
+                    success = id > 0;
+                    if (success) result.put("entity_id", id);
+                } else if ("scene.delete_entity".equals(action)) {
+                    success = NativeBridge.deleteSceneEntity(args.getLong("entity_id"));
+                } else if ("scene.rename_entity".equals(action)) {
+                    success = NativeBridge.renameSceneEntity(args.getLong("entity_id"), args.getString("name"));
+                } else if ("scene.reparent_entity".equals(action)) {
+                    success = NativeBridge.reparentSceneEntity(args.getLong("entity_id"), args.optLong("parent_id", 0));
+                } else if ("scene.set_transform".equals(action)) {
+                    long id = args.getLong("entity_id");
+                    success = NativeBridge.selectSceneEntity(id) && NativeBridge.setSelectedTransform(
+                        (float)args.getDouble("px"), (float)args.getDouble("py"), (float)args.getDouble("pz"),
+                        (float)args.getDouble("rx"), (float)args.getDouble("ry"), (float)args.getDouble("rz"),
+                        (float)args.getDouble("sx"), (float)args.getDouble("sy"), (float)args.getDouble("sz"));
+                } else if ("material.set_properties".equals(action)) {
+                    success = NativeBridge.selectSceneEntity(args.getLong("entity_id")) &&
+                        NativeBridge.setSelectedMaterial((float)args.getDouble("r"), (float)args.getDouble("g"),
+                            (float)args.getDouble("b"), (float)args.getDouble("roughness"),
+                            (float)args.getDouble("metallic"));
+                } else if ("lighting.set_intensity".equals(action)) {
+                    double value = args.getDouble("value");
+                    if (Double.isFinite(value) && value >= 0.0 && value <= 3.0) {
+                        NativeBridge.setLightingIntensity((float)value);
+                        success = true;
+                    }
+                } else if ("animation.add_keyframe".equals(action)) {
+                    success = NativeBridge.addRigKeyframe();
+                } else if ("animation.select_clip".equals(action)) {
+                    success = NativeBridge.selectRigAnimationClip(args.getInt("index"));
+                } else if ("vfx.set_emitter".equals(action)) {
+                    success = NativeBridge.setVfxConfig((float)args.getDouble("emission_rate"),
+                        (float)args.getDouble("lifetime"), (float)args.getDouble("size"),
+                        (float)args.getDouble("gravity_y"), args.getInt("maximum_particles"),
+                        (float)args.getDouble("vx"), (float)args.getDouble("vy"),
+                        (float)args.getDouble("vz"));
+                } else if ("vfx.set_weather".equals(action)) {
+                    success = NativeBridge.setVolumetricWeather((float)args.getDouble("density"),
+                        (float)args.getDouble("wind_x"), (float)args.getDouble("wind_z"),
+                        args.getInt("steps"));
+                }
+                result.put("success", success);
+            } catch (Exception error) {
+                try { result.put("success", false).put("error", "Invalid or unsupported action arguments"); }
+                catch (Exception ignored) {}
+            }
+            mcpBridgeServer.resolve(request.id, true, result);
+            final boolean applied = success;
+            uiHandler.post(() -> {
+                if (status != null) {
+                    status.setText(applied ? "AI ACTION APPLIED" : "AI ACTION FAILED");
+                    status.setTextColor(applied ? 0xFF4DDB87 : 0xFFFF6B6B);
+                }
+                refreshProperties();
+                refreshHierarchy();
+            });
+        });
     }
 
     private View buildHeader() {
@@ -171,7 +343,7 @@ public final class MainActivity extends Activity {
                 items = new String[]{"Console", "Asset Browser", "Rig Editor", "Facial Rig", "Animation Clips", "Script Console"};
                 break;
             default:
-                items = new String[]{"About CINEMATIC"};
+                items = new String[]{"AI Bridge Pairing", "About CINEMATIC"};
                 break;
         }
         for (String item : items) popup.getMenu().add(item);
@@ -213,6 +385,8 @@ public final class MainActivity extends Activity {
                 else if (action.equals("Facial Rig")) showFacialRigEditor();
                 else if (action.equals("Animation Clips")) showRigAnimationClips();
                 else if (action.equals("Script Console")) showScriptConsole();
+            } else if (action.equals("AI Bridge Pairing")) {
+                showMcpBridgePairing();
             } else {
                 new AlertDialog.Builder(this)
                     .setTitle("CINEMATIC ENGINE")
@@ -2820,6 +2994,14 @@ private void showProceduralMeshDialog() {
                 default: return true;
             }
         }
+    }
+
+    @Override protected void onDestroy() {
+        if (mcpBridgeServer != null) {
+            mcpBridgeServer.close();
+            mcpBridgeServer = null;
+        }
+        super.onDestroy();
     }
 
     static final class EngineRenderer implements GLSurfaceView.Renderer {
