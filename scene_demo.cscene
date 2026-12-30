@@ -1,6 +1,0 @@
-CINEMATIC_SCENE 3
-4
-1 0 0 "Environment" 0 0 0 0 0 0 1 1 1 0 0
-2 1 1 "Hero Prop" 1.5 2 -3 0 0 0 2 2 2 1 0
-3 0 2 "Main Camera" 0 0 0 0 0 0 1 1 1 0 0
-4 0 1 "Hero Prop Copy" 1.5 2 -3 0 0 0 2 2 2 1 0

@@ -43,7 +43,7 @@ bool Fluid2D::valid() const {
 bool Fluid2D::addDensity(std::size_t x, std::size_t y, float amount) {
     if (!valid() || x >= width_ || y >= height_ || !finite(amount)) return false;
     density_[index(x + 1, y + 1)] = std::max(0.0f,
-        density_[index(x + 1, y + 1)] + amount);
+        std::min(1.0e6f, density_[index(x + 1, y + 1)] + amount));
     return true;
 }
 
@@ -51,7 +51,8 @@ bool Fluid2D::addVelocity(std::size_t x, std::size_t y, float vx, float vy) {
     if (!valid() || x >= width_ || y >= height_ || !finite(vx) || !finite(vy))
         return false;
     const auto i = index(x + 1, y + 1);
-    u_[i] += vx; v_[i] += vy;
+    u_[i] = std::max(-1.0e4f, std::min(1.0e4f, u_[i] + vx));
+    v_[i] = std::max(-1.0e4f, std::min(1.0e4f, v_[i] + vy));
     return true;
 }
 
@@ -226,7 +227,10 @@ void WeatherController::setTarget(const WeatherState& s) {
     target_.wind={finite(s.wind.x)?s.wind.x:0, finite(s.wind.y)?s.wind.y:0,
                   finite(s.wind.z)?s.wind.z:0};
 }
-void WeatherController::setCurrent(const WeatherState& s) { current_=s; setTarget(s); target_=current_; }
+void WeatherController::setCurrent(const WeatherState& s) {
+    setTarget(s);
+    current_ = target_;
+}
 void WeatherController::update(float dt, float response) {
     if (!finite(dt) || !finite(response) || dt <= 0 || response < 0) return;
     const float blend=1.0f-std::exp(-response*dt);
