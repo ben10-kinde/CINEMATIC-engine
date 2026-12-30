@@ -38,9 +38,12 @@ add_executable(cinematic_skinning_demo examples/skinning_demo.cpp)
 target_link_libraries(cinematic_skinning_demo PRIVATE cinematic_engine)
 
 # 0.10.0 editable mesh and character construction core
-target_sources(cinematic_engine PRIVATE engine/src/mesh.cpp)
+target_sources(cinematic_engine PRIVATE engine/src/mesh.cpp engine/src/facial_rig.cpp)
 add_executable(cinematic_mesh_demo examples/mesh_editor_demo.cpp)
 target_link_libraries(cinematic_mesh_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_facial_rig_demo examples/facial_rig_demo.cpp)
+target_link_libraries(cinematic_facial_rig_demo PRIVATE cinematic_engine)
 
 add_executable(cinematic_character_rig_demo examples/character_rig_demo.cpp)
 target_link_libraries(cinematic_character_rig_demo PRIVATE cinematic_engine cinematic_advanced_simulation)
@@ -657,6 +660,7 @@ if(BUILD_TESTING)
         cinematic_skinning_demo
         cinematic_mesh_demo
         cinematic_character_rig_demo
+        cinematic_facial_rig_demo
         cinematic_asset_scene_demo
         cinematic_asset_persistence_demo
         cinematic_identity_restore_demo
