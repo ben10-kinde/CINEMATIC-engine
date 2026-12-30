@@ -100,7 +100,8 @@ static cinematic::EntityId activeRigEntity = 0;
 static std::uint64_t activeRigGeneration = 0;
 static cinematic::AnimationClip activeRigClip;
 static std::vector<cinematic::AnimationClip> rigAnimationClips;
-static std::size_t activeRigClipIndex = 0;\nstatic cinematic::FacialRig activeFacialRig;
+static std::size_t activeRigClipIndex = 0;
+static cinematic::FacialRig activeFacialRig;
 static bool applyRigAnimationFrame(float frame);
 
 
