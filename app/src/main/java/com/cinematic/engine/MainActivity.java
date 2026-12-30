@@ -178,24 +178,9 @@ public final class MainActivity extends Activity {
         CountDownLatch latch = new CountDownLatch(1);
         view.queueEvent(() -> {
             try {
-                String raw = NativeBridge.getSceneHierarchy();
-                org.json.JSONArray entities = new org.json.JSONArray();
-                if (raw != null && !raw.isEmpty()) {
-                    for (String line : raw.split("\\n")) {
-                        if (line.isEmpty()) continue;
-                        String[] fields = line.split("\\|", 4);
-                        if (fields.length != 4) continue;
-                        int kind = Integer.parseInt(fields[3]);
-                        String kindName = kind == 1 ? "mesh" : kind == 2 ? "camera" :
-                            kind == 3 ? "light" : "empty";
-                        entities.put(new JSONObject().put("id", Long.parseLong(fields[0]))
-                            .put("parent_id", Long.parseLong(fields[1]))
-                            .put("name", fields[2]).put("kind", kindName));
-                    }
-                }
-                result.set(new JSONObject().put("source", "live_editor")
-                    .put("live_editor_state", true).put("mode", "read-only snapshot")
-                    .put("entity_count", entities.length()).put("entities", entities));
+                String raw = NativeBridge.getMcpSceneSnapshot();
+                if (raw == null || raw.isEmpty()) throw new IOException("Native scene snapshot is empty");
+                result.set(new JSONObject(raw));
             } catch (Exception error) {
                 failure.set(error);
             } finally {
