@@ -1601,21 +1601,56 @@ private void generateRigWalkCycle() {
             });
             if (!approvalLatch.await(60, TimeUnit.SECONDS)) throw new IOException("Editor approval timed out");
             if (!approved[0]) throw new SecurityException("Operation rejected by editor user");
-            final String[] applied = new String[1];
+            final boolean[] applied = new boolean[1];
             CountDownLatch applyLatch = new CountDownLatch(1);
             EngineView target = view;
             if (target == null) throw new IllegalStateException("Editor viewport is unavailable");
             target.queueEvent(() -> {
-                try { applied[0] = NativeBridge.applyMcpOperation(proposalId, true, pending.destructive); }
-                finally { applyLatch.countDown(); }
+                try {
+                    if (pending.nativeProposal) {
+                        String result = NativeBridge.applyMcpOperation(proposalId, true, pending.destructive);
+                        applied[0] = result != null && result.startsWith("OK|");
+                    } else {
+                        JSONObject op = pending.operation;
+                        String kind = op.optString("kind", "");
+                        long entity = op.optLong("entity_id", 0);
+                        if ("material".equals(kind)) {
+                            JSONArray color = op.optJSONArray("base_color");
+                            applied[0] = NativeBridge.selectSceneEntity(entity) && color != null &&
+                                NativeBridge.setSelectedMaterial((float)color.optDouble(0),
+                                    (float)color.optDouble(1), (float)color.optDouble(2),
+                                    (float)op.optDouble("roughness"), (float)op.optDouble("metallic"));
+                        } else if ("lighting".equals(kind)) {
+                            applied[0] = NativeBridge.setMcpLightingIntensity((float)op.optDouble("intensity"));
+                        } else if ("animation".equals(kind)) {
+                            applied[0] = NativeBridge.selectSceneEntity(entity);
+                            if (applied[0] && "facial_control".equals(op.optString("channel")))
+                                applied[0] = NativeBridge.setFacialRigControl(op.optString("name"),
+                                    (float)op.optDouble("value"));
+                            else if (applied[0] && "bone_rotation".equals(op.optString("channel"))) {
+                                JSONArray rotation = op.optJSONArray("rotation");
+                                applied[0] = rotation != null && NativeBridge.setRigBoneRotation(
+                                    op.optInt("bone_index"), (float)rotation.optDouble(0),
+                                    (float)rotation.optDouble(1), (float)rotation.optDouble(2));
+                            } else applied[0] = false;
+                        } else if ("vfx".equals(kind)) {
+                            JSONArray velocity = op.optJSONArray("velocity");
+                            applied[0] = velocity != null && NativeBridge.setMcpVfxConfig(
+                                (float)op.optDouble("emission_rate"), (float)op.optDouble("lifetime"),
+                                (float)op.optDouble("particle_size"), (float)op.optDouble("gravity_y"),
+                                op.optInt("maximum_particles"), (float)velocity.optDouble(0),
+                                (float)velocity.optDouble(1), (float)velocity.optDouble(2));
+                        }
+                    }
+                } finally { applyLatch.countDown(); }
             });
             if (!applyLatch.await(5, TimeUnit.SECONDS)) throw new IOException("Editor apply timed out");
             synchronized (mcpPending) { mcpPending.remove(proposalId); }
-            if (applied[0] == null || !applied[0].startsWith("OK|"))
-                throw new IllegalStateException(applied[0] == null ? "Editor rejected operation" : applied[0]);
+            if (!applied[0]) throw new IllegalStateException("Editor rejected operation; no change was confirmed");
             JSONObject result = new JSONObject();
             result.put("applied", true);
-            result.put("result", applied[0].substring(3));
+            result.put("proposal_id", proposalId);
+            result.put("undo_available", true);
             return result;
         }
         throw new IllegalArgumentException("Unsupported live editor method");
