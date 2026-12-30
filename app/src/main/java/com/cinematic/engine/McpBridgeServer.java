@@ -156,11 +156,94 @@ final class McpBridgeServer implements AutoCloseable {
         }
     }
 
+    private static boolean onlyKeys(JSONObject args, String... keys) {
+        if (args.length() != keys.length) return false;
+        for (String key : keys) if (!args.has(key)) return false;
+        return true;
+    }
+
+    private static double boundedNumber(JSONObject args, String key, double min, double max) {
+        Object value = args.opt(key);
+        if (!(value instanceof Number)) return Double.NaN;
+        double number = ((Number)value).doubleValue();
+        return Double.isNaN(number) || Double.isInfinite(number) || number < min || number > max
+            ? Double.NaN : number;
+    }
+
+    private static long integer(JSONObject args, String key, long min, long max) {
+        double value = boundedNumber(args, key, min, max);
+        if (Double.isNaN(value) || value != Math.rint(value)) return Long.MIN_VALUE;
+        return (long)value;
+    }
+
+    private static boolean validActionArguments(String action, JSONObject args) {
+        if ("scene.create_entity".equals(action))
+            return onlyKeys(args, "primitive_type") && integer(args, "primitive_type", 0, 2) != Long.MIN_VALUE;
+        if ("scene.duplicate_entity".equals(action) || "scene.delete_entity".equals(action))
+            return onlyKeys(args, "entity_id") && integer(args, "entity_id", 1, Long.MAX_VALUE) != Long.MIN_VALUE;
+        if ("scene.rename_entity".equals(action)) {
+            if (!onlyKeys(args, "entity_id", "name") ||
+                    integer(args, "entity_id", 1, Long.MAX_VALUE) == Long.MIN_VALUE) return false;
+            Object name = args.opt("name");
+            if (!(name instanceof String)) return false;
+            String text = (String)name;
+            if (text.isEmpty() || text.length() > 96) return false;
+            for (int i = 0; i < text.length(); i++) if (Character.isISOControl(text.charAt(i))) return false;
+            return true;
+        }
+        if ("scene.reparent_entity".equals(action))
+            return onlyKeys(args, "entity_id", "parent_id") &&
+                integer(args, "entity_id", 1, Long.MAX_VALUE) != Long.MIN_VALUE &&
+                integer(args, "parent_id", 0, Long.MAX_VALUE) != Long.MIN_VALUE;
+        if ("scene.set_transform".equals(action)) {
+            if (!onlyKeys(args, "entity_id", "px", "py", "pz", "rx", "ry", "rz", "sx", "sy", "sz") ||
+                    integer(args, "entity_id", 1, Long.MAX_VALUE) == Long.MIN_VALUE) return false;
+            for (String key : new String[]{"px","py","pz","rx","ry","rz"})
+                if (Double.isNaN(boundedNumber(args, key, -1000000.0, 1000000.0))) return false;
+            for (String key : new String[]{"sx","sy","sz"})
+                if (Double.isNaN(boundedNumber(args, key, 0.001, 1000.0))) return false;
+            return true;
+        }
+        if ("material.set_properties".equals(action)) {
+            if (!onlyKeys(args, "entity_id", "r", "g", "b", "roughness", "metallic") ||
+                    integer(args, "entity_id", 1, Long.MAX_VALUE) == Long.MIN_VALUE) return false;
+            for (String key : new String[]{"r","g","b","roughness","metallic"})
+                if (Double.isNaN(boundedNumber(args, key, 0.0, 1.0))) return false;
+            return true;
+        }
+        if ("lighting.set_intensity".equals(action))
+            return onlyKeys(args, "value") && !Double.isNaN(boundedNumber(args, "value", 0.0, 3.0));
+        if ("animation.add_keyframe".equals(action)) return args.length() == 0;
+        if ("animation.select_clip".equals(action))
+            return onlyKeys(args, "index") && integer(args, "index", 0, 64) != Long.MIN_VALUE;
+        if ("vfx.set_emitter".equals(action)) {
+            if (!onlyKeys(args, "emission_rate", "lifetime", "size", "gravity_y",
+                    "maximum_particles", "vx", "vy", "vz")) return false;
+            return !Double.isNaN(boundedNumber(args, "emission_rate", 0.0, 240.0)) &&
+                !Double.isNaN(boundedNumber(args, "lifetime", 0.1, 10.0)) &&
+                !Double.isNaN(boundedNumber(args, "size", 0.01, 1.0)) &&
+                !Double.isNaN(boundedNumber(args, "gravity_y", -20.0, 20.0)) &&
+                integer(args, "maximum_particles", 1, 256) != Long.MIN_VALUE &&
+                !Double.isNaN(boundedNumber(args, "vx", -20.0, 20.0)) &&
+                !Double.isNaN(boundedNumber(args, "vy", -20.0, 20.0)) &&
+                !Double.isNaN(boundedNumber(args, "vz", -20.0, 20.0));
+        }
+        if ("vfx.set_weather".equals(action)) {
+            return onlyKeys(args, "density", "wind_x", "wind_z", "steps") &&
+                !Double.isNaN(boundedNumber(args, "density", 0.0, 1.0)) &&
+                !Double.isNaN(boundedNumber(args, "wind_x", -3.0, 3.0)) &&
+                !Double.isNaN(boundedNumber(args, "wind_z", -3.0, 3.0)) &&
+                integer(args, "steps", 0, 8) != Long.MIN_VALUE;
+        }
+        return false;
+    }
+
     private JSONObject requestAction(JSONObject request) throws Exception {
         String actionName = request.optString("action");
         if (!isAllowedAction(actionName)) return errorResponse("action_not_allowed");
         JSONObject args = request.optJSONObject("arguments");
         if (args == null) return errorResponse("arguments_must_be_object");
+        if (!validActionArguments(actionName, args)) return errorResponse("invalid_action_arguments");
         if (pending.size() >= 32) return errorResponse("approval_queue_full");
         String id = request.optString("request_id");
         if (id.length() < 16 || id.length() > 128 ||
