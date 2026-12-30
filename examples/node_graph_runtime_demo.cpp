@@ -8,9 +8,11 @@ using namespace cinematic;
 
 int main() {
     NodeGraph graph;
-    NodeDefinition constant;
-    constant.name = "Float Constant";
-    constant.outputs = {{"Value", NodePinType::Float}};
+    NodeDefinition two;
+    two.name = "Constant Two";
+    two.outputs = {{"Value", NodePinType::Float}};
+    NodeDefinition three = two;
+    three.name = "Constant Three";
     NodeDefinition add;
     add.name = "Float Add";
     add.inputs = {{"A", NodePinType::Float}, {"B", NodePinType::Float}};
@@ -20,8 +22,8 @@ int main() {
     multiply.inputs = {{"A", NodePinType::Float}, {"B", NodePinType::Float}};
     multiply.outputs = {{"Value", NodePinType::Float}};
 
-    const auto a = graph.addNode(constant);
-    const auto b = graph.addNode(constant);
+    const auto a = graph.addNode(two);
+    const auto b = graph.addNode(three);
     const auto sum = graph.addNode(add);
     const auto product = graph.addNode(multiply);
     assert(a && b && sum && product);
@@ -32,9 +34,17 @@ int main() {
 
     NodeGraphRuntime runtime;
     runtime.registerBuiltins();
+    assert(runtime.registerOperation("Constant Two",
+        [](const GraphNode&, const NodeInputValues&, NodeOutputValues& out,
+           std::string*) { out.emplace("Value", 2.0f); return true; }));
+    assert(runtime.registerOperation("Constant Three",
+        [](const GraphNode&, const NodeInputValues&, NodeOutputValues& out,
+           std::string*) { out.emplace("Value", 3.0f); return true; }));
+
     const auto result = runtime.evaluate(graph);
     assert(result.success);
-    assert(std::fabs(std::get<float>(result.outputs.at(product).at("Value"))) < 1e-6f);
+    assert(std::fabs(std::get<float>(result.outputs.at(sum).at("Value")) - 5.0f) < 1e-6f);
+    assert(std::fabs(std::get<float>(result.outputs.at(product).at("Value")) - 10.0f) < 1e-6f);
 
     NodeGraph unsupported;
     NodeDefinition unknown;
@@ -44,6 +54,6 @@ int main() {
     const auto rejected = runtime.evaluate(unsupported);
     assert(!rejected.success && !rejected.error.empty());
 
-    std::cout << "Node graph runtime: topological evaluation and deterministic errors passed.\n";
+    std::cout << "Node graph runtime: typed topological evaluation (2 + 3) * 2 = 10 and deterministic errors passed.\\n";
     return 0;
 }
