@@ -371,7 +371,7 @@ class MCPServer:
                     "structuredContent": data,
                     "isError": False,
                 })
-            except (ProjectAccessError, BridgeError) as exc:
+            except (ProjectAccessError, BridgeError, OSError) as exc:
                 return self._result(request_id, {
                     "content": [{"type": "text", "text": str(exc)}],
                     "isError": True,
