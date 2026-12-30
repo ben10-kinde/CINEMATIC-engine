@@ -660,11 +660,60 @@ public final class MainActivity extends Activity {
         return panel;
     }
 
+    private void showNodeGraph() {
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF0A111B);
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        toolbar.setBackgroundColor(0xFF101D2B);
+        NodeGraphCanvas graph = new NodeGraphCanvas(this);
+        android.content.SharedPreferences prefs = getSharedPreferences("cinematic_node_graph", MODE_PRIVATE);
+        String saved = prefs.getString("state", "");
+        if (!saved.isEmpty()) {
+            NativeBridge.nodeGraphLoadState(saved);
+            graph.refresh();
+        }
+        String[] names = {"VALUE", "ADD", "MULT", "OUTPUT", "CONNECT A", "CONNECT B", "DELETE", "SAVE", "CLOSE"};
+        for (String name : names) {
+            Button button = toolButton(name, name.equals("SAVE"));
+            button.setTextSize(8);
+            button.setOnClickListener(v -> {
+                switch (name) {
+                    case "VALUE": graph.addNode(0); break;
+                    case "ADD": graph.addNode(1); break;
+                    case "MULT": graph.addNode(2); break;
+                    case "OUTPUT": graph.addNode(3); break;
+                    case "CONNECT A": graph.setConnectInput(0); break;
+                    case "CONNECT B": graph.setConnectInput(1); break;
+                    case "DELETE": graph.deleteSelected(); break;
+                    case "SAVE":
+                        String state = NativeBridge.nodeGraphSaveState();
+                        if (!state.isEmpty()) {
+                            prefs.edit().putString("state", state).apply();
+                            Toast.makeText(this, "Node graph saved on this device", Toast.LENGTH_SHORT).show();
+                        } else Toast.makeText(this, "Graph could not be saved", Toast.LENGTH_SHORT).show();
+                        break;
+                    case "CLOSE": dialog.dismiss(); break;
+                }
+            });
+            toolbar.addView(button, new LinearLayout.LayoutParams(0, dp(42), 1));
+        }
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(44)));
+        root.addView(graph, new LinearLayout.LayoutParams(-1, 0, 1));
+        dialog.setContentView(root);
+        dialog.show();
+        if (dialog.getWindow() != null)
+            dialog.getWindow().setLayout(-1, -1);
+    }
+
     private View buildBottomNavigation() {
         LinearLayout nav = new LinearLayout(this);
         nav.setGravity(Gravity.CENTER_VERTICAL);
         nav.setBackgroundColor(0xFF0B111A);
-        String[] tabs = {"▣ VIEWPORT", "◷ TIMELINE", "›_ CONSOLE", "⬡ ASSET BROWSER", "✦ AI ASSISTANT", "⚙ PROJECT SETTINGS"};
+        String[] tabs = {"▣ VIEWPORT", "◷ TIMELINE", "›_ CONSOLE", "⬡ ASSET BROWSER", "✦ AI ASSISTANT", "⌘ NODE GRAPH", "⚙ PROJECT SETTINGS"};
         for (String tab : tabs) {
             Button b = toolButton(tab, tab.startsWith("▣"));
             b.setOnClickListener(v -> {
@@ -674,6 +723,8 @@ public final class MainActivity extends Activity {
                     showAssetBrowser();
                 } else if (tab.contains("AI ASSISTANT")) {
                     showAiAssistant();
+                } else if (tab.contains("NODE GRAPH")) {
+                    showNodeGraph();
                 } else if (tab.contains("PROJECT")) {
                     showProjectSettings();
                 } else if (tab.contains("TIMELINE")) {

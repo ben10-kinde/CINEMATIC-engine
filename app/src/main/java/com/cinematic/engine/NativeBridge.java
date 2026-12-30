@@ -100,4 +100,13 @@ final class NativeBridge {
     static native boolean setSelectedMaterial(float r, float g, float b, float roughness, float metallic);
     static native boolean setSelectedTransform(float px, float py, float pz,
         float rx, float ry, float rz, float sx, float sy, float sz);
+    static native long nodeGraphCreateNode(int kind, float x, float y);
+    static native boolean nodeGraphMoveNode(long id, float x, float y);
+    static native boolean nodeGraphSelectNode(long id);
+    static native boolean nodeGraphConnect(long source, long destination, int inputIndex);
+    static native boolean nodeGraphDeleteSelected();
+    static native void nodeGraphClearSelection();
+    static native String nodeGraphGetSnapshot();
+    static native String nodeGraphSaveState();
+    static native boolean nodeGraphLoadState(String state);
 }
