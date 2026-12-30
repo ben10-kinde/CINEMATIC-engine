@@ -2316,7 +2316,7 @@ Java_com_cinematic_engine_NativeBridge_importStlMesh(
     if (!ready || !jcontents) return JNI_FALSE;
     const jsize length = env->GetArrayLength(jcontents);
     if (length <= 0 || length > 64 * 1024 * 1024) return JNI_FALSE;
-    std::string source(static_cast<std::size_t>(length), '\\0');
+    std::string source(static_cast<std::size_t>(length), '\0');
     env->GetByteArrayRegion(jcontents, 0, length,
         reinterpret_cast<jbyte*>(source.data()));
     if (env->ExceptionCheck()) { env->ExceptionClear(); return JNI_FALSE; }
