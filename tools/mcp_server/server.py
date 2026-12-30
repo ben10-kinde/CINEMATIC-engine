@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
+import shlex
 import sys
 from pathlib import Path
 from typing import Any
@@ -116,6 +118,94 @@ class ProjectInspector:
             found.append({"path": relative, "type": path.suffix.lower(), "bytes": size})
         return {"category": category, "assets": found, "truncated": truncated}
 
+    def scene_snapshot(self) -> dict[str, Any]:
+        """Read the last saved scene using CINEMATIC_SCENE v1-v3 format."""
+        path = self.root / "scene" / "main.scene"
+        try:
+            resolved = path.resolve(strict=True)
+            resolved.relative_to(self.root)
+            if not resolved.is_file() or resolved.stat().st_size > 32 * 1024 * 1024:
+                raise ProjectAccessError("Saved scene is missing, not a regular file, or exceeds 32 MiB")
+            lines = resolved.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError, ValueError) as exc:
+            raise ProjectAccessError(f"Cannot read saved scene: {exc}") from exc
+        if len(lines) < 2:
+            raise ProjectAccessError("Saved scene is incomplete")
+        header = lines[0].split()
+        if len(header) != 2 or header[0] != "CINEMATIC_SCENE":
+            raise ProjectAccessError("Unsupported scene file header")
+        try:
+            version = int(header[1])
+            count = int(lines[1].strip())
+        except ValueError as exc:
+            raise ProjectAccessError("Invalid scene version or entity count") from exc
+        if version not in (1, 2, 3) or not 0 <= count <= 100000:
+            raise ProjectAccessError("Unsupported scene version or entity count outside limits")
+        if len(lines) != count + 2:
+            raise ProjectAccessError("Scene entity count does not match file contents")
+
+        entities: list[dict[str, Any]] = []
+        by_id: dict[int, dict[str, Any]] = {}
+        for line_number, line in enumerate(lines[2:], start=3):
+            try:
+                fields = shlex.split(line, posix=True)
+                expected = 13 + (version >= 2) + (version >= 3)
+                if len(fields) != expected:
+                    raise ValueError("wrong field count")
+                entity_id, parent_id, kind = map(int, fields[:3])
+                name = fields[3]
+                values = [float(value) for value in fields[4:13]]
+                material_id = int(fields[13]) if version >= 2 else 0
+                mesh_asset_id = int(fields[14]) if version >= 3 else 0
+                if entity_id <= 0 or parent_id < 0 or kind not in (0, 1, 2, 3):
+                    raise ValueError("invalid identity, parent, or node kind")
+                if not name or not all(math.isfinite(value) for value in values):
+                    raise ValueError("empty name or non-finite transform")
+                if material_id < 0 or mesh_asset_id < 0:
+                    raise ValueError("negative asset identity")
+                if entity_id in by_id:
+                    raise ValueError("duplicate entity ID")
+                entity = {
+                    "id": entity_id, "parent_id": parent_id, "name": name,
+                    "kind": {0: "empty", 1: "mesh", 2: "camera", 3: "light"}[kind],
+                    "position": values[0:3], "rotation_euler_radians": values[3:6],
+                    "scale": values[6:9], "material_id": material_id,
+                    "mesh_asset_id": mesh_asset_id,
+                }
+                entities.append(entity)
+                by_id[entity_id] = entity
+            except (ValueError, IndexError) as exc:
+                raise ProjectAccessError(f"Invalid scene entity on line {line_number}: {exc}") from exc
+
+        for entity in entities:
+            parent_id = entity["parent_id"]
+            if parent_id and parent_id not in by_id:
+                raise ProjectAccessError(f"Entity {entity['id']} references missing parent {parent_id}")
+            seen: set[int] = set()
+            current = entity["id"]
+            while current:
+                if current in seen:
+                    raise ProjectAccessError(f"Hierarchy cycle detected at entity {current}")
+                seen.add(current)
+                current = by_id[current]["parent_id"]
+        return {
+            "source": "saved_scene_snapshot",
+            "live_editor_state": False,
+            "scene_version": version,
+            "entity_count": len(entities),
+            "entities": entities,
+            "mode": "read-only",
+        }
+
+    def get_scene_entity(self, entity_id: int) -> dict[str, Any]:
+        if not isinstance(entity_id, int) or isinstance(entity_id, bool) or entity_id <= 0:
+            raise ProjectAccessError("entity_id must be a positive integer")
+        snapshot = self.scene_snapshot()
+        for entity in snapshot["entities"]:
+            if entity["id"] == entity_id:
+                return {"source": snapshot["source"], "live_editor_state": False, "entity": entity}
+        raise ProjectAccessError(f"Scene entity {entity_id} was not found")
+
 
 def tool_specs() -> list[dict[str, Any]]:
     return [
@@ -123,6 +213,16 @@ def tool_specs() -> list[dict[str, Any]]:
             "name": "project_inspect",
             "description": "Return a bounded inventory of the opened CINEMATIC project. Read-only.",
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+        {
+            "name": "scene_inspect",
+            "description": "Inspect the last saved CINEMATIC scene, including entity hierarchy and transforms. This is not live editor state. Read-only.",
+            "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+        {
+            "name": "scene_get_entity",
+            "description": "Get one entity from the last saved CINEMATIC scene by numeric entity ID. Read-only.",
+            "inputSchema": {"type": "object", "properties": {"entity_id": {"type": "integer", "minimum": 1}}, "required": ["entity_id"], "additionalProperties": False},
         },
         {
             "name": "asset_list",
@@ -156,7 +256,7 @@ class MCPServer:
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}, "resources": {"subscribe": False, "listChanged": False}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
-                "instructions": "CINEMATIC project inspection is read-only. No scene edits or file writes are exposed.",
+                "instructions": "CINEMATIC project and saved-scene inspection is read-only. Scene inspection reads the last saved scene, not live editor state. No scene edits or file writes are exposed.",
             })
         if method == "ping":
             return self._result(request_id, {})
@@ -187,6 +287,14 @@ class MCPServer:
                     if args:
                         raise ProjectAccessError("project_inspect accepts no arguments")
                     data = self.inspector.summary()
+                elif name == "scene_inspect":
+                    if args:
+                        raise ProjectAccessError("scene_inspect accepts no arguments")
+                    data = self.inspector.scene_snapshot()
+                elif name == "scene_get_entity":
+                    if set(args) != {"entity_id"}:
+                        raise ProjectAccessError("scene_get_entity requires only entity_id")
+                    data = self.inspector.get_scene_entity(args["entity_id"])
                 elif name == "asset_list":
                     unknown = set(args) - {"category", "limit"}
                     if unknown:
