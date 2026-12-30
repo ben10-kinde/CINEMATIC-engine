@@ -667,7 +667,6 @@ endif()
 # CINEMATIC 0.59 - Validated Wavefront OBJ mesh import/export
 add_library(cinematic_obj_io_foundation STATIC engine/src/obj_importer.cpp)
 target_link_libraries(cinematic_ai_generation_demo PRIVATE cinematic_obj_io_foundation)
-target_link_libraries(cinematic_ai_generation_demo PRIVATE cinematic_obj_io_foundation)
 target_include_directories(cinematic_obj_io_foundation PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
 )

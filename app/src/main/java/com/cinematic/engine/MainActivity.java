@@ -203,7 +203,8 @@ public final class MainActivity extends Activity {
                     case "Rigged Character": runNative(() -> NativeBridge.createCharacter()); break;
                     case "Procedural Terrain": showEnvironmentSettings(); break;
                     case "Scene Generator": showSceneGeneratorDialog(); break;
-                    case "Procedural Mesh": showProceduralMeshDialog(); break;\n                    case "Generate Texture": showProceduralTextureDialog(); break;
+                    case "Procedural Mesh": showProceduralMeshDialog(); break;
+                    case "Generate Texture": showProceduralTextureDialog(); break;
                 }
             } else if (menuName.equals("VIEW")) {
                 if (action.equals("Console")) showConsole();
