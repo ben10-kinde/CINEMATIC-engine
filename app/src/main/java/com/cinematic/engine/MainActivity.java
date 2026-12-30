@@ -1490,7 +1490,7 @@ private void generateRigWalkCycle() {
             result.put("format", "cinematic-live-snapshot-v1");
             result.put("raw", value[0] == null ? "" : value[0]);
             if ("selection.inspect".equals(method)) {
-                result.put("properties", materialize(value[0]));
+                result.put("properties", value[0] == null ? "" : value[0]);
                 result.put("material", material[0] == null ? "" : material[0]);
                 result.put("facial_controls", facial[0] == null ? "" : facial[0]);
                 result.put("animation_clips", clips[0] == null ? "" : clips[0]);
