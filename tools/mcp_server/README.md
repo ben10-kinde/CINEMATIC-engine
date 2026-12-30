@@ -12,11 +12,13 @@ client (including an AI host) to a CINEMATIC project.
 - `scene_get_entity`: inspect one saved scene entity by ID.
 - `cinematic://project/summary`: read-only project inventory resource.
 
-Scene inspection reads the last persisted scene snapshot. It does not observe unsaved/live editor state. The server deliberately does not expose scene mutation, arbitrary scripting,
-shell execution, or file writes. Those operations must be connected to the
-native editor command system with schema validation, permission checks, and
-undo/redo before being made available to an AI client. This prevents an MCP
-client from bypassing the editor's safety and transaction model.
+Saved-scene inspection reads the last persisted scene snapshot. When the
+authenticated bridge is configured, `editor_live_snapshot` observes the
+current unsaved editor state. The bridge exposes only allow-listed scene,
+transform, material, lighting, animation, particle and weather actions. It
+does not expose arbitrary scripting, shell execution, or direct file writes.
+Every mutation requires explicit approval in the Android editor and is routed
+through native editor APIs; supported changes participate in editor undo/redo.
 
 ## Run
 
@@ -90,6 +92,7 @@ python3 tools/mcp_server/server.py --editor-bridge-url http://127.0.0.1:8765
 ```
 
 The MCP process advertises live editor tools only when this authenticated
-bridge is configured. The Android endpoint and the MCP client are implemented,
-but the Android APK still needs a successful CI build and runtime validation
-on the target phone before this integration can be called verified.
+bridge is configured. The Android endpoint and MCP client have compiled
+successfully in CI, and the APK artifact is available from GitHub Actions.
+Physical-device pairing and end-to-end approval testing remain necessary
+before claiming runtime verification on a specific phone.
