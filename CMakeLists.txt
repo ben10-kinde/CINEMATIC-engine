@@ -349,6 +349,14 @@ add_library(cinematic_ai_engine STATIC engine/src/ai_engine.cpp)
 target_include_directories(cinematic_ai_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include)
 target_compile_features(cinematic_ai_engine PUBLIC cxx_std_17)
 add_executable(cinematic_ai_engine_demo examples/ai_engine_demo.cpp)
+add_library(cinematic_ai_generation STATIC engine/src/ai_generation.cpp)
+target_include_directories(cinematic_ai_generation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include)
+target_compile_features(cinematic_ai_generation PUBLIC cxx_std_17)
+add_executable(cinematic_ai_generation_demo examples/ai_generation_demo.cpp)
+target_link_libraries(cinematic_ai_generation_demo PRIVATE cinematic_ai_generation)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_ai_generation_demo PRIVATE -UNDEBUG)
+endif()
 target_link_libraries(cinematic_ai_engine_demo PRIVATE cinematic_ai_engine)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cinematic_ai_engine_demo PRIVATE -UNDEBUG)
@@ -714,6 +722,7 @@ if(BUILD_TESTING)
         cinematic_asset_pipeline_demo
         cinematic_ai_creation_demo
         cinematic_ai_engine_demo
+        cinematic_ai_generation_demo
         cinematic_audio_system_demo
         cinematic_input_system_demo
         cinematic_ui_system_demo
