@@ -123,7 +123,8 @@ bool FacialRig::evaluate(Mesh& output) const {
     for(const auto& shape:shapes_) {
         if(std::fabs(shape.weight)<1e-8f) continue;
         for(std::size_t i=0;i<output.vertices.size();++i)
-            output.vertices[i].position += shape.positionDeltas[i]*shape.weight;
+            output.vertices[i].position =
+                output.vertices[i].position + shape.positionDeltas[i]*shape.weight;
     }
     return output.recalculateNormals() && output.valid();
 }
