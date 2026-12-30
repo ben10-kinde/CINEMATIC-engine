@@ -249,7 +249,18 @@ def tool_specs() -> list[dict[str, Any]]:
         {
             "name": "cinematic_propose_operation",
             "description": "Create a non-mutating typed proposal in the running editor.",
-            "inputSchema": {"type": "object", "properties": {"operation": {"type": "object"}}, "required": ["operation"], "additionalProperties": False},
+            "inputSchema": {
+                "type": "object", "required": ["operation"], "additionalProperties": False,
+                "properties": {"operation": {"oneOf": [
+                    {"type": "object", "properties": {"kind": {"const": "rename"}, "entity_id": {"type": "integer", "minimum": 1}, "name": {"type": "string", "minLength": 1, "maxLength": 128}}, "required": ["kind", "entity_id", "name"], "additionalProperties": False},
+                    {"type": "object", "properties": {"kind": {"const": "delete"}, "entity_id": {"type": "integer", "minimum": 1}}, "required": ["kind", "entity_id"], "additionalProperties": False},
+                    {"type": "object", "properties": {"kind": {"const": "transform"}, "entity_id": {"type": "integer", "minimum": 1}, "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}, "rotation": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}, "scale": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}, "required": ["kind", "entity_id", "position", "rotation", "scale"], "additionalProperties": False},
+                    {"type": "object", "properties": {"kind": {"const": "material"}, "entity_id": {"type": "integer", "minimum": 1}, "base_color": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "minItems": 3, "maxItems": 3}, "roughness": {"type": "number", "minimum": 0, "maximum": 1}, "metallic": {"type": "number", "minimum": 0, "maximum": 1}}, "required": ["kind", "entity_id", "base_color", "roughness", "metallic"], "additionalProperties": False},
+                    {"type": "object", "properties": {"kind": {"const": "lighting"}, "intensity": {"type": "number", "minimum": 0, "maximum": 3}}, "required": ["kind", "intensity"], "additionalProperties": False},
+                    {"type": "object", "properties": {"kind": {"const": "animation"}, "entity_id": {"type": "integer", "minimum": 1}, "channel": {"enum": ["facial_control", "bone_rotation"]}, "name": {"type": "string", "maxLength": 64}, "value": {"type": "number"}, "bone_index": {"type": "integer", "minimum": 0}, "rotation": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}, "required": ["kind", "entity_id", "channel"], "additionalProperties": False},
+                    {"type": "object", "properties": {"kind": {"const": "vfx"}, "emission_rate": {"type": "number", "minimum": 0, "maximum": 240}, "lifetime": {"type": "number", "minimum": 0.1, "maximum": 10}, "particle_size": {"type": "number", "minimum": 0.01, "maximum": 1}, "gravity_y": {"type": "number", "minimum": -20, "maximum": 20}, "maximum_particles": {"type": "integer", "minimum": 1, "maximum": 256}, "velocity": {"type": "array", "items": {"type": "number", "minimum": -20, "maximum": 20}, "minItems": 3, "maxItems": 3}}, "required": ["kind", "emission_rate", "lifetime", "particle_size", "gravity_y", "maximum_particles", "velocity"], "additionalProperties": False}
+                ]}}
+            },
         },
         {
             "name": "cinematic_apply_operation",
