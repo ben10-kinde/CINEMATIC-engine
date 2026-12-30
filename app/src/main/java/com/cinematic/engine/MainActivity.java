@@ -1626,6 +1626,7 @@ private void generateRigWalkCycle() {
             if (target == null) throw new IllegalStateException("Editor viewport is unavailable");
             target.queueEvent(() -> {
                 try {
+                    if (mcpBridgeServer == null) return;
                     if (pending.nativeProposal) {
                         String result = NativeBridge.applyMcpOperation(proposalId, true, pending.destructive);
                         applied[0] = result != null && result.startsWith("OK|");
