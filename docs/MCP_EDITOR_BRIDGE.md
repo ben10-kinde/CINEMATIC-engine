@@ -145,3 +145,19 @@ Still required: material/light/animation/VFX snapshot DTOs and typed operations;
 `tools/mcp_server/live_bridge.py` now contains a standard-library-only Python client for a narrowly allow-listed editor bridge protocol. It requires a 32–4096-byte `CINEMATIC_BRIDGE_TOKEN`, restricts the destination to `127.0.0.1`, validates a fresh 32-byte server challenge, and proves possession of the token using HMAC-SHA256. It uses bounded newline-delimited JSON frames, request IDs, timeouts, strict result shapes, and an allow-list of inspection/proposal/apply method names. `test_live_bridge.py` exercises successful authentication and rejects short tokens, non-loopback hosts, and unapproved methods.
 
 This is the authenticated MCP-adapter client and its protocol contract only. It does not yet create a native listener, perform Android/desktop pairing or secure token storage, or connect the existing MCP `tools/call` dispatcher to the live client. Therefore live MCP calls still cannot reach the editor until the native endpoint and dispatcher integration are implemented. Material, lighting, animation and VFX operation DTOs and UI approvals are also still outstanding.
+
+
+## Android authenticated MCP bridge implementation
+
+The Android app now includes a loopback-only Java endpoint on `127.0.0.1:39741`. It uses a fresh 32-byte nonce for each connection and verifies HMAC-SHA256 proofs with constant-time comparison. The pairing token is generated randomly when the user starts the bridge, shown once for copying into the MCP host environment, held only for the active bridge session, and revoked when the bridge stops or the activity is destroyed. The listener is not exposed on the LAN.
+
+The Android MCP Bridge panel starts/stops the endpoint and enables the session mutation gate. The endpoint dispatches editor requests onto the GL thread. Every operation proposal is shown to the user in an Android approval dialog before apply; subtree deletion additionally requires a second destructive confirmation. The currently implemented typed operation families are:
+- Scene rename, transform and subtree deletion through `EditorMcpSession`.
+- Material base color, roughness and metallic through the existing undoable material command.
+- Directional-light intensity through a new undoable editor command.
+- Facial-control and rig-bone rotation through existing undoable animation commands.
+- Particle-emitter settings through a new undoable VFX editor command.
+
+The Python stdio MCP server now advertises live session, scene, selection and history inspection plus propose/apply tools. It forwards these over the authenticated loopback protocol when `CINEMATIC_BRIDGE_TOKEN` is configured. The older saved-project inspection tools remain available without a running editor.
+
+The endpoint and adapter are now connected for Android. The desktop viewport shell still needs its own authenticated endpoint and UI approval surface before desktop live-editor parity can be claimed. Android build and MCP test workflows must pass before this integration is considered validated. Physical-device pairing and user-confirmation testing remain required.
