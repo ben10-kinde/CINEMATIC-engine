@@ -8,9 +8,11 @@ client (including an AI host) to a CINEMATIC project.
 
 - `project_inspect`: bounded inventory of the selected project directory.
 - `asset_list`: list supported model, texture, audio, and animation files.
+- `scene_inspect`: inspect the last saved `scene/main.scene` hierarchy and entity transforms.
+- `scene_get_entity`: inspect one saved scene entity by ID.
 - `cinematic://project/summary`: read-only project inventory resource.
 
-The server deliberately does not expose scene mutation, arbitrary scripting,
+Scene inspection reads the last persisted scene snapshot. It does not observe unsaved/live editor state. The server deliberately does not expose scene mutation, arbitrary scripting,
 shell execution, or file writes. Those operations must be connected to the
 native editor command system with schema validation, permission checks, and
 undo/redo before being made available to an AI client. This prevents an MCP
