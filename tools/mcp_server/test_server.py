@@ -31,7 +31,7 @@ class ProjectInspectorTests(unittest.TestCase):
 
     def test_summary_counts_files_and_assets(self):
         summary = self.inspector.summary()
-        self.assertEqual(summary["files_scanned"], 3)
+        self.assertEqual(summary["files_scanned"], 4)
         self.assertEqual(summary["asset_files"], 2)
         self.assertEqual(summary["mode"], "read-only")
 
