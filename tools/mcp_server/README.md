@@ -47,3 +47,31 @@ Add a native editor bridge that exposes a narrow allow-list of undoable actions
 and read-only scene snapshots. The bridge should be hosted by the running
 desktop/Android editor, and the MCP server should connect to that authenticated
 local endpoint rather than attempting to parse or modify engine internals.
+
+
+## Authenticated live-editor bridge client
+
+`editor_bridge.py` defines the versioned client contract for a live editor
+endpoint. It accepts only an HTTP loopback URL, requires a bearer token of at
+least 32 characters, bounds request/response sizes and timeouts, and rejects
+unknown actions. Never expose this endpoint on a LAN interface or put the token
+in source control, command history, or an APK.
+
+The editor endpoint contract is:
+
+- `POST /mcp/bridge/v1` with
+  `Authorization: Bearer <session-token>` and JSON protocol
+  `cinematic-editor-bridge/1`.
+- `scene.snapshot` returns `status: ok` and a live `snapshot`.
+- `action.request` includes a unique request ID, an allow-listed action and
+  validated arguments. The editor must display the request to the user and
+  return `approval_state: pending`, `approved`, or `rejected`.
+- The editor, not the MCP caller, is authoritative for approval. An action may
+  execute only after explicit user approval in the editor and must be committed
+  through the editor's undoable command/transaction system.
+
+The client currently defines and tests this authenticated protocol boundary.
+It is not yet a running Android/desktop endpoint: live snapshots and approved
+mutations remain unavailable until the native editor hosts this endpoint and
+the approval panel is wired to it. The stdio MCP server therefore remains
+read-only until that integration is complete.
