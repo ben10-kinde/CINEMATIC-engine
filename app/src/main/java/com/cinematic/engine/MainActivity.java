@@ -51,7 +51,8 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_IMPORT_PROJECT = 4104;
     private static final long MAX_PROJECT_ZIP_BYTES = 128L * 1024L * 1024L;
     private static final long MAX_PROJECT_EXPANDED_BYTES = 256L * 1024L * 1024L;
-    private static final int MAX_OBJ_BYTES = 32 * 1024 * 1024;\n    private static final int MAX_STL_BYTES = 64 * 1024 * 1024;
+    private static final int MAX_OBJ_BYTES = 32 * 1024 * 1024;
+    private static final int MAX_STL_BYTES = 64 * 1024 * 1024;
 
     private EngineView view;
     private TextView status;
@@ -1599,6 +1600,11 @@ public final class MainActivity extends Activity {
     }
 
     private void importObjFromUri(Uri source) {
+        String path = source.getLastPathSegment();
+        if (path != null && path.toLowerCase(java.util.Locale.ROOT).endsWith(".stl")) {
+            importStlFromUri(source);
+            return;
+        }
         new Thread(() -> {
             String contents;
             String name = source.getLastPathSegment();
