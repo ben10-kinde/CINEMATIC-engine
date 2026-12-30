@@ -2,6 +2,7 @@
 
 #include "cinematic/node_graph.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
