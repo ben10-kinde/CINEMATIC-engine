@@ -25,6 +25,7 @@
 #include "cinematic/project.hpp"
 #include "cinematic/scripting_system.hpp"
 #include "cinematic/obj_importer.hpp"
+#include "cinematic/asset_formats.hpp"
 #include "cinematic/diagnostics.hpp"
 #include "cinematic/advanced_simulation.hpp"
 #include "cinematic/ai_creation.hpp"
@@ -2306,6 +2307,32 @@ Java_com_cinematic_engine_NativeBridge_importObjMesh(
     const bool imported = addObject(std::move(mesh), name);
     logMessage(imported ? cinematic::LogLevel::Info : cinematic::LogLevel::Error,
         "asset", imported ? "OBJ mesh imported: " + name : "OBJ mesh upload failed: " + name);
+    return imported ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_importStlMesh(
+    JNIEnv* env, jclass, jstring jname, jbyteArray jcontents) {
+    if (!ready || !jcontents) return JNI_FALSE;
+    const jsize length = env->GetArrayLength(jcontents);
+    if (length <= 0 || length > 64 * 1024 * 1024) return JNI_FALSE;
+    std::string source(static_cast<std::size_t>(length), '\\0');
+    env->GetByteArrayRegion(jcontents, 0, length,
+        reinterpret_cast<jbyte*>(source.data()));
+    if (env->ExceptionCheck()) { env->ExceptionClear(); return JNI_FALSE; }
+    std::string name = "Imported STL";
+    if (jname) {
+        const char* rawName = env->GetStringUTFChars(jname, nullptr);
+        if (rawName) { name.assign(rawName); env->ReleaseStringUTFChars(jname, rawName); }
+    }
+    cinematic::Mesh mesh; std::string error;
+    if (!cinematic::importStl(source, name, mesh, &error)) {
+        logMessage(cinematic::LogLevel::Error, "asset", "STL import rejected: " + error);
+        return JNI_FALSE;
+    }
+    const bool imported = addObject(std::move(mesh), name);
+    logMessage(imported ? cinematic::LogLevel::Info : cinematic::LogLevel::Error,
+        "asset", imported ? "STL mesh imported: " + name : "STL mesh upload failed: " + name);
     return imported ? JNI_TRUE : JNI_FALSE;
 }
 
