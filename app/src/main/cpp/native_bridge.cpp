@@ -73,6 +73,11 @@ static int editMode = 0;
 static int viewWidth = 1;
 static int viewHeight = 1;
 static bool ready = false;
+static float volumetricDensity = 0.0f;
+static float volumetricWindX = 0.0f;
+static float volumetricWindZ = 0.0f;
+static float volumetricElapsed = 0.0f;
+static int volumetricSteps = 6;
 static cinematic::NodeGraph nodeGraph;
 static cinematic::NodeGraphEditor nodeGraphEditor(nodeGraph);
 static cinematic::ParticleEmitterConfig vfxConfig = [] {
@@ -808,6 +813,8 @@ Java_com_cinematic_engine_NativeBridge_init(JNIEnv*, jclass) {
     renderer.setPainterlyStyle(
         5.0f, 0.35f, 0.18f, fogColor,
         0.015f, 1.08f, 1.10f);
+    volumetricElapsed = 0.0f;
+    renderer.setVolumetricWeather(0.0f, 0.0f, 0.0f, 0.0f, 0);
 
     resetPhysicsWorld();
     ready = true;
@@ -845,6 +852,9 @@ Java_com_cinematic_engine_NativeBridge_render(JNIEnv*, jclass) {
     updatePhysics();
     updateVfx();
 
+    volumetricElapsed += 1.0f / 60.0f;
+    renderer.setVolumetricWeather(volumetricDensity, volumetricWindX,
+        volumetricWindZ, volumetricElapsed, volumetricSteps);
     renderer.beginFrame();
 
     const float aspect =
@@ -2876,6 +2886,30 @@ Java_com_cinematic_engine_NativeBridge_addFacialKeyframes(JNIEnv*, jclass) {
         "Recorded facial controls at timeline frame "+
         std::to_string(transformTimeline.currentFrame()));
     return added ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getVolumetricWeather(JNIEnv* env,jclass) {
+    std::ostringstream out;
+    out << volumetricDensity << "|" << volumetricWindX << "|"
+        << volumetricWindZ << "|" << volumetricSteps;
+    return env->NewStringUTF(out.str().c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setVolumetricWeather(
+    JNIEnv*,jclass,jfloat density,jfloat windX,jfloat windZ,jint steps) {
+    if(!ready || !std::isfinite(density) || !std::isfinite(windX) ||
+       !std::isfinite(windZ) || density<0.0f || density>1.0f ||
+       windX < -3.0f || windX > 3.0f || windZ < -3.0f || windZ > 3.0f ||
+       steps<0 || steps>8) return JNI_FALSE;
+    volumetricDensity=density;
+    volumetricWindX=windX;
+    volumetricWindZ=windZ;
+    volumetricSteps=steps;
+    logMessage(cinematic::LogLevel::Info,"volumetric_weather",
+        "GPU volumetric weather updated");
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL

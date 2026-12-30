@@ -86,6 +86,9 @@ public:
                            float fogDensity, float saturation,
                            float contrast);
 
+    void setVolumetricWeather(float density, float windX, float windZ,
+                             float timeSeconds, int steps);
+
     void shutdown();
     const char* lastError() const { return error_.c_str(); }
 
@@ -121,6 +124,10 @@ private:
     GLint fogDensityLocation_ = -1;
     GLint saturationLocation_ = -1;
     GLint contrastLocation_ = -1;
+    GLint volumetricDensityLocation_ = -1;
+    GLint weatherWindLocation_ = -1;
+    GLint weatherTimeLocation_ = -1;
+    GLint volumetricStepsLocation_ = -1;
 
     std::string error_;
 };
