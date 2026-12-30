@@ -166,7 +166,7 @@ public final class MainActivity extends Activity {
                     "Rigged Character", "Procedural Terrain", "Scene Generator", "Procedural Mesh", "Generate Texture"};
                 break;
             case "VIEW":
-                items = new String[]{"Console", "Asset Browser", "Rig Editor", "Animation Clips", "Script Console"};
+                items = new String[]{"Console", "Asset Browser", "Rig Editor", "Facial Rig", "Animation Clips", "Script Console"};
                 break;
             default:
                 items = new String[]{"About CINEMATIC"};
@@ -205,7 +205,7 @@ public final class MainActivity extends Activity {
             } else if (menuName.equals("VIEW")) {
                 if (action.equals("Console")) showConsole();
                 else if (action.equals("Asset Browser")) showAssetBrowser();
-                else if (action.equals("Rig Editor")) showRigEditor();
+                else if (action.equals("Rig Editor")) showRigEditor();\n                else if (action.equals("Facial Rig")) showFacialRigEditor();
                 else if (action.equals("Animation Clips")) showRigAnimationClips();
                 else if (action.equals("Script Console")) showScriptConsole();
             } else {
@@ -855,7 +855,65 @@ public final class MainActivity extends Activity {
         refreshProperties();
     }
 
-    private void showRigAnimationClips() {
+private void showFacialRigEditor() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String encoded = NativeBridge.getFacialRigControls();
+            runOnUiThread(() -> {
+                if (encoded == null || encoded.isEmpty()) {
+                    Toast.makeText(this, "Create and select a rigged character first",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+                LinearLayout controls = new LinearLayout(this);
+                controls.setOrientation(LinearLayout.VERTICAL);
+                controls.setPadding(dp(14), dp(8), dp(14), dp(4));
+                for (String line : encoded.split("\n")) {
+                    String[] fields = line.split("\\|", 3);
+                    if (fields.length != 3) continue;
+                    final String name = fields[0];
+                    final float initial = Float.parseFloat(fields[1]);
+                    TextView heading = label(name.toUpperCase() + "  •  " +
+                        fields[2] + " KEYFRAMES", 10, MUTED);
+                    controls.addView(heading);
+                    SeekBar slider = new SeekBar(this);
+                    slider.setMax(100);
+                    slider.setProgress(Math.round(initial * 100));
+                    slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                        @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                            if (!fromUser || view == null) return;
+                            final float weight = progress / 100.0f;
+                            view.queueEvent(() -> NativeBridge.setFacialRigControl(name, weight));
+                        }
+                        @Override public void onStartTrackingTouch(SeekBar bar) {}
+                        @Override public void onStopTrackingTouch(SeekBar bar) {}
+                    });
+                    controls.addView(slider, new LinearLayout.LayoutParams(-1, dp(40)));
+                }
+                ScrollView scroll = new ScrollView(this);
+                scroll.addView(controls);
+                new AlertDialog.Builder(this)
+                    .setTitle("FACIAL RIG • BLENDSHAPE CONTROLS")
+                    .setMessage("Adjust expression weights, then record all four controls at the current timeline frame.")
+                    .setView(scroll)
+                    .setNegativeButton("CLOSE", null)
+                    .setNeutralButton("RECORD FACIAL KEYS", (dialog, which) -> {
+                        if (view == null) return;
+                        view.queueEvent(() -> {
+                            final boolean added = NativeBridge.addFacialKeyframes();
+                            runOnUiThread(() -> Toast.makeText(this,
+                                added ? "Facial keyframes recorded" :
+                                    "Could not record facial keyframes",
+                                Toast.LENGTH_LONG).show());
+                        });
+                    })
+                    .setPositiveButton("DONE", null)
+                    .show();
+            });
+        });
+    }
+
+        private void showRigAnimationClips() {
         if (view == null) return;
         view.queueEvent(() -> {
             final String encoded = NativeBridge.getRigAnimationClips();

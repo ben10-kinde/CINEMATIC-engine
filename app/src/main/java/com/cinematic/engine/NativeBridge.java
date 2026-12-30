@@ -27,7 +27,7 @@ final class NativeBridge {
     static native boolean importStlMesh(String name, byte[] contents);
     static native String exportSelectedObj();
     static native byte[] exportSelectedStl();
-    static native boolean createCharacter();
+    static native boolean createCharacter();\n    static native String getFacialRigControls();\n    static native boolean setFacialRigControl(String name, float value);\n    static native boolean addFacialKeyframes();
     static native boolean generateProceduralMesh(String prompt);
     static native byte[] generateProceduralTexture(String prompt);
     static native String getRigHierarchy();
