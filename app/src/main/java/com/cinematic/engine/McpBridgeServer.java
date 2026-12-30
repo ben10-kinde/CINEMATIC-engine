@@ -15,7 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Authenticated loopback MCP bridge. All edits require an explicit editor approval. */
@@ -163,7 +162,10 @@ final class McpBridgeServer implements AutoCloseable {
         JSONObject args = request.optJSONObject("arguments");
         if (args == null) return errorResponse("arguments_must_be_object");
         if (pending.size() >= 32) return errorResponse("approval_queue_full");
-        String id = UUID.randomUUID().toString().replace("-", "");
+        String id = request.optString("request_id");
+        if (id.length() < 16 || id.length() > 128 ||
+                !id.matches("[A-Za-z0-9_-]+") || pending.containsKey(id))
+            return errorResponse("invalid_or_duplicate_request_id");
         PendingAction action = new PendingAction(id, actionName, args);
         pending.put(id, action);
         mainHandler.post(() -> listener.onApprovalRequest(action));
@@ -178,7 +180,11 @@ final class McpBridgeServer implements AutoCloseable {
         JSONObject response = new JSONObject().put("protocol", PROTOCOL)
             .put("request_id", id).put("approval_state", action.state);
         if ("pending".equals(action.state)) return response.put("status", "pending");
-        if ("rejected".equals(action.state)) return response.put("status", "rejected");
+        if ("rejected".equals(action.state)) {
+            pending.remove(id);
+            return response.put("status", "rejected");
+        }
+        pending.remove(id);
         return response.put("status", "ok").put("result", action.result);
     }
 
