@@ -260,7 +260,9 @@ class MCPServer:
             return self._error(message.get("id"), -32600, "Invalid JSON-RPC request")
         method = message.get("method")
         request_id = message.get("id")
-        params = message.get("params") or {}
+        params = message.get("params", {})
+        if not isinstance(params, dict):
+            return self._error(request_id, -32602, "params must be an object")
         if method == "notifications/initialized":
             return None
         if method == "initialize":
@@ -294,7 +296,9 @@ class MCPServer:
             }]})
         if method == "tools/call":
             name = params.get("name")
-            args = params.get("arguments") or {}
+            if not isinstance(name, str) or not name:
+                return self._error(request_id, -32602, "tool name must be a non-empty string")
+            args = params.get("arguments", {})
             try:
                 if not isinstance(args, dict):
                     raise ProjectAccessError("arguments must be an object")
