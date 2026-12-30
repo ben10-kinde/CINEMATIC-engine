@@ -83,6 +83,8 @@ final class NodeGraphCanvas extends View {
         }
     }
 
+    void zoomBy(float factor) { zoom = Math.max(0.45f, Math.min(2.5f, zoom * factor)); invalidate(); }
+
     void setConnectInput(int input) {
         connectInput = Math.max(0, Math.min(1, input));
         connectMode = true;
