@@ -117,6 +117,30 @@ class EditorBridgeClient:
         snapshot["live_editor_state"] = True
         return snapshot
 
+    def action_status(self, request_id: str) -> dict[str, Any]:
+        if not isinstance(request_id, str) or not 16 <= len(request_id) <= 128:
+            raise EditorBridgeError("Invalid editor action request ID")
+        result = self._post({
+            "protocol": "cinematic-editor-bridge/1",
+            "method": "action.status",
+            "request_id": request_id,
+        })
+        if result.get("request_id") != request_id:
+            raise EditorBridgeError("Editor bridge request ID mismatch")
+        state = result.get("approval_state")
+        if state not in {"pending", "approved", "rejected"}:
+            raise EditorBridgeError("Editor returned an invalid approval state")
+        if state == "pending":
+            return {"status": "pending", "request_id": request_id,
+                    "message": "Waiting for approval in the CINEMATIC editor."}
+        if state == "rejected":
+            return {"status": "rejected", "request_id": request_id,
+                    "message": "The CINEMATIC editor user rejected this action."}
+        if result.get("status") != "ok":
+            raise EditorBridgeError("Approved editor action failed")
+        return {"status": "approved", "request_id": request_id,
+                "result": result.get("result", {})}
+
     def request_action(self, action: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if action not in ALLOWED_ACTIONS:
             raise EditorBridgeError("Action is not in the CINEMATIC MCP allow-list")
