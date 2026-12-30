@@ -74,6 +74,7 @@ static int viewWidth = 1;
 static int viewHeight = 1;
 static bool ready = false;
 static float volumetricDensity = 0.0f;
+static float directionalLightIntensity = 1.0f;
 static float volumetricWindX = 0.0f;
 static float volumetricWindZ = 0.0f;
 static float volumetricElapsed = 0.0f;
@@ -2276,15 +2277,32 @@ Java_com_cinematic_engine_NativeBridge_getPhysicsStatus(JNIEnv* env, jclass) {
     return env->NewStringUTF(statusText.c_str());
 }
 
-extern "C" JNIEXPORT void JNICALL
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_setLightingIntensity(
     JNIEnv*, jclass, jfloat intensity) {
-    if (!ready || !std::isfinite(intensity)) return;
-    const float direction[3] = {-0.4f, -0.8f, -0.5f};
-    const float color[3] = {1.0f, 0.92f, 0.80f};
-    const float ambient[3] = {0.22f, 0.24f, 0.30f};
-    renderer.setDirectionalLight(direction, color,
-        std::clamp(intensity, 0.0f, 3.0f), ambient);
+    if (!ready || !std::isfinite(intensity) || intensity < 0.0f || intensity > 3.0f)
+        return JNI_FALSE;
+    const float before = directionalLightIntensity;
+    const float after = intensity;
+    cinematic::EditorCommand command;
+    command.label = "Set directional light intensity";
+    command.redo = [after]() {
+        const float direction[3] = {-0.4f, -0.8f, -0.5f};
+        const float color[3] = {1.0f, 0.92f, 0.80f};
+        const float ambient[3] = {0.22f, 0.24f, 0.30f};
+        directionalLightIntensity = after;
+        renderer.setDirectionalLight(direction, color, after, ambient);
+        return true;
+    };
+    command.undo = [before]() {
+        const float direction[3] = {-0.4f, -0.8f, -0.5f};
+        const float color[3] = {1.0f, 0.92f, 0.80f};
+        const float ambient[3] = {0.22f, 0.24f, 0.30f};
+        directionalLightIntensity = before;
+        renderer.setDirectionalLight(direction, color, before, ambient);
+        return true;
+    };
+    return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
 }
 
 
@@ -2956,13 +2974,25 @@ Java_com_cinematic_engine_NativeBridge_setVolumetricWeather(
        !std::isfinite(windZ) || density<0.0f || density>1.0f ||
        windX < -3.0f || windX > 3.0f || windZ < -3.0f || windZ > 3.0f ||
        steps<0 || steps>8) return JNI_FALSE;
-    volumetricDensity=density;
-    volumetricWindX=windX;
-    volumetricWindZ=windZ;
-    volumetricSteps=steps;
-    logMessage(cinematic::LogLevel::Info,"volumetric_weather",
+    const float beforeDensity=volumetricDensity, beforeWindX=volumetricWindX,
+        beforeWindZ=volumetricWindZ;
+    const int beforeSteps=volumetricSteps;
+    cinematic::EditorCommand command;
+    command.label="Set volumetric weather";
+    command.redo=[density,windX,windZ,steps]() {
+        volumetricDensity=density; volumetricWindX=windX;
+        volumetricWindZ=windZ; volumetricSteps=steps;
+        return true;
+    };
+    command.undo=[beforeDensity,beforeWindX,beforeWindZ,beforeSteps]() {
+        volumetricDensity=beforeDensity; volumetricWindX=beforeWindX;
+        volumetricWindZ=beforeWindZ; volumetricSteps=beforeSteps;
+        return true;
+    };
+    const bool changed=sceneEditor.execute(std::move(command));
+    if(changed) logMessage(cinematic::LogLevel::Info,"volumetric_weather",
         "GPU volumetric weather updated");
-    return JNI_TRUE;
+    return changed ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -2997,20 +3027,31 @@ Java_com_cinematic_engine_NativeBridge_setVfxConfig(
         std::fabs(velocityZ) > 20.0f)
         return JNI_FALSE;
 
-    vfxConfig.emissionRate = emissionRate;
-    vfxConfig.particleLifetime = lifetime;
-    vfxConfig.particleSize = particleSize;
-    vfxConfig.gravity.y = gravityY;
-    vfxConfig.maximumParticles = static_cast<std::size_t>(maximumParticles);
-    vfxConfig.initialVelocity = {velocityX, velocityY, velocityZ};
-    if (vfxEnabled) {
-        vfxEmitter.setConfig(vfxConfig);
-        vfxEmitter.setEnabled(true);
-        updateVfx();
-    }
-    logMessage(cinematic::LogLevel::Info, "vfx",
+    const cinematic::ParticleEmitterConfig before = vfxConfig;
+    cinematic::ParticleEmitterConfig after = before;
+    after.emissionRate = emissionRate;
+    after.particleLifetime = lifetime;
+    after.particleSize = particleSize;
+    after.gravity.y = gravityY;
+    after.maximumParticles = static_cast<std::size_t>(maximumParticles);
+    after.initialVelocity = {velocityX, velocityY, velocityZ};
+    const auto applyConfig = [](const cinematic::ParticleEmitterConfig& config) {
+        vfxConfig = config;
+        if (vfxEnabled) {
+            vfxEmitter.setConfig(vfxConfig);
+            vfxEmitter.setEnabled(true);
+            updateVfx();
+        }
+        return true;
+    };
+    cinematic::EditorCommand command;
+    command.label = "Set particle emitter";
+    command.redo = [after, applyConfig]() { return applyConfig(after); };
+    command.undo = [before, applyConfig]() { return applyConfig(before); };
+    const bool changed = sceneEditor.execute(std::move(command));
+    if (changed) logMessage(cinematic::LogLevel::Info, "vfx",
         "Particle emitter settings updated");
-    return JNI_TRUE;
+    return changed ? JNI_TRUE : JNI_FALSE;
 }
 
 
