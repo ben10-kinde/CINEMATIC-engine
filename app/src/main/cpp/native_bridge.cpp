@@ -2295,6 +2295,11 @@ Java_com_cinematic_engine_NativeBridge_setLightingIntensity(
     renderer.setDirectionalLight(direction, color, mcpLightingIntensity, ambient);
 }
 
+extern "C" JNIEXPORT jfloat JNICALL
+Java_com_cinematic_engine_NativeBridge_getMcpLightingIntensity(JNIEnv*, jclass) {
+    return mcpLightingIntensity;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_setMcpLightingIntensity(
     JNIEnv*, jclass, jfloat intensity) {
