@@ -77,6 +77,7 @@ final class NativeBridge {
     static native void setLightingIntensity(float intensity);
     static native float getMcpLightingIntensity();
     static native boolean setMcpLightingIntensity(float intensity);
+    static native boolean setMcpVolumetricWeather(float density, float windX, float windZ, int steps);
     static native boolean setMcpVfxConfig(float emissionRate, float lifetime,
         float particleSize, float gravityY, int maximumParticles,
         float velocityX, float velocityY, float velocityZ);
