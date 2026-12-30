@@ -1441,6 +1441,15 @@ private void generateRigWalkCycle() {
             .setNegativeButton("CLOSE", null).show();
     }
 
+    private static boolean bounded(double value, double minimum, double maximum) {
+        return !Double.isNaN(value) && !Double.isInfinite(value) &&
+            value >= minimum && value <= maximum;
+    }
+
+    private static long newMcpProposalId() {
+        return (System.nanoTime() & 0x3fffffffffffffffL) | (1L << 62);
+    }
+
     private void stopMcpBridge() {
         if (mcpBridgeServer != null) mcpBridgeServer.close();
         mcpBridgeServer = null;
