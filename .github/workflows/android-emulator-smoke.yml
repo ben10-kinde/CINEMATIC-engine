@@ -28,8 +28,8 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.0.12077973" "emulator" "system-images;android-35;google_apis;x86_64"
-      - name: Build app and instrumentation test APK
-        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
       - name: Launch editor in Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -37,4 +37,14 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          script: |
+            adb wait-for-device
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -W -n com.cinematic.engine/.MainActivity
+            sleep 8
+            adb shell pidof com.cinematic.engine
+            adb shell dumpsys activity activities | grep -q 'com.cinematic.engine/.MainActivity'
+            if adb logcat -d -t 3000 | grep -E 'FATAL EXCEPTION|Fatal signal'; then
+              echo "Android runtime crash detected"
+              exit 1
+            fi

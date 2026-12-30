@@ -11,7 +11,6 @@ android {
         versionCode 200
         versionName '2.0.0'
         ndk { abiFilters 'armeabi-v7a', 'x86_64' }
-        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         externalNativeBuild {
             cmake { cppFlags '-std=c++20 -O2' }
         }
@@ -21,7 +20,3 @@ android {
     }
 }
 
-dependencies {
-    androidTestImplementation 'androidx.test:runner:1.6.2'
-    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
-}
