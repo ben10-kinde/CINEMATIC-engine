@@ -51,11 +51,17 @@ def validate_endpoint(endpoint: str) -> str:
     return f"http://{host}:{port}/mcp/bridge/v1"
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class EditorBridgeClient:
     def __init__(self, endpoint: str, token: str, timeout: float = 2.0):
         self.endpoint = validate_endpoint(endpoint)
-        if not isinstance(token, str) or len(token) < 32 or len(token) > 512:
-            raise EditorBridgeError("Bridge token must contain 32 to 512 characters")
+        if (not isinstance(token, str) or len(token) < 32 or len(token) > 512
+                or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in token)):
+            raise EditorBridgeError("Bridge token must be 32 to 512 URL-safe characters")
         if not isinstance(timeout, (int, float)) or not 0.1 <= timeout <= 10:
             raise EditorBridgeError("Bridge timeout must be between 0.1 and 10 seconds")
         self._token = token
@@ -79,7 +85,8 @@ class EditorBridgeClient:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self._timeout) as response:
+            opener = urllib.request.build_opener(_NoRedirect)
+            with opener.open(request, timeout=self._timeout) as response:
                 if response.status != 200:
                     raise EditorBridgeError("Editor bridge returned an unexpected status")
                 raw = response.read(MAX_RESPONSE_BYTES + 1)
