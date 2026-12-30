@@ -245,7 +245,7 @@ def tool_specs(bridge_enabled: bool = False, inspector_enabled: bool = True) -> 
         tools.extend([
             {"name": "editor_live_snapshot", "description": "Read the current live editor scene through the authenticated local editor bridge.", "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
             {"name": "editor_request_action", "description": "Request an allow-listed editor action. The editor must show an approval prompt; pending or rejected requests never execute.", "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": sorted(ALLOWED_ACTIONS)}, "arguments": {"type": "object"}}, "required": ["action", "arguments"], "additionalProperties": False}},
-            {"name": "editor_action_status", "description": "Check whether a previously requested editor action is still pending, approved, or rejected.", "inputSchema": {"type": "object", "properties": {"request_id": {"type": "string", "minLength": 16, "maxLength": 128}}, "required": ["request_id"], "additionalProperties": False}},
+            {"name": "editor_action_status", "description": "Check whether a previously requested editor action is pending, approved, rejected, or expired.", "inputSchema": {"type": "object", "properties": {"request_id": {"type": "string", "minLength": 16, "maxLength": 128}}, "required": ["request_id"], "additionalProperties": False}},
         ])
     return tools
 
