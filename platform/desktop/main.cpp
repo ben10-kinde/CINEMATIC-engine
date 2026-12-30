@@ -1,5 +1,7 @@
 #include <SDL.h>
 #include "cinematic/mesh.hpp"
+#include "cinematic/editor_mcp_session.hpp"
+#include <iostream>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -55,6 +57,20 @@ int main(int argc,char** argv) {
     if(!renderer) renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
     if(!renderer){SDL_DestroyWindow(window);SDL_Quit();return 3;}
     cinematic::Mesh mesh=activeMesh();
+    cinematic::Scene scene;
+    cinematic::SceneEditor sceneEditor;
+    cinematic::SceneHierarchy sceneHierarchy;
+    cinematic::SceneEditorBridge sceneBridge(scene, sceneEditor, sceneHierarchy);
+    cinematic::EntityId activeEntity = 0;
+    if (!sceneBridge.createSceneEntity(
+            "Cube", 0, cinematic::NodeKind::Mesh, activeEntity) ||
+        !sceneBridge.selectSceneEntity(activeEntity)) {
+        SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit();
+        return 4;
+    }
+    cinematic::EditorMcpSession mcpSession(scene, sceneEditor, sceneBridge);
+    mcpSession.markSaved();
+    bool mcpMutationPermission = false;
     float yaw=0.65f,pitch=0.35f,zoom=1.7f;
     bool running=true,dragging=false;
     int lastX=0,lastY=0;
@@ -79,6 +95,25 @@ int main(int argc,char** argv) {
                 if(event.key.keysym.sym==SDLK_2) mesh=cinematic::makeStylizedHumanoid("Hero");
                 if(event.key.keysym.sym==SDLK_PLUS||event.key.keysym.sym==SDLK_EQUALS) zoom=std::min(5.0f,zoom+0.15f);
                 if(event.key.keysym.sym==SDLK_MINUS) zoom=std::max(0.4f,zoom-0.15f);
+                if(event.key.keysym.sym==SDLK_F1) {
+                    const auto snapshot = mcpSession.inspect();
+                    std::cout << "CINEMATIC live scene revision=" << snapshot.revision
+                              << " saved_revision=" << snapshot.savedRevision
+                              << " dirty=" << (snapshot.dirty ? "true" : "false")
+                              << " entities=" << snapshot.nodes.size()
+                              << " can_undo=" << snapshot.canUndo
+                              << " can_redo=" << snapshot.canRedo << std::endl;
+                    for (const auto& node : snapshot.nodes)
+                        std::cout << "  entity " << node.id << " " << node.name
+                                  << " parent=" << node.parent << std::endl;
+                }
+                if(event.key.keysym.sym==SDLK_F2) {
+                    mcpMutationPermission = !mcpMutationPermission;
+                    mcpSession.setMutationPermission(mcpMutationPermission);
+                    std::cout << "CINEMATIC AI mutation permission: "
+                              << (mcpMutationPermission ? "ENABLED" : "DISABLED")
+                              << std::endl;
+                }
             }
         }
         int width=0,height=0;SDL_GetRendererOutputSize(renderer,&width,&height);

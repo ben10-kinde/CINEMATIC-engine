@@ -28,6 +28,7 @@ add_library(cinematic_android SHARED
     ${CINEMATIC_ROOT}/engine/src/editor_batch.cpp
     ${CINEMATIC_ROOT}/engine/src/editor_group_transform.cpp
     ${CINEMATIC_ROOT}/engine/src/editor_history.cpp
+    ${CINEMATIC_ROOT}/engine/src/editor_mcp_session.cpp
     ${CINEMATIC_ROOT}/engine/src/editor_selection.cpp
     ${CINEMATIC_ROOT}/engine/src/editor_session.cpp
     ${CINEMATIC_ROOT}/engine/src/geometry_system.cpp

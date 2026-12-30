@@ -228,3 +228,8 @@ It creates skeletal tracks for the 11-bone stylized humanoid rig, including
 opposed arm/leg swings, elbow bends and a small body bounce. The generated clip
 is selected in the existing timeline clip workflow; it remains a procedural
 starter animation rather than a learned motion-capture generator.
+
+
+## Secure MCP editor bridge
+
+The cross-platform MCP integration contract, session snapshot requirements, undoable operation flow, permission model, confirmation policy, and remaining implementation gaps are documented in [docs/MCP_EDITOR_BRIDGE.md](docs/MCP_EDITOR_BRIDGE.md). This document is a design contract; it does not imply that the MCP transport or editor bridge is already implemented.

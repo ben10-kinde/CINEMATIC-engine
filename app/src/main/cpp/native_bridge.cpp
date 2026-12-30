@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <limits>
 #include <cmath>
+#include <iomanip>
 #include <cstdlib>
 #include <string>
 #include <utility>
@@ -12,6 +13,7 @@
 #include "cinematic/scene_editor.hpp"
 #include "cinematic/scene_hierarchy.hpp"
 #include "cinematic/scene_editor_bridge.hpp"
+#include "cinematic/editor_mcp_session.hpp"
 #include "cinematic/asset.hpp"
 #include "cinematic/material.hpp"
 #include "cinematic/mesh.hpp"
@@ -48,6 +50,8 @@ static cinematic::SceneEditor sceneEditor;
 static cinematic::SceneHierarchy sceneHierarchy;
 static cinematic::SceneEditorBridge sceneEditorBridge(
     scene, sceneEditor, sceneHierarchy);
+static cinematic::EditorMcpSession mcpSession(
+    scene, sceneEditor, sceneEditorBridge);
 static cinematic::ScriptingSystem scriptingSystem;
 static bool scriptingInitialized = false;
 static bool initializeScriptConsole();
@@ -96,6 +100,7 @@ static std::vector<cinematic::EntityId> vfxEntities;
 static cinematic::MeshAssetId vfxMeshId = 0;
 static cinematic::MaterialId vfxMaterialId = 0;
 static bool vfxEnabled = false;
+static float mcpLightingIntensity = 1.2f;
 static cinematic::Diagnostics diagnostics{512};
 static cinematic::Skeleton activeRig;
 static cinematic::Mesh activeRigBindMesh;
@@ -541,6 +546,7 @@ static void updateVfx() {
 
 static bool createDefaultScene() {
     using namespace cinematic;
+    mcpSession.setMutationPermission(false);
 
     scene = Scene{};
     meshLibrary = MeshAssetLibrary{};
@@ -601,6 +607,7 @@ static bool createDefaultScene() {
         !sceneEditorBridge.selectSceneEntity(selectedEntity))
         return false;
 
+    mcpSession.markSaved();
     return true;
 }
 
@@ -2186,6 +2193,7 @@ Java_com_cinematic_engine_NativeBridge_saveProject(
         project.animations = rigAnimationClips;
     }
     const bool saved = rigReady && project.save(path);
+    if (saved) mcpSession.markSaved();
     env->ReleaseStringUTFChars(directory, path);
     logMessage(saved ? cinematic::LogLevel::Info : cinematic::LogLevel::Error,
         "project", saved ? "Project saved successfully" : "Project save failed");
@@ -2280,11 +2288,76 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_setLightingIntensity(
     JNIEnv*, jclass, jfloat intensity) {
     if (!ready || !std::isfinite(intensity)) return;
+    mcpLightingIntensity = std::clamp(intensity, 0.0f, 3.0f);
     const float direction[3] = {-0.4f, -0.8f, -0.5f};
     const float color[3] = {1.0f, 0.92f, 0.80f};
     const float ambient[3] = {0.22f, 0.24f, 0.30f};
-    renderer.setDirectionalLight(direction, color,
-        std::clamp(intensity, 0.0f, 3.0f), ambient);
+    renderer.setDirectionalLight(direction, color, mcpLightingIntensity, ambient);
+}
+
+extern "C" JNIEXPORT jfloat JNICALL
+Java_com_cinematic_engine_NativeBridge_getMcpLightingIntensity(JNIEnv*, jclass) {
+    return mcpLightingIntensity;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setMcpLightingIntensity(
+    JNIEnv*, jclass, jfloat intensity) {
+    if (!ready || !std::isfinite(intensity) || intensity < 0.0f || intensity > 3.0f)
+        return JNI_FALSE;
+    const float before = mcpLightingIntensity;
+    const float after = intensity;
+    auto apply = [](float value) {
+        mcpLightingIntensity = value;
+        const float direction[3] = {-0.4f, -0.8f, -0.5f};
+        const float color[3] = {1.0f, 0.92f, 0.80f};
+        const float ambient[3] = {0.22f, 0.24f, 0.30f};
+        renderer.setDirectionalLight(direction, color, value, ambient);
+        return true;
+    };
+    cinematic::EditorCommand command;
+    command.label = "AI: Set lighting intensity";
+    command.redo = [apply, after]() { return apply(after); };
+    command.undo = [apply, before]() { return apply(before); };
+    return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setMcpVfxConfig(
+    JNIEnv*, jclass, jfloat emissionRate, jfloat lifetime,
+    jfloat particleSize, jfloat gravityY, jint maximumParticles,
+    jfloat velocityX, jfloat velocityY, jfloat velocityZ) {
+    const float values[] = {emissionRate, lifetime, particleSize, gravityY,
+                            velocityX, velocityY, velocityZ};
+    for (float value : values) if (!std::isfinite(value)) return JNI_FALSE;
+    if (!ready || emissionRate < 0.0f || emissionRate > 240.0f ||
+        lifetime < 0.1f || lifetime > 10.0f || particleSize < 0.01f ||
+        particleSize > 1.0f || gravityY < -20.0f || gravityY > 20.0f ||
+        maximumParticles < 1 || maximumParticles > 256 ||
+        std::fabs(velocityX) > 20.0f || std::fabs(velocityY) > 20.0f ||
+        std::fabs(velocityZ) > 20.0f) return JNI_FALSE;
+    const cinematic::ParticleEmitterConfig before = vfxConfig;
+    cinematic::ParticleEmitterConfig after = before;
+    after.emissionRate = emissionRate;
+    after.particleLifetime = lifetime;
+    after.particleSize = particleSize;
+    after.gravity.y = gravityY;
+    after.maximumParticles = static_cast<std::size_t>(maximumParticles);
+    after.initialVelocity = {velocityX, velocityY, velocityZ};
+    auto apply = [](const cinematic::ParticleEmitterConfig& config) {
+        vfxConfig = config;
+        vfxEmitter.setConfig(vfxConfig);
+        if (vfxEnabled) {
+            vfxEmitter.setEnabled(true);
+            updateVfx();
+        }
+        return true;
+    };
+    cinematic::EditorCommand command;
+    command.label = "AI: Set VFX emitter";
+    command.redo = [apply, after]() { return apply(after); };
+    command.undo = [apply, before]() { return apply(before); };
+    return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
 }
 
 
@@ -2303,6 +2376,7 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
         return JNI_FALSE;
     }
 
+    mcpSession.setMutationPermission(false);
     resetPhysicsWorld();
     clearVfxEntities(false);
     vfxConfig = parsed.vfxEmitter;
@@ -2377,6 +2451,7 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
             }
         }
     }
+    mcpSession.markSaved();
     logMessage(cinematic::LogLevel::Info, "project", "Project loaded successfully");
     return JNI_TRUE;
 }
@@ -3014,6 +3089,35 @@ Java_com_cinematic_engine_NativeBridge_setVfxConfig(
 }
 
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setMcpVolumetricWeather(
+    JNIEnv*, jclass, jfloat density, jfloat windX, jfloat windZ, jint steps) {
+    if (!ready || !std::isfinite(density) || !std::isfinite(windX) ||
+        !std::isfinite(windZ) || density < 0.0f || density > 1.0f ||
+        windX < -3.0f || windX > 3.0f || windZ < -3.0f || windZ > 3.0f ||
+        steps < 0 || steps > 8) return JNI_FALSE;
+    const float beforeDensity = volumetricDensity;
+    const float beforeWindX = volumetricWindX;
+    const float beforeWindZ = volumetricWindZ;
+    const int beforeSteps = volumetricSteps;
+    auto apply = [](float d, float x, float z, int count) {
+        volumetricDensity = d;
+        volumetricWindX = x;
+        volumetricWindZ = z;
+        volumetricSteps = count;
+        return true;
+    };
+    cinematic::EditorCommand command;
+    command.label = "AI: Set volumetric weather";
+    command.redo = [apply, density, windX, windZ, steps]() {
+        return apply(density, windX, windZ, steps);
+    };
+    command.undo = [apply, beforeDensity, beforeWindX, beforeWindZ, beforeSteps]() {
+        return apply(beforeDensity, beforeWindX, beforeWindZ, beforeSteps);
+    };
+    return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_cinematic_engine_NativeBridge_runScriptCommand(
     JNIEnv* env, jclass, jstring source) {
@@ -3076,6 +3180,122 @@ Java_com_cinematic_engine_NativeBridge_runScriptCommand(
     return env->NewStringUTF(result.c_str());
 }
 
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getMcpSceneSnapshot(
+    JNIEnv* env, jclass) {
+    const auto snapshot = mcpSession.inspect();
+    std::ostringstream output;
+    output << "SESSION|" << snapshot.revision << "|"
+           << snapshot.savedRevision << "|" << (snapshot.dirty ? 1 : 0)
+           << "|" << (snapshot.canUndo ? 1 : 0)
+           << "|" << (snapshot.canRedo ? 1 : 0) << "\n";
+    for (const auto& node : snapshot.nodes) {
+        output << "ENTITY|" << node.id << "|" << node.parent << "|"
+               << static_cast<int>(node.kind) << "|" << std::quoted(node.name)
+               << "|" << node.transform.position.x << "|"
+               << node.transform.position.y << "|" << node.transform.position.z
+               << "|" << node.transform.rotationEuler.x << "|"
+               << node.transform.rotationEuler.y << "|"
+               << node.transform.rotationEuler.z << "|"
+               << node.transform.scale.x << "|" << node.transform.scale.y
+               << "|" << node.transform.scale.z << "|" << node.material
+               << "|" << node.meshAsset << "\n";
+    }
+    const std::string value = output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_cinematic_engine_NativeBridge_setMcpMutationPermission(
+    JNIEnv*, jclass, jboolean enabled) {
+    mcpSession.setMutationPermission(enabled == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_proposeMcpRename(
+    JNIEnv* env, jclass, jlong entityId, jstring nameText) {
+    if (entityId <= 0 ||
+        static_cast<std::uint64_t>(entityId) >
+            std::numeric_limits<cinematic::EntityId>::max() || !nameText)
+        return env->NewStringUTF("ERROR|invalid entity or name");
+    const char* raw = env->GetStringUTFChars(nameText, nullptr);
+    if (!raw) return env->NewStringUTF("ERROR|could not read name");
+    cinematic::McpSceneOperation operation;
+    operation.kind = cinematic::McpSceneOperationKind::Rename;
+    operation.entity = static_cast<cinematic::EntityId>(entityId);
+    operation.name = raw;
+    env->ReleaseStringUTFChars(nameText, raw);
+    cinematic::McpOperationProposal proposal;
+    if (!mcpSession.propose(operation, proposal))
+        return env->NewStringUTF("ERROR|rename proposal rejected");
+    std::ostringstream output;
+    output << proposal.proposalId << "|" << (proposal.destructive ? 1 : 0)
+           << "|" << proposal.summary;
+    return env->NewStringUTF(output.str().c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_proposeMcpTransform(
+    JNIEnv* env, jclass, jlong entityId,
+    jfloat px, jfloat py, jfloat pz,
+    jfloat rx, jfloat ry, jfloat rz,
+    jfloat sx, jfloat sy, jfloat sz) {
+    if (entityId <= 0 ||
+        static_cast<std::uint64_t>(entityId) >
+            std::numeric_limits<cinematic::EntityId>::max())
+        return env->NewStringUTF("ERROR|invalid entity");
+    cinematic::McpSceneOperation operation;
+    operation.kind = cinematic::McpSceneOperationKind::SetTransform;
+    operation.entity = static_cast<cinematic::EntityId>(entityId);
+    operation.transform.position = {px, py, pz};
+    operation.transform.rotationEuler = {rx, ry, rz};
+    operation.transform.scale = {sx, sy, sz};
+    cinematic::McpOperationProposal proposal;
+    if (!mcpSession.propose(operation, proposal))
+        return env->NewStringUTF("ERROR|transform proposal rejected");
+    std::ostringstream output;
+    output << proposal.proposalId << "|" << (proposal.destructive ? 1 : 0)
+           << "|" << proposal.summary;
+    return env->NewStringUTF(output.str().c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_proposeMcpDelete(
+    JNIEnv* env, jclass, jlong entityId) {
+    if (entityId <= 0 ||
+        static_cast<std::uint64_t>(entityId) >
+            std::numeric_limits<cinematic::EntityId>::max())
+        return env->NewStringUTF("ERROR|invalid entity");
+    cinematic::McpSceneOperation operation;
+    operation.kind = cinematic::McpSceneOperationKind::DeleteSubtree;
+    operation.entity = static_cast<cinematic::EntityId>(entityId);
+    cinematic::McpOperationProposal proposal;
+    if (!mcpSession.propose(operation, proposal))
+        return env->NewStringUTF("ERROR|delete proposal rejected");
+    std::ostringstream output;
+    output << proposal.proposalId << "|" << (proposal.destructive ? 1 : 0)
+           << "|" << proposal.summary << "|affected="
+           << proposal.affectedEntities.size();
+    return env->NewStringUTF(output.str().c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_applyMcpOperation(
+    JNIEnv* env, jclass, jlong proposalId,
+    jboolean confirmed, jboolean destructiveConfirmed) {
+    if (proposalId <= 0)
+        return env->NewStringUTF("ERROR|invalid proposal");
+    std::string result;
+    const bool applied = mcpSession.apply(
+        static_cast<std::uint64_t>(proposalId),
+        confirmed == JNI_TRUE,
+        destructiveConfirmed == JNI_TRUE,
+        result);
+    if (!applied)
+        return env->NewStringUTF("ERROR|permission, confirmation, revision or operation check failed");
+    return env->NewStringUTF(("OK|" + result).c_str());
+}
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_cinematic_engine_NativeBridge_previewAiPrompt(

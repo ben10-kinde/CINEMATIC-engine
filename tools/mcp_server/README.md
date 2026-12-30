@@ -47,3 +47,36 @@ Add a native editor bridge that exposes a narrow allow-list of undoable actions
 and read-only scene snapshots. The bridge should be hosted by the running
 desktop/Android editor, and the MCP server should connect to that authenticated
 local endpoint rather than attempting to parse or modify engine internals.
+
+
+## Live editor tools
+
+When `CINEMATIC_BRIDGE_TOKEN` is set, the server also creates an authenticated
+loopback bridge client (127.0.0.1:39741 by default). The MCP tool list includes:
+
+- `cinematic_get_session`: live session revision and dirty state.
+- `cinematic_inspect_live_scene`: live in-memory scene snapshot.
+- `cinematic_inspect_selection`: current editor selection.
+- `cinematic_get_history`: undo/redo state.
+- `cinematic_propose_operation`: ask the editor to validate a typed proposal.
+- `cinematic_apply_operation`: ask the editor to apply a previously approved proposal.
+
+The client authenticates with HMAC-SHA256 challenge response. Set a random
+32–4096 byte token in the environment shared with the native endpoint. Do not
+put it in command-line arguments, project files, APK resources or source
+control. The Android editor now provides this authenticated endpoint while its MCP Bridge is active. Set the copied pairing token in the MCP host process environment as `CINEMATIC_BRIDGE_TOKEN`. If the endpoint is stopped or unavailable, live tools return a safe disconnected error. Saved-scene inspection remains available independently.
+
+
+## Android pairing steps
+
+1. Open CINEMATIC on the Android device and choose **View → MCP Bridge**.
+2. Choose **Start Secure Bridge**, then copy the one-time token from the dialog.
+3. In a local Python 3.10+ MCP host on the same device, set the token without putting it in a project file:
+   ```sh
+   export CINEMATIC_BRIDGE_TOKEN='paste-the-copied-token'
+   python3 tools/mcp_server/server.py --project-root /absolute/path/to/project
+   ```
+4. Configure the MCP host to launch that command as a stdio server. The MCP host and Android app must run on the same device because the listener is loopback-only.
+5. Stop the bridge in CINEMATIC to revoke the token. Starting it again generates a new token.
+
+The Android editor presents an approval dialog for each mutation. The stdio adapter never treats an MCP tool call itself as user consent. If the app is closed, the bridge is stopped, or the editor does not approve, the operation fails closed.

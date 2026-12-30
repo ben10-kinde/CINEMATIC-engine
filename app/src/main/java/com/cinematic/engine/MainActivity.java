@@ -36,6 +36,14 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.Map;
+import java.util.HashMap;
+import java.security.SecureRandom;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import org.json.JSONException;
 import java.util.zip.ZipOutputStream;
 
 public final class MainActivity extends Activity {
@@ -79,6 +87,18 @@ public final class MainActivity extends Activity {
     private byte[] pendingStlExport = null;
     private byte[] pendingTextureExport = null;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private volatile McpBridgeServer mcpBridgeServer;
+    private final Map<Long, McpPendingProposal> mcpPending = new HashMap<>();
+    private final Object mcpApprovalLock = new Object();
+
+    private static final class McpPendingProposal {
+        final String summary; final boolean destructive; final JSONObject operation; final boolean nativeProposal;
+        final long createdAt = System.currentTimeMillis();
+        McpPendingProposal(String summary, boolean destructive, JSONObject operation, boolean nativeProposal) {
+            this.summary = summary; this.destructive = destructive;
+            this.operation = operation; this.nativeProposal = nativeProposal;
+        }
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -168,7 +188,7 @@ public final class MainActivity extends Activity {
                     "Rigged Character", "Procedural Terrain", "Scene Generator", "Procedural Mesh", "Generate Texture"};
                 break;
             case "VIEW":
-                items = new String[]{"Console", "Asset Browser", "Rig Editor", "Facial Rig", "Animation Clips", "Script Console"};
+                items = new String[]{"Console", "Asset Browser", "Rig Editor", "Facial Rig", "Animation Clips", "Script Console", "MCP Bridge"};
                 break;
             default:
                 items = new String[]{"About CINEMATIC"};
@@ -213,6 +233,7 @@ public final class MainActivity extends Activity {
                 else if (action.equals("Facial Rig")) showFacialRigEditor();
                 else if (action.equals("Animation Clips")) showRigAnimationClips();
                 else if (action.equals("Script Console")) showScriptConsole();
+                else if (action.equals("MCP Bridge")) showMcpBridgeDialog();
             } else {
                 new AlertDialog.Builder(this)
                     .setTitle("CINEMATIC ENGINE")
@@ -1360,6 +1381,337 @@ private void generateRigWalkCycle() {
                         .setPositiveButton("CLOSE", null).show();
                 });
             }).show();
+    }
+
+    private void showMcpBridgeDialog() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String snapshot = NativeBridge.getMcpSceneSnapshot();
+            runOnUiThread(() -> {
+                String state = mcpBridgeServer == null
+                    ? "Bridge stopped. Enable it to create a one-session pairing token."
+                    : "Authenticated loopback bridge running on 127.0.0.1:39741.";
+                new AlertDialog.Builder(this)
+                    .setTitle("LIVE MCP EDITOR SESSION")
+                    .setMessage(state + "\n\n" + (snapshot == null ? "Scene snapshot unavailable." : snapshot))
+                    .setPositiveButton(mcpBridgeServer == null ? "START SECURE BRIDGE" : "BRIDGE ACTIVE", (d, w) -> {
+                        if (mcpBridgeServer == null) startMcpBridge();
+                        else Toast.makeText(this, "Secure MCP bridge is active on 127.0.0.1:39741", Toast.LENGTH_LONG).show();
+                    })
+                    .setNegativeButton("STOP / READ ONLY", (d, w) -> stopMcpBridge())
+                    .setNeutralButton("CLOSE", null)
+                    .show();
+            });
+        });
+    }
+
+    private void startMcpBridge() {
+        if (mcpBridgeServer != null) return;
+        byte[] random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        StringBuilder encoded = new StringBuilder(random.length * 2);
+        for (byte b : random) encoded.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+        String token = encoded.toString();
+        try {
+            mcpBridgeServer = new McpBridgeServer(token.getBytes(java.nio.charset.StandardCharsets.UTF_8), this::handleMcpRequest);
+            mcpBridgeServer.start();
+            if (view != null) view.queueEvent(() -> NativeBridge.setMcpMutationPermission(true));
+            showMcpPairingToken(token);
+        } catch (Exception error) {
+            if (mcpBridgeServer != null) mcpBridgeServer.close();
+            mcpBridgeServer = null;
+            Toast.makeText(this, "Could not start secure MCP bridge: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        } finally {
+            java.util.Arrays.fill(random, (byte) 0);
+        }
+    }
+
+    private void showMcpPairingToken(String secret) {
+        if (mcpBridgeServer == null || secret == null) return;
+        new AlertDialog.Builder(this)
+            .setTitle("MCP BRIDGE PAIRING TOKEN")
+            .setMessage("Copy this token into the MCP host environment as CINEMATIC_BRIDGE_TOKEN. The endpoint is loopback-only at 127.0.0.1:39741. This token is shown once; stopping the bridge revokes it. Keep it private.\\n\\n" + secret)
+            .setPositiveButton("COPY TOKEN", (d, w) -> {
+                android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                        "CINEMATIC_BRIDGE_TOKEN", secret));
+                    Toast.makeText(this, "Pairing token copied", Toast.LENGTH_SHORT).show();
+                }
+            })
+            .setNegativeButton("CLOSE", null).show();
+    }
+
+    private static boolean bounded(double value, double minimum, double maximum) {
+        return !Double.isNaN(value) && !Double.isInfinite(value) &&
+            value >= minimum && value <= maximum;
+    }
+
+    private static long newMcpProposalId() {
+        return (System.nanoTime() & 0x3fffffffffffffffL) | (1L << 62);
+    }
+
+    private void stopMcpBridge() {
+        if (mcpBridgeServer != null) mcpBridgeServer.close();
+        mcpBridgeServer = null;
+        synchronized (mcpPending) { mcpPending.clear(); }
+        if (view != null) view.queueEvent(() -> NativeBridge.setMcpMutationPermission(false));
+        Toast.makeText(this, "MCP bridge stopped; editor is read-only to MCP.", Toast.LENGTH_SHORT).show();
+    }
+
+    private JSONObject handleMcpRequest(String method, JSONObject params) throws Exception {
+        if (mcpBridgeServer == null) throw new SecurityException("MCP bridge is stopped");
+        if ("session.inspect".equals(method) || "scene.inspect".equals(method) ||
+            "selection.inspect".equals(method) || "history.inspect".equals(method)) {
+            final String[] value = new String[1];
+            final String[] material = new String[1];
+            final String[] facial = new String[1];
+            final String[] clips = new String[1];
+            final String[] vfx = new String[1];
+            final String[] weather = new String[1];
+            final float[] lightIntensity = new float[1];
+            CountDownLatch latch = new CountDownLatch(1);
+            EngineView target = view;
+            if (target == null) throw new IllegalStateException("Editor viewport is unavailable");
+            target.queueEvent(() -> {
+                try {
+                    if ("selection.inspect".equals(method)) {
+                        value[0] = NativeBridge.getSelectedProperties();
+                        material[0] = NativeBridge.getSelectedMaterial();
+                        facial[0] = NativeBridge.getFacialRigControls();
+                        clips[0] = NativeBridge.getRigAnimationClips();
+                        vfx[0] = NativeBridge.getVfxConfig();
+                        weather[0] = NativeBridge.getVolumetricWeather();
+                        lightIntensity[0] = NativeBridge.getMcpLightingIntensity();
+                    } else value[0] = NativeBridge.getMcpSceneSnapshot();
+                } finally { latch.countDown(); }
+            });
+            if (!latch.await(5, TimeUnit.SECONDS)) throw new IOException("Editor thread timed out");
+            JSONObject result = new JSONObject();
+            result.put("format", "cinematic-live-snapshot-v1");
+            result.put("raw", value[0] == null ? "" : value[0]);
+            if ("selection.inspect".equals(method)) {
+                result.put("properties", value[0] == null ? "" : value[0]);
+                result.put("material", material[0] == null ? "" : material[0]);
+                result.put("facial_controls", facial[0] == null ? "" : facial[0]);
+                result.put("animation_clips", clips[0] == null ? "" : clips[0]);
+                result.put("vfx_config", vfx[0] == null ? "" : vfx[0]);
+                result.put("volumetric_weather", weather[0] == null ? "" : weather[0]);
+                result.put("lighting_intensity", lightIntensity[0]);
+            }
+            if ("history.inspect".equals(method)) {
+                String[] lines = (value[0] == null ? "" : value[0]).split("\\n");
+                if (lines.length > 0) {
+                    String[] session = lines[0].split("\\|");
+                    if (session.length >= 6) {
+                        result.put("can_undo", "1".equals(session[4]));
+                        result.put("can_redo", "1".equals(session[5]));
+                    }
+                }
+            }
+            return result;
+        }
+        if ("operation.propose".equals(method)) {
+            JSONObject operation = params.optJSONObject("operation");
+            if (operation == null) throw new IllegalArgumentException("operation object required");
+            String kind = operation.optString("kind", "");
+            long entity = operation.optLong("entity_id", 0);
+            final String[] response = new String[1];
+            CountDownLatch latch = new CountDownLatch(1);
+            EngineView target = view;
+            if (target == null) throw new IllegalStateException("Editor viewport is unavailable");
+            boolean nativeProposal = "rename".equals(kind) || "delete".equals(kind) || "transform".equals(kind);
+            final long[] proposalId = new long[1];
+            final boolean[] destructive = new boolean[1];
+            final String[] summary = new String[1];
+            target.queueEvent(() -> {
+                try {
+                    if ("rename".equals(kind)) response[0] = NativeBridge.proposeMcpRename(entity, operation.optString("name", ""));
+                    else if ("delete".equals(kind)) response[0] = NativeBridge.proposeMcpDelete(entity);
+                    else if ("transform".equals(kind)) {
+                        JSONArray p = operation.optJSONArray("position");
+                        JSONArray r = operation.optJSONArray("rotation");
+                        JSONArray s = operation.optJSONArray("scale");
+                        if (p == null || r == null || s == null || p.length()!=3 || r.length()!=3 || s.length()!=3)
+                            response[0] = "ERROR|transform requires 3-value position, rotation and scale arrays";
+                        else response[0] = NativeBridge.proposeMcpTransform(entity,
+                            (float)p.optDouble(0), (float)p.optDouble(1), (float)p.optDouble(2),
+                            (float)r.optDouble(0), (float)r.optDouble(1), (float)r.optDouble(2),
+                            (float)s.optDouble(0), (float)s.optDouble(1), (float)s.optDouble(2));
+                    } else if ("material".equals(kind)) {
+                        JSONArray color = operation.optJSONArray("base_color");
+                        double rough = operation.optDouble("roughness", -1);
+                        double metal = operation.optDouble("metallic", -1);
+                        if (entity <= 0 || color == null || color.length()!=3 ||
+                            !bounded(color.optDouble(0,-1),0,1) || !bounded(color.optDouble(1,-1),0,1) ||
+                            !bounded(color.optDouble(2,-1),0,1) || !bounded(rough,0,1) || !bounded(metal,0,1))
+                            response[0] = "ERROR|material requires entity_id, base_color[3], roughness and metallic in [0,1]";
+                        else { proposalId[0]=newMcpProposalId(); summary[0]="Set material on entity "+entity+" (RGB "+color.optDouble(0)+", "+color.optDouble(1)+", "+color.optDouble(2)+"; roughness "+rough+"; metallic "+metal+")"; }
+                    } else if ("lighting".equals(kind)) {
+                        double intensity=operation.optDouble("intensity",-1);
+                        if (!bounded(intensity,0,3)) response[0]="ERROR|lighting intensity must be in [0,3]";
+                        else { proposalId[0]=newMcpProposalId(); summary[0]="Set scene light intensity to "+intensity; }
+                    } else if ("animation".equals(kind)) {
+                        String channel=operation.optString("channel","");
+                        double value=operation.optDouble("value",-1);
+                        JSONArray rotation=operation.optJSONArray("rotation");
+                        if (entity<=0 || !("facial_control".equals(channel) || "bone_rotation".equals(channel)))
+                            response[0]="ERROR|animation requires a supported channel and entity_id";
+                        else if ("facial_control".equals(channel) &&
+                            (operation.optString("name","").isEmpty() || !bounded(value,0,1)))
+                            response[0]="ERROR|facial control requires a name and value in [0,1]";
+                        else if ("bone_rotation".equals(channel) &&
+                            (operation.optInt("bone_index",-1)<0 || rotation==null || rotation.length()!=3 ||
+                             !bounded(rotation.optDouble(0,999),-100,100) ||
+                             !bounded(rotation.optDouble(1,999),-100,100) ||
+                             !bounded(rotation.optDouble(2,999),-100,100)))
+                            response[0]="ERROR|bone rotation requires bone_index and three finite values in [-100,100]";
+                        else { proposalId[0]=newMcpProposalId(); summary[0]="Adjust "+channel+" on entity "+entity+("facial_control".equals(channel) ? " ("+operation.optString("name")+" = "+value+")" : " (bone "+operation.optInt("bone_index")+" rotation "+rotation.toString()+")"); }
+                    } else if ("vfx".equals(kind)) {
+                        JSONArray velocity=operation.optJSONArray("velocity");
+                        double rate=operation.optDouble("emission_rate",-1), life=operation.optDouble("lifetime",-1);
+                        double size=operation.optDouble("particle_size",-1), gravity=operation.optDouble("gravity_y",999);
+                        int maximum=operation.optInt("maximum_particles",-1);
+                        if (!bounded(rate,0,240) || !bounded(life,0.1,10) || !bounded(size,0.01,1) ||
+                            !bounded(gravity,-20,20) || maximum<1 || maximum>256 || velocity==null || velocity.length()!=3 ||
+                            !bounded(velocity.optDouble(0,999),-20,20) || !bounded(velocity.optDouble(1,999),-20,20) ||
+                            !bounded(velocity.optDouble(2,999),-20,20))
+                            response[0]="ERROR|invalid VFX emitter parameters or values outside supported limits";
+                        else { proposalId[0]=newMcpProposalId(); summary[0]="Update particle emitter: rate "+rate+", lifetime "+life+", size "+size+", gravity "+gravity+", max particles "+maximum+", velocity "+velocity.toString(); }
+                    } else if ("weather".equals(kind)) {
+                        double density=operation.optDouble("density",-1);
+                        double windX=operation.optDouble("wind_x",999);
+                        double windZ=operation.optDouble("wind_z",999);
+                        int steps=operation.optInt("steps",-1);
+                        if (!bounded(density,0,1) || !bounded(windX,-3,3) ||
+                            !bounded(windZ,-3,3) || steps<0 || steps>8)
+                            response[0]="ERROR|weather requires density [0,1], wind components [-3,3] and steps [0,8]";
+                        else { proposalId[0]=newMcpProposalId(); summary[0]="Set volumetric weather: density "+density+", wind "+windX+"/"+windZ+", steps "+steps; }
+                    } else response[0] = "ERROR|unsupported operation kind";
+                } finally { latch.countDown(); }
+            });
+            if (!latch.await(5, TimeUnit.SECONDS)) throw new IOException("Editor proposal timed out");
+            if (nativeProposal) {
+                if (response[0] == null || response[0].startsWith("ERROR|"))
+                    throw new IllegalArgumentException(response[0] == null ? "Proposal failed" : response[0]);
+                String[] parts = response[0].split("\\|", 3);
+                proposalId[0] = Long.parseLong(parts[0]);
+                destructive[0] = "1".equals(parts[1]);
+                summary[0] = parts.length > 2 ? parts[2] : "AI editor operation";
+            } else if (response[0] != null) {
+                throw new IllegalArgumentException(response[0]);
+            }
+            JSONObject stored = new JSONObject(operation.toString());
+            synchronized (mcpPending) {
+                long now = System.currentTimeMillis();
+                java.util.Iterator<Map.Entry<Long, McpPendingProposal>> iterator = mcpPending.entrySet().iterator();
+                while (iterator.hasNext()) if (now - iterator.next().getValue().createdAt > 120000) iterator.remove();
+                if (mcpPending.size() >= 128) throw new IllegalStateException("Too many pending MCP proposals");
+                mcpPending.put(proposalId[0], new McpPendingProposal(summary[0], destructive[0], stored, nativeProposal));
+            }
+            JSONObject result = new JSONObject();
+            result.put("proposal_id", proposalId[0]);
+            result.put("summary", summary[0]);
+            result.put("destructive", destructive[0]);
+            result.put("requires_editor_confirmation", true);
+            return result;
+        }
+        if ("operation.apply".equals(method)) {
+            long proposalId = params.optLong("proposal_id", 0);
+            McpPendingProposal pending;
+            synchronized (mcpPending) { pending = mcpPending.get(proposalId); }
+            if (pending == null || System.currentTimeMillis() - pending.createdAt > 120000) {
+                synchronized (mcpPending) { mcpPending.remove(proposalId); }
+                throw new IllegalArgumentException("Unknown or expired proposal");
+            }
+            final boolean[] approved = new boolean[1];
+            CountDownLatch approvalLatch = new CountDownLatch(1);
+            synchronized (mcpApprovalLock) {
+                runOnUiThread(() -> {
+                    AlertDialog.Builder approval = new AlertDialog.Builder(this)
+                        .setTitle("AI EDITOR CHANGE")
+                        .setMessage(pending.summary + "\n\nApply this change to the current scene?")
+                        .setNegativeButton("REJECT", (d, w) -> approvalLatch.countDown())
+                        .setPositiveButton("REVIEW / APPLY", (d, w) -> {
+                            if (pending.destructive) {
+                                new AlertDialog.Builder(this)
+                                    .setTitle("CONFIRM DESTRUCTIVE CHANGE")
+                                    .setMessage("This operation deletes scene content. Confirm only if the affected objects should be removed.")
+                                    .setNegativeButton("CANCEL", (x, y) -> approvalLatch.countDown())
+                                    .setPositiveButton("CONFIRM DELETE", (x, y) -> { approved[0] = true; approvalLatch.countDown(); })
+                                    .show();
+                            } else { approved[0] = true; approvalLatch.countDown(); }
+                        });
+                    approval.show();
+                });
+                if (!approvalLatch.await(60, TimeUnit.SECONDS)) throw new IOException("Editor approval timed out");
+                    if (!approved[0]) throw new SecurityException("Operation rejected by editor user");
+                }
+            if (mcpBridgeServer == null) throw new SecurityException("MCP bridge was stopped before apply");
+            final boolean[] applied = new boolean[1];
+            CountDownLatch applyLatch = new CountDownLatch(1);
+            EngineView target = view;
+            if (target == null) throw new IllegalStateException("Editor viewport is unavailable");
+            target.queueEvent(() -> {
+                try {
+                    if (mcpBridgeServer == null) return;
+                    if (pending.nativeProposal) {
+                        String result = NativeBridge.applyMcpOperation(proposalId, true, pending.destructive);
+                        applied[0] = result != null && result.startsWith("OK|");
+                    } else {
+                        JSONObject op = pending.operation;
+                        String kind = op.optString("kind", "");
+                        long entity = op.optLong("entity_id", 0);
+                        if ("material".equals(kind)) {
+                            JSONArray color = op.optJSONArray("base_color");
+                            applied[0] = NativeBridge.selectSceneEntity(entity) && color != null &&
+                                NativeBridge.setSelectedMaterial((float)color.optDouble(0),
+                                    (float)color.optDouble(1), (float)color.optDouble(2),
+                                    (float)op.optDouble("roughness"), (float)op.optDouble("metallic"));
+                        } else if ("lighting".equals(kind)) {
+                            applied[0] = NativeBridge.setMcpLightingIntensity((float)op.optDouble("intensity"));
+                        } else if ("animation".equals(kind)) {
+                            applied[0] = NativeBridge.selectSceneEntity(entity);
+                            if (applied[0] && "facial_control".equals(op.optString("channel")))
+                                applied[0] = NativeBridge.setFacialRigControl(op.optString("name"),
+                                    (float)op.optDouble("value"));
+                            else if (applied[0] && "bone_rotation".equals(op.optString("channel"))) {
+                                JSONArray rotation = op.optJSONArray("rotation");
+                                applied[0] = rotation != null && NativeBridge.setRigBoneRotation(
+                                    op.optInt("bone_index"), (float)rotation.optDouble(0),
+                                    (float)rotation.optDouble(1), (float)rotation.optDouble(2));
+                            } else applied[0] = false;
+                        } else if ("vfx".equals(kind)) {
+                            JSONArray velocity = op.optJSONArray("velocity");
+                            applied[0] = velocity != null && NativeBridge.setMcpVfxConfig(
+                                (float)op.optDouble("emission_rate"), (float)op.optDouble("lifetime"),
+                                (float)op.optDouble("particle_size"), (float)op.optDouble("gravity_y"),
+                                op.optInt("maximum_particles"), (float)velocity.optDouble(0),
+                                (float)velocity.optDouble(1), (float)velocity.optDouble(2));
+                        } else if ("weather".equals(kind)) {
+                            applied[0] = NativeBridge.setMcpVolumetricWeather(
+                                (float)op.optDouble("density"), (float)op.optDouble("wind_x"),
+                                (float)op.optDouble("wind_z"), op.optInt("steps"));
+                        }
+                    }
+                } finally { applyLatch.countDown(); }
+            });
+            if (!applyLatch.await(5, TimeUnit.SECONDS)) throw new IOException("Editor apply timed out");
+            synchronized (mcpPending) { mcpPending.remove(proposalId); }
+            if (!applied[0]) throw new IllegalStateException("Editor rejected operation; no change was confirmed");
+            JSONObject result = new JSONObject();
+            result.put("applied", true);
+            result.put("proposal_id", proposalId);
+            result.put("undo_available", true);
+            return result;
+        }
+        throw new IllegalArgumentException("Unsupported live editor method");
+    }
+
+    @Override protected void onDestroy() {
+        stopMcpBridge();
+        super.onDestroy();
     }
 
     private void showScriptConsole() {
