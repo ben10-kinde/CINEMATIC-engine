@@ -10,7 +10,8 @@ android {
         targetSdk 28
         versionCode 200
         versionName '2.0.0'
-        ndk { abiFilters 'armeabi-v7a', 'x86_64' }\n        testInstrumentationRunner 'android.test.InstrumentationTestRunner'
+        ndk { abiFilters 'armeabi-v7a', 'x86_64' }
+        testInstrumentationRunner 'android.test.InstrumentationTestRunner'
         externalNativeBuild {
             cmake { cppFlags '-std=c++20 -O2' }
         }
