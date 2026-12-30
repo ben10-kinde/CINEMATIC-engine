@@ -460,6 +460,67 @@ IKResult TwoBoneIK::solve(
     return result;
 }
 
+namespace {
+bool validPose(const AnimationPose& p) {
+    return validVec(p.position) && validVec(p.rotation) && validVec(p.scale);
+}
+Vec3 lerpVec(const Vec3& a,const Vec3& b,float w) {
+    return a*(1.0f-w)+b*w;
+}
+}
+bool PoseConstraintStack::add(const PoseConstraint& c) {
+    if (!validPose(c.target) || !validVec(c.minimum) || !validVec(c.maximum) ||
+        !finite(c.weight) || c.weight<0.0f || c.weight>1.0f ||
+        c.minimum.x>c.maximum.x || c.minimum.y>c.maximum.y ||
+        c.minimum.z>c.maximum.z) return false;
+    constraints_.push_back(c);
+    return true;
+}
+bool PoseConstraintStack::setEnabled(std::size_t index,bool enabled) {
+    if(index>=constraints_.size()) return false;
+    constraints_[index].enabled=enabled; return true;
+}
+bool PoseConstraintStack::remove(std::size_t index) {
+    if(index>=constraints_.size()) return false;
+    constraints_.erase(constraints_.begin()+static_cast<std::ptrdiff_t>(index));
+    return true;
+}
+bool PoseConstraintStack::evaluate(const AnimationPose& input,AnimationPose& output) const {
+    if(!validPose(input)) return false;
+    AnimationPose result=input;
+    for(const auto& c:constraints_) {
+        if(!c.enabled || c.weight<=0.0f) continue;
+        switch(c.type) {
+        case PoseConstraintType::CopyPosition:
+            result.position=lerpVec(result.position,c.target.position,c.weight); break;
+        case PoseConstraintType::CopyRotation:
+            result.rotation=lerpVec(result.rotation,c.target.rotation,c.weight); break;
+        case PoseConstraintType::CopyScale:
+            result.scale=lerpVec(result.scale,c.target.scale,c.weight); break;
+        case PoseConstraintType::LimitPosition: {
+            Vec3 v{std::clamp(result.position.x,c.minimum.x,c.maximum.x),
+                   std::clamp(result.position.y,c.minimum.y,c.maximum.y),
+                   std::clamp(result.position.z,c.minimum.z,c.maximum.z)};
+            result.position=lerpVec(result.position,v,c.weight); break;
+        }
+        case PoseConstraintType::LimitRotation: {
+            Vec3 v{std::clamp(result.rotation.x,c.minimum.x,c.maximum.x),
+                   std::clamp(result.rotation.y,c.minimum.y,c.maximum.y),
+                   std::clamp(result.rotation.z,c.minimum.z,c.maximum.z)};
+            result.rotation=lerpVec(result.rotation,v,c.weight); break;
+        }
+        case PoseConstraintType::LimitScale: {
+            Vec3 v{std::clamp(result.scale.x,c.minimum.x,c.maximum.x),
+                   std::clamp(result.scale.y,c.minimum.y,c.maximum.y),
+                   std::clamp(result.scale.z,c.minimum.z,c.maximum.z)};
+            result.scale=lerpVec(result.scale,v,c.weight); break;
+        }
+        }
+    }
+    if(!validPose(result)) return false;
+    output=result; return true;
+}
+
 bool FacialAnimationRig::addChannel(
     const std::string& name, float minimum, float maximum) {
     if (name.empty() || !finite(minimum) ||

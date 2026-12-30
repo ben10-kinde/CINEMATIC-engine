@@ -7,7 +7,7 @@ add_library(cinematic_engine STATIC engine/src/scene.cpp engine/src/camera.cpp e
     engine/src/physics.cpp
     engine/src/timeline.cpp
     engine/src/properties_inspector.cpp)
-target_sources(cinematic_engine PRIVATE engine/src/render_queue.cpp engine/src/scene_renderer.cpp
+target_sources(cinematic_engine PRIVATE engine/src/asset_formats.cpp engine/src/render_queue.cpp engine/src/scene_renderer.cpp
     engine/src/raycast.cpp
     engine/src/transform_gizmo.cpp)
 target_include_directories(cinematic_engine PUBLIC engine/include)
@@ -38,9 +38,12 @@ add_executable(cinematic_skinning_demo examples/skinning_demo.cpp)
 target_link_libraries(cinematic_skinning_demo PRIVATE cinematic_engine)
 
 # 0.10.0 editable mesh and character construction core
-target_sources(cinematic_engine PRIVATE engine/src/mesh.cpp)
+target_sources(cinematic_engine PRIVATE engine/src/mesh.cpp engine/src/facial_rig.cpp)
 add_executable(cinematic_mesh_demo examples/mesh_editor_demo.cpp)
 target_link_libraries(cinematic_mesh_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_facial_rig_demo examples/facial_rig_demo.cpp)
+target_link_libraries(cinematic_facial_rig_demo PRIVATE cinematic_engine)
 
 add_executable(cinematic_character_rig_demo examples/character_rig_demo.cpp)
 target_link_libraries(cinematic_character_rig_demo PRIVATE cinematic_engine cinematic_advanced_simulation)
@@ -657,6 +660,7 @@ if(BUILD_TESTING)
         cinematic_skinning_demo
         cinematic_mesh_demo
         cinematic_character_rig_demo
+        cinematic_facial_rig_demo
         cinematic_asset_scene_demo
         cinematic_asset_persistence_demo
         cinematic_identity_restore_demo
@@ -719,3 +723,24 @@ if(BUILD_TESTING)
         endif()
     endforeach()
 endif()
+
+# Bounded STL geometry and PPM texture interchange regression
+add_executable(cinematic_asset_formats_demo examples/asset_formats_demo.cpp)
+target_link_libraries(cinematic_asset_formats_demo PRIVATE cinematic_engine)
+
+# Ordered weighted animation pose constraints regression
+add_executable(cinematic_pose_constraint_stack_demo examples/pose_constraint_stack_demo.cpp)
+target_link_libraries(cinematic_pose_constraint_stack_demo PRIVATE cinematic_advanced_simulation)
+
+# Execute new subsystem regression demos under CTest, including Release builds.
+enable_testing()
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_asset_formats_demo PRIVATE -UNDEBUG)
+    target_compile_options(cinematic_pose_constraint_stack_demo PRIVATE -UNDEBUG)
+    target_compile_options(cinematic_facial_rig_demo PRIVATE -UNDEBUG)
+    target_compile_options(cinematic_node_graph_demo PRIVATE -UNDEBUG)
+endif()
+add_test(NAME asset_formats_roundtrip COMMAND cinematic_asset_formats_demo)
+add_test(NAME pose_constraint_stack COMMAND cinematic_pose_constraint_stack_demo)
+add_test(NAME facial_rig_authoring COMMAND cinematic_facial_rig_demo)
+add_test(NAME node_graph_authoring COMMAND cinematic_node_graph_demo)
