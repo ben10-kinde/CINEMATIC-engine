@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""CINEMATIC Engine MCP server (stdio transport, Python standard library only).
+"""CINEMATIC Engine MCP server with read-only inspection and optional bridge tools.
 
-This first integration exposes bounded, read-only project and asset inspection.
-Editor mutations are deliberately not exposed until the native editor bridge can
-validate and undo every requested operation.
+The bridge client is enabled only when an authenticated loopback editor endpoint
+is explicitly configured. Mutation requests remain pending until the editor's
+own approval interface authorizes them.
 """
 from __future__ import annotations
 
