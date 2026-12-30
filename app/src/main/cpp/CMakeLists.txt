@@ -12,6 +12,7 @@ add_library(cinematic_android SHARED
     ${CINEMATIC_ROOT}/platform/android/gles_renderer.cpp
     ${CINEMATIC_ROOT}/engine/src/advanced_simulation.cpp
     ${CINEMATIC_ROOT}/engine/src/ai_creation.cpp
+    ${CINEMATIC_ROOT}/engine/src/ai_engine.cpp
     ${CINEMATIC_ROOT}/engine/src/animation.cpp
     ${CINEMATIC_ROOT}/engine/src/facial_rig.cpp
     ${CINEMATIC_ROOT}/engine/src/asset.cpp

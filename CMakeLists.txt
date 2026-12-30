@@ -344,6 +344,16 @@ add_library(cinematic_ai_creation
     engine/src/ai_creation.cpp
 )
 
+# AI provider orchestration and validated editor action plans
+add_library(cinematic_ai_engine STATIC engine/src/ai_engine.cpp)
+target_include_directories(cinematic_ai_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include)
+target_compile_features(cinematic_ai_engine PUBLIC cxx_std_17)
+add_executable(cinematic_ai_engine_demo examples/ai_engine_demo.cpp)
+target_link_libraries(cinematic_ai_engine_demo PRIVATE cinematic_ai_engine)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_ai_engine_demo PRIVATE -UNDEBUG)
+endif()
+
 target_include_directories(cinematic_ai_creation
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
@@ -703,6 +713,7 @@ if(BUILD_TESTING)
         cinematic_camera_system_demo
         cinematic_asset_pipeline_demo
         cinematic_ai_creation_demo
+        cinematic_ai_engine_demo
         cinematic_audio_system_demo
         cinematic_input_system_demo
         cinematic_ui_system_demo

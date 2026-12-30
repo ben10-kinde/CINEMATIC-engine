@@ -664,7 +664,7 @@ public final class MainActivity extends Activity {
         LinearLayout nav = new LinearLayout(this);
         nav.setGravity(Gravity.CENTER_VERTICAL);
         nav.setBackgroundColor(0xFF0B111A);
-        String[] tabs = {"▣ VIEWPORT", "◷ TIMELINE", "›_ CONSOLE", "⬡ ASSET BROWSER", "⚙ PROJECT SETTINGS"};
+        String[] tabs = {"▣ VIEWPORT", "◷ TIMELINE", "›_ CONSOLE", "⬡ ASSET BROWSER", "✦ AI ASSISTANT", "⚙ PROJECT SETTINGS"};
         for (String tab : tabs) {
             Button b = toolButton(tab, tab.startsWith("▣"));
             b.setOnClickListener(v -> {
@@ -672,6 +672,8 @@ public final class MainActivity extends Activity {
                     showConsole();
                 } else if (tab.contains("ASSET")) {
                     showAssetBrowser();
+                } else if (tab.contains("AI ASSISTANT")) {
+                    showAiAssistant();
                 } else if (tab.contains("PROJECT")) {
                     showProjectSettings();
                 } else if (tab.contains("TIMELINE")) {
@@ -1159,6 +1161,56 @@ public final class MainActivity extends Activity {
                     .show();
             });
         });
+    }
+
+
+    private void showAiAssistant() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(8), dp(12), dp(4));
+        TextView intro = label(
+            "Offline AI assistant • Describe an editor action. Every change is previewed before it is applied.",
+            11, MUTED);
+        content.addView(intro);
+        EditText prompt = new EditText(this);
+        prompt.setTextColor(TEXT);
+        prompt.setHintTextColor(MUTED);
+        prompt.setHint("Try: create a cube, duplicate selected, delete selected, start particles, or help");
+        prompt.setMinLines(2);
+        prompt.setMaxLines(4);
+        prompt.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+            android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        content.addView(prompt, new LinearLayout.LayoutParams(-1, dp(76)));
+        new AlertDialog.Builder(this)
+            .setTitle("CINEMATIC AI CREATION")
+            .setView(content)
+            .setNegativeButton("CLOSE", null)
+            .setNeutralButton("PREVIEW", (dialog, which) -> {
+                final String request = prompt.getText().toString().trim();
+                if (request.isEmpty() || view == null) return;
+                view.queueEvent(() -> {
+                    final String preview = NativeBridge.previewAiPrompt(request);
+                    runOnUiThread(() -> new AlertDialog.Builder(this)
+                        .setTitle("AI ACTION PREVIEW")
+                        .setMessage(preview == null ? "No plan returned." : preview)
+                        .setNegativeButton("CANCEL", null)
+                        .setPositiveButton("APPLY", (confirm, choice) -> {
+                            if (view == null) return;
+                            view.queueEvent(() -> {
+                                final String result = NativeBridge.applyAiPrompt(request);
+                                refreshPropertiesOnGlThread();
+                                refreshStatusOnGlThread();
+                                runOnUiThread(() -> new AlertDialog.Builder(this)
+                                    .setTitle("AI RESULT")
+                                    .setMessage(result == null ? "No result returned." : result)
+                                    .setPositiveButton("CLOSE", null)
+                                    .show());
+                            });
+                        })
+                        .show());
+                });
+            })
+            .show();
     }
 
     private void showScriptConsole() {

@@ -29,6 +29,7 @@
 #include "cinematic/diagnostics.hpp"
 #include "cinematic/advanced_simulation.hpp"
 #include "cinematic/ai_creation.hpp"
+#include "cinematic/ai_engine.hpp"
 #include "cinematic/skinning.hpp"
 #include "cinematic/physics.hpp"
 
@@ -304,6 +305,16 @@ static bool initializeScriptConsole() {
             if (!args.empty()) return false;
             return addObject(cinematic::makeBox("Script Cube", {0, 0, 0}, {1, 1, 1}),
                              "Script Cube");
+        }) ||
+        !registerCommand("create_sphere", 10,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            return addObject(makeSphere("Script Sphere"), "Script Sphere");
+        }) ||
+        !registerCommand("create_plane", 10,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            return addObject(makePlane(), "Script Plane");
         }) ||
         !registerCommand("duplicate_selected", 10,
         [](cinematic::ScriptInstance&, const auto& args) {
@@ -2829,4 +2840,73 @@ Java_com_cinematic_engine_NativeBridge_runScriptCommand(
     const std::string result = output.str().empty()
         ? "No commands supplied" : output.str();
     return env->NewStringUTF(result.c_str());
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_previewAiPrompt(
+    JNIEnv* env, jclass, jstring promptText) {
+    if (!promptText)
+        return env->NewStringUTF("ERROR: enter an instruction");
+    const char* raw = env->GetStringUTFChars(promptText, nullptr);
+    if (!raw) return env->NewStringUTF("ERROR: could not read instruction");
+    const std::string request(raw);
+    env->ReleaseStringUTFChars(promptText, raw);
+
+    cinematic::ai::AIEngine engine;
+    cinematic::ai::Plan plan;
+    std::string error;
+    if (!engine.createPlan({request, cinematic::ai::ProviderKind::Local},
+                           plan, error))
+        return env->NewStringUTF(("AI could not prepare an action: " + error).c_str());
+
+    std::ostringstream preview;
+    preview << "PROVIDER: LOCAL OFFLINE\n"
+            << plan.explanation << "\n\nPROPOSED ACTIONS";
+    for (const auto& item : plan.actions)
+        preview << "\n• " << item.label;
+    preview << "\n\nNothing has changed yet. Choose APPLY to execute.";
+    return env->NewStringUTF(preview.str().c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_applyAiPrompt(
+    JNIEnv* env, jclass, jstring promptText) {
+    if (!ready || !scriptingInitialized || !promptText)
+        return env->NewStringUTF("ERROR: editor scripting runtime is unavailable");
+    const char* raw = env->GetStringUTFChars(promptText, nullptr);
+    if (!raw) return env->NewStringUTF("ERROR: could not read instruction");
+    const std::string request(raw);
+    env->ReleaseStringUTFChars(promptText, raw);
+
+    cinematic::ai::AIEngine engine;
+    cinematic::ai::Plan plan;
+    std::string error;
+    if (!engine.createPlan({request, cinematic::ai::ProviderKind::Local},
+                           plan, error))
+        return env->NewStringUTF(("ERROR: " + error).c_str());
+
+    std::ostringstream output;
+    for (const auto& item : plan.actions) {
+        if (item.kind == cinematic::ai::ActionKind::Help) {
+            output << plan.explanation;
+            continue;
+        }
+        if (item.script.empty()) {
+            output << "ERROR: action has no registered editor operation";
+            return env->NewStringUTF(output.str().c_str());
+        }
+        const bool ok = scriptingSystem.execute(
+            1, item.script, std::vector<cinematic::ScriptValue>{});
+        if (!ok) {
+            output << "ERROR: editor rejected action: " << item.label;
+            logMessage(cinematic::LogLevel::Warning, "ai",
+                "AI action rejected: " + item.label);
+            return env->NewStringUTF(output.str().c_str());
+        }
+        output << "Applied: " << item.label << "\n";
+        logMessage(cinematic::LogLevel::Info, "ai",
+            "AI applied editor action: " + item.label);
+    }
+    return env->NewStringUTF(output.str().c_str());
 }
