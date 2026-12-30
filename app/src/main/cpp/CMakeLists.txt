@@ -13,7 +13,8 @@ add_library(cinematic_android SHARED
     ${CINEMATIC_ROOT}/engine/src/advanced_simulation.cpp
     ${CINEMATIC_ROOT}/engine/src/ai_creation.cpp
     ${CINEMATIC_ROOT}/engine/src/ai_engine.cpp
-    ${CINEMATIC_ROOT}/engine/src/ai_generation.cpp\n    ${CINEMATIC_ROOT}/engine/src/procedural_generation.cpp
+    ${CINEMATIC_ROOT}/engine/src/ai_generation.cpp
+    ${CINEMATIC_ROOT}/engine/src/procedural_generation.cpp
     ${CINEMATIC_ROOT}/engine/src/animation.cpp
     ${CINEMATIC_ROOT}/engine/src/facial_rig.cpp
     ${CINEMATIC_ROOT}/engine/src/fluid_vfx.cpp
