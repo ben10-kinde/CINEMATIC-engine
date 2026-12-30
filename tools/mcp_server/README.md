@@ -66,11 +66,13 @@ The editor endpoint contract is:
 - `action.request` includes a unique request ID, an allow-listed action and
   validated arguments. The editor must display the request to the user and
   return `approval_state: pending`, `approved`, or `rejected`.
+- `action.status` lets the MCP client poll a pending request by its opaque ID;
+  only an editor-reported approved result is returned as successful.
 - The editor, not the MCP caller, is authoritative for approval. An action may
   execute only after explicit user approval in the editor and must be committed
   through the editor's undoable command/transaction system.
 
-The client currently defines and tests this authenticated protocol boundary.
+To enable the client, launch the stdio server with `--editor-bridge-url http://127.0.0.1:8765` and set `CINEMATIC_EDITOR_BRIDGE_TOKEN` in the process environment. The token is never passed as a command-line argument. The client currently defines and tests this authenticated protocol boundary.
 It is not yet a running Android/desktop endpoint: live snapshots and approved
 mutations remain unavailable until the native editor hosts this endpoint and
 the approval panel is wired to it. The stdio MCP server therefore remains
