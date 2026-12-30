@@ -1595,7 +1595,8 @@ private void generateRigWalkCycle() {
             JSONObject stored = new JSONObject(operation.toString());
             synchronized (mcpPending) {
                 long now = System.currentTimeMillis();
-                mcpPending.entrySet().removeIf(entry -> now - entry.getValue().createdAt > 120000);
+                java.util.Iterator<Map.Entry<Long, McpPendingProposal>> iterator = mcpPending.entrySet().iterator();
+                while (iterator.hasNext()) if (now - iterator.next().getValue().createdAt > 120000) iterator.remove();
                 if (mcpPending.size() >= 128) throw new IllegalStateException("Too many pending MCP proposals");
                 mcpPending.put(proposalId[0], new McpPendingProposal(summary[0], destructive[0], stored, nativeProposal));
             }
