@@ -676,7 +676,7 @@ public final class MainActivity extends Activity {
             NativeBridge.nodeGraphLoadState(saved);
             graph.refresh();
         }
-        String[] names = {"VALUE", "ADD", "MULT", "OUTPUT", "CONNECT A", "CONNECT B", "DELETE", "SAVE", "CLOSE"};
+        String[] names = {"VALUE", "ADD", "MULT", "OUTPUT", "CONNECT A", "CONNECT B", "ZOOM +", "ZOOM -", "DELETE", "SAVE", "CLOSE"};
         for (String name : names) {
             Button button = toolButton(name, name.equals("SAVE"));
             button.setTextSize(8);
@@ -688,6 +688,8 @@ public final class MainActivity extends Activity {
                     case "OUTPUT": graph.addNode(3); break;
                     case "CONNECT A": graph.setConnectInput(0); break;
                     case "CONNECT B": graph.setConnectInput(1); break;
+                    case "ZOOM +": graph.zoomBy(1.2f); break;
+                    case "ZOOM -": graph.zoomBy(0.8333333f); break;
                     case "DELETE": graph.deleteSelected(); break;
                     case "SAVE":
                         String state = NativeBridge.nodeGraphSaveState();
