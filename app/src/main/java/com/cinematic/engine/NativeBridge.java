@@ -64,6 +64,8 @@ final class NativeBridge {
     static native boolean toggleVfx();
     static native void burstVfx();
     static native String getVfxConfig();
+    static native String getVolumetricWeather();
+    static native boolean setVolumetricWeather(float density, float windX, float windZ, int steps);
     static native boolean setVfxConfig(float emissionRate, float lifetime,
         float particleSize, float gravityY, int maximumParticles,
         float velocityX, float velocityY, float velocityZ);

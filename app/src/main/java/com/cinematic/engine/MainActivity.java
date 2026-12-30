@@ -545,6 +545,9 @@ public final class MainActivity extends Activity {
         Button vfxSettings = actionButton("VFX SETTINGS", false);
         vfxSettings.setOnClickListener(v -> showVfxSettings());
         panel.addView(vfxSettings);
+        Button volumetricSettings = actionButton("VOLUMETRIC WEATHER", false);
+        volumetricSettings.setOnClickListener(v -> showVolumetricWeatherSettings());
+        panel.addView(volumetricSettings);
         panel.addView(section("PROJECT"));
         Button saveProject = actionButton("SAVE PROJECT", true);
         saveProject.setOnClickListener(v -> saveProject());
@@ -1412,7 +1415,61 @@ private void showFacialRigEditor() {
         });
     }
 
-    private void showVfxSettings() {
+private void showVolumetricWeatherSettings() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String encoded = NativeBridge.getVolumetricWeather();
+            runOnUiThread(() -> {
+                String[] values = encoded == null ? new String[0] : encoded.split("\\|", -1);
+                if (values.length != 4) return;
+                String[] labels = {"DENSITY (0–1)", "WIND X (-3–3)",
+                    "WIND Z (-3–3)", "RAYMARCH STEPS (0–8)"};
+                EditText[] fields = new EditText[4];
+                LinearLayout content = new LinearLayout(this);
+                content.setOrientation(LinearLayout.VERTICAL);
+                content.setPadding(dp(14), dp(8), dp(14), dp(4));
+                for (int i=0;i<4;i++) {
+                    content.addView(label(labels[i],10,MUTED));
+                    EditText field = new EditText(this);
+                    field.setSingleLine(true);
+                    field.setTextColor(TEXT);
+                    field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+                        android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL |
+                        android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+                    field.setText(values[i]);
+                    fields[i]=field;
+                    content.addView(field,new LinearLayout.LayoutParams(-1,dp(40)));
+                }
+                new AlertDialog.Builder(this)
+                    .setTitle("GPU VOLUMETRIC WEATHER")
+                    .setMessage("Mobile raymarching is capped at 8 steps. Density 0 disables the pass.")
+                    .setView(content)
+                    .setNegativeButton("CANCEL",null)
+                    .setPositiveButton("APPLY",(dialog,which)->{
+                        try {
+                            final float density=Float.parseFloat(fields[0].getText().toString().trim());
+                            final float windX=Float.parseFloat(fields[1].getText().toString().trim());
+                            final float windZ=Float.parseFloat(fields[2].getText().toString().trim());
+                            final int steps=Integer.parseInt(fields[3].getText().toString().trim());
+                            if(view==null) return;
+                            view.queueEvent(()->{
+                                final boolean ok=NativeBridge.setVolumetricWeather(
+                                    density,windX,windZ,steps);
+                                runOnUiThread(()->Toast.makeText(this,
+                                    ok?"GPU volumetric weather applied":
+                                       "Values outside supported limits",
+                                    Toast.LENGTH_LONG).show());
+                            });
+                        } catch(NumberFormatException error) {
+                            Toast.makeText(this,"Enter valid numeric values",
+                                Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+            });
+        });
+    }
+
+        private void showVfxSettings() {
         if (view == null) return;
         view.queueEvent(() -> {
             final String encoded = NativeBridge.getVfxConfig();
