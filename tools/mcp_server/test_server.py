@@ -86,6 +86,40 @@ class ProjectInspectorTests(unittest.TestCase):
         with self.assertRaises(module.ProjectAccessError):
             self.inspector.scene_snapshot()
 
+    def test_non_object_params_are_rejected(self):
+        for params in (None, [], "invalid", 7):
+            with self.subTest(params=params):
+                response = module.MCPServer(self.inspector).dispatch({
+                    "jsonrpc": "2.0", "id": 10, "method": "tools/call",
+                    "params": params
+                })
+                self.assertEqual(response["error"]["code"], -32602)
+
+    def test_explicit_non_object_arguments_are_rejected(self):
+        for arguments in (None, [], "invalid", 7):
+            with self.subTest(arguments=arguments):
+                response = module.MCPServer(self.inspector).dispatch({
+                    "jsonrpc": "2.0", "id": 11, "method": "tools/call",
+                    "params": {"name": "project_inspect", "arguments": arguments}
+                })
+                self.assertTrue(response["result"]["isError"])
+                self.assertIn("arguments must be an object",
+                              response["result"]["content"][0]["text"])
+
+    def test_missing_arguments_defaults_to_empty_object(self):
+        response = module.MCPServer(self.inspector).dispatch({
+            "jsonrpc": "2.0", "id": 12, "method": "tools/call",
+            "params": {"name": "project_inspect"}
+        })
+        self.assertFalse(response["result"]["isError"])
+
+    def test_non_string_tool_name_is_rejected(self):
+        response = module.MCPServer(self.inspector).dispatch({
+            "jsonrpc": "2.0", "id": 13, "method": "tools/call",
+            "params": {"name": ["project_inspect"], "arguments": {}}
+        })
+        self.assertEqual(response["error"]["code"], -32602)
+
     def test_unknown_tool_is_rejected(self):
         response = module.MCPServer(self.inspector).dispatch({
             "jsonrpc": "2.0", "id": 3, "method": "tools/call",
