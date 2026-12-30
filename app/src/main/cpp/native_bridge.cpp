@@ -810,8 +810,9 @@ Java_com_cinematic_engine_NativeBridge_init(JNIEnv*, jclass) {
     const float emission[3] = {0, 0, 0};
 
     renderer.setMaterial(baseColor, 0.55f, 0.05f, emission, 0);
+    directionalLightIntensity = 1.2f;
     renderer.setDirectionalLight(
-        lightDirection, lightColor, 1.2f, ambient);
+        lightDirection, lightColor, directionalLightIntensity, ambient);
     renderer.setPainterlyStyle(
         5.0f, 0.35f, 0.18f, fogColor,
         0.015f, 1.08f, 1.10f);
