@@ -1472,6 +1472,7 @@ private void generateRigWalkCycle() {
             final String[] clips = new String[1];
             final String[] vfx = new String[1];
             final String[] weather = new String[1];
+            final float[] lightIntensity = new float[1];
             CountDownLatch latch = new CountDownLatch(1);
             EngineView target = view;
             if (target == null) throw new IllegalStateException("Editor viewport is unavailable");
@@ -1484,6 +1485,7 @@ private void generateRigWalkCycle() {
                         clips[0] = NativeBridge.getRigAnimationClips();
                         vfx[0] = NativeBridge.getVfxConfig();
                         weather[0] = NativeBridge.getVolumetricWeather();
+                        lightIntensity[0] = NativeBridge.getMcpLightingIntensity();
                     } else value[0] = NativeBridge.getMcpSceneSnapshot();
                 } finally { latch.countDown(); }
             });
@@ -1498,6 +1500,7 @@ private void generateRigWalkCycle() {
                 result.put("animation_clips", clips[0] == null ? "" : clips[0]);
                 result.put("vfx_config", vfx[0] == null ? "" : vfx[0]);
                 result.put("volumetric_weather", weather[0] == null ? "" : weather[0]);
+                result.put("lighting_intensity", lightIntensity[0]);
             }
             if ("history.inspect".equals(method)) {
                 String[] lines = (value[0] == null ? "" : value[0]).split("\\n");
