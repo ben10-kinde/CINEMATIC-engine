@@ -1169,32 +1169,56 @@ public final class MainActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(8), dp(12), dp(4));
         TextView intro = label(
-            "Offline AI assistant • Describe an editor action. Every change is previewed before it is applied.",
+            "Local editor actions work offline. Cloud planning uses an HTTPS OpenAI-compatible endpoint; your key is used only for this request.",
             11, MUTED);
         content.addView(intro);
         EditText prompt = new EditText(this);
         prompt.setTextColor(TEXT);
         prompt.setHintTextColor(MUTED);
-        prompt.setHint("Try: create a cube, duplicate selected, delete selected, start particles, or help");
+        prompt.setHint("Describe a scene or editor action");
         prompt.setMinLines(2);
         prompt.setMaxLines(4);
         prompt.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
             android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        content.addView(prompt, new LinearLayout.LayoutParams(-1, dp(76)));
-        new AlertDialog.Builder(this)
+        content.addView(prompt, new LinearLayout.LayoutParams(-1, dp(72)));
+
+        EditText endpoint = new EditText(this);
+        endpoint.setText("https://api.openai.com/v1/chat/completions");
+        endpoint.setTextColor(TEXT);
+        endpoint.setTextSize(12);
+        endpoint.setHint("Cloud HTTPS chat-completions endpoint");
+        content.addView(endpoint);
+        EditText model = new EditText(this);
+        model.setTextColor(TEXT);
+        model.setTextSize(12);
+        model.setHint("Cloud model identifier");
+        content.addView(model);
+        EditText apiKey = new EditText(this);
+        apiKey.setTextColor(TEXT);
+        apiKey.setTextSize(12);
+        apiKey.setHint("Cloud API key (not saved)");
+        apiKey.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        content.addView(apiKey);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle("CINEMATIC AI CREATION")
             .setView(content)
             .setNegativeButton("CLOSE", null)
-            .setNeutralButton("PREVIEW", (dialog, which) -> {
+            .setNeutralButton("LOCAL PREVIEW", null)
+            .setPositiveButton("CLOUD PREVIEW", null)
+            .create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                 final String request = prompt.getText().toString().trim();
                 if (request.isEmpty() || view == null) return;
                 view.queueEvent(() -> {
                     final String preview = NativeBridge.previewAiPrompt(request);
                     runOnUiThread(() -> new AlertDialog.Builder(this)
-                        .setTitle("AI ACTION PREVIEW")
+                        .setTitle("LOCAL AI PREVIEW")
                         .setMessage(preview == null ? "No plan returned." : preview)
                         .setNegativeButton("CANCEL", null)
-                        .setPositiveButton("APPLY", (confirm, choice) -> {
+                        .setPositiveButton("APPLY", (d, w) -> {
                             if (view == null) return;
                             view.queueEvent(() -> {
                                 final String result = NativeBridge.applyAiPrompt(request);
@@ -1203,14 +1227,59 @@ public final class MainActivity extends Activity {
                                 runOnUiThread(() -> new AlertDialog.Builder(this)
                                     .setTitle("AI RESULT")
                                     .setMessage(result == null ? "No result returned." : result)
-                                    .setPositiveButton("CLOSE", null)
-                                    .show());
+                                    .setPositiveButton("CLOSE", null).show());
                             });
-                        })
-                        .show());
+                        }).show());
                 });
-            })
-            .show();
+            });
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                final String request = prompt.getText().toString().trim();
+                final String url = endpoint.getText().toString().trim();
+                final String modelName = model.getText().toString().trim();
+                final String secret = apiKey.getText().toString();
+                if (request.isEmpty()) {
+                    Toast.makeText(this, "Enter an instruction first.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                new Thread(() -> {
+                    try {
+                        final AiCloudClient.Plan plan = AiCloudClient.createPlan(
+                            url, modelName, secret, request);
+                        runOnUiThread(() -> new AlertDialog.Builder(this)
+                            .setTitle("CLOUD AI ACTION PREVIEW")
+                            .setMessage(plan.explanation + "\n\n" +
+                                android.text.TextUtils.join("\n", plan.commands) +
+                                "\n\nOnly allow-listed commands can be applied.")
+                            .setNegativeButton("CANCEL", null)
+                            .setPositiveButton("APPLY", (d, w) -> {
+                                if (view == null) return;
+                                view.queueEvent(() -> {
+                                    final String result = NativeBridge.runScriptCommand(
+                                        android.text.TextUtils.join("\n", plan.commands));
+                                    refreshPropertiesOnGlThread();
+                                    refreshStatusOnGlThread();
+                                    runOnUiThread(() -> new AlertDialog.Builder(this)
+                                        .setTitle("CLOUD AI RESULT")
+                                        .setMessage(result == null ? "No result returned." : result)
+                                        .setPositiveButton("CLOSE", null).show());
+                                });
+                            }).show());
+                    } catch (Exception error) {
+                        runOnUiThread(() -> new AlertDialog.Builder(this)
+                            .setTitle("CLOUD AI ERROR")
+                            .setMessage(error.getMessage() == null ? "Cloud request failed." : error.getMessage())
+                            .setPositiveButton("CLOSE", null).show());
+                    } finally {
+                        runOnUiThread(() -> {
+                            if (dialog.isShowing())
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                        });
+                    }
+                }, "cinematic-ai-cloud").start();
+            });
+        });
+        dialog.show();
     }
 
     private void showScriptConsole() {
