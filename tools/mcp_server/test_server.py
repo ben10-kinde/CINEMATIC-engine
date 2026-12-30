@@ -111,6 +111,18 @@ class ProjectInspectorTests(unittest.TestCase):
         self.assertFalse(response["result"]["isError"])
         self.assertEqual(bridge.calls, [("session.inspect", None)])
 
+    def test_bridge_connection_failure_is_returned_as_tool_error(self):
+        class BrokenBridge:
+            def request(self, method, params=None):
+                raise module.BridgeError("Editor endpoint is unavailable")
+        server = module.MCPServer(self.inspector, BrokenBridge())
+        response = server.dispatch({
+            "jsonrpc": "2.0", "id": 22, "method": "tools/call",
+            "params": {"name": "cinematic_get_session", "arguments": {}}
+        })
+        self.assertTrue(response["result"]["isError"])
+        self.assertIn("unavailable", response["result"]["content"][0]["text"])
+
     def test_unknown_tool_is_rejected(self):
         response = module.MCPServer(self.inspector).dispatch({
             "jsonrpc": "2.0", "id": 3, "method": "tools/call",
