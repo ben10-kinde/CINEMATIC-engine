@@ -97,10 +97,23 @@ final class McpBridgeServer implements AutoCloseable {
         acceptThread.start();
     }
 
+    boolean beginExecution(String requestId) {
+        PendingAction action = pending.get(requestId);
+        if (action == null || !"pending".equals(action.state)) return false;
+        if (isExpired(action)) {
+            action.state = "expired";
+            return false;
+        }
+        action.state = "executing";
+        return true;
+    }
+
     void resolve(String requestId, boolean approved, JSONObject result) {
         PendingAction action = pending.get(requestId);
-        if (action == null || !"pending".equals(action.state)) return;
-        if (isExpired(action)) {
+        if (action == null) return;
+        if (approved && !"executing".equals(action.state)) return;
+        if (!approved && !"pending".equals(action.state)) return;
+        if (isExpired(action) && !"executing".equals(action.state)) {
             action.state = "expired";
             return;
         }
@@ -299,6 +312,8 @@ final class McpBridgeServer implements AutoCloseable {
         PendingAction action = pending.get(id);
         if (action == null) return errorResponse("request_not_found");
         if ("pending".equals(action.state) && isExpired(action)) action.state = "expired";
+        if ("executing".equals(action.state)) return new JSONObject().put("protocol", PROTOCOL)
+            .put("request_id", id).put("approval_state", "pending").put("status", "pending");
         JSONObject response = new JSONObject().put("protocol", PROTOCOL)
             .put("request_id", id).put("approval_state", action.state);
         if ("pending".equals(action.state)) return response.put("status", "pending");
