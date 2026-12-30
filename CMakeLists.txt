@@ -182,7 +182,10 @@ target_link_libraries(cinematic_scene_hierarchy_demo
 
 
 target_sources(cinematic_engine PRIVATE engine/src/scene_editor.cpp)
-target_sources(cinematic_engine PRIVATE engine/src/editor_session.cpp)
+target_sources(cinematic_engine PRIVATE engine/src/editor_session.cpp engine/src/editor_mcp_session.cpp)
+
+add_executable(cinematic_editor_mcp_session_demo examples/editor_mcp_session_demo.cpp)
+target_link_libraries(cinematic_editor_mcp_session_demo PRIVATE cinematic_engine)
 
 add_executable(cinematic_scene_editor_demo examples/scene_editor_demo.cpp)
 target_link_libraries(cinematic_scene_editor_demo PRIVATE cinematic_engine)
@@ -722,6 +725,7 @@ if(BUILD_TESTING)
         cinematic_editor_guarded_recovery_demo
         cinematic_editor_transaction_recovery_demo
         cinematic_editor_session_demo
+        cinematic_editor_mcp_session_demo
         cinematic_scene_editor_bridge_demo
         cinematic_scene_editor_operations_demo
         cinematic_physics_demo

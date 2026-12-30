@@ -84,6 +84,15 @@ final class NativeBridge {
     static native String getConsoleLog();
     static native String runScriptCommand(String source);
     static native void clearConsoleLog();
+    static native String getMcpSceneSnapshot();
+    static native void setMcpMutationPermission(boolean enabled);
+    static native String proposeMcpRename(long entityId, String name);
+    static native String proposeMcpTransform(long entityId,
+        float px, float py, float pz, float rx, float ry, float rz,
+        float sx, float sy, float sz);
+    static native String proposeMcpDelete(long entityId);
+    static native String applyMcpOperation(long proposalId,
+        boolean confirmed, boolean destructiveConfirmed);
     static native String previewAiPrompt(String prompt);
     static native String applyAiPrompt(String prompt);
 

@@ -86,6 +86,31 @@ class ProjectInspectorTests(unittest.TestCase):
         with self.assertRaises(module.ProjectAccessError):
             self.inspector.scene_snapshot()
 
+    def test_live_tools_require_authenticated_bridge(self):
+        server = module.MCPServer(self.inspector)
+        response = server.dispatch({
+            "jsonrpc": "2.0", "id": 20, "method": "tools/call",
+            "params": {"name": "cinematic_get_session", "arguments": {}}
+        })
+        self.assertTrue(response["result"]["isError"])
+        self.assertIn("authenticated live editor bridge", response["result"]["content"][0]["text"])
+
+    def test_live_tools_dispatch_through_bridge(self):
+        class FakeBridge:
+            def __init__(self):
+                self.calls = []
+            def request(self, method, params=None):
+                self.calls.append((method, params))
+                return {"revision": 12, "dirty": True}
+        bridge = FakeBridge()
+        server = module.MCPServer(self.inspector, bridge)
+        response = server.dispatch({
+            "jsonrpc": "2.0", "id": 21, "method": "tools/call",
+            "params": {"name": "cinematic_get_session", "arguments": {}}
+        })
+        self.assertFalse(response["result"]["isError"])
+        self.assertEqual(bridge.calls, [("session.inspect", None)])
+
     def test_unknown_tool_is_rejected(self):
         response = module.MCPServer(self.inspector).dispatch({
             "jsonrpc": "2.0", "id": 3, "method": "tools/call",

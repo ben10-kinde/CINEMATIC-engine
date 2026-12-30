@@ -47,3 +47,23 @@ Add a native editor bridge that exposes a narrow allow-list of undoable actions
 and read-only scene snapshots. The bridge should be hosted by the running
 desktop/Android editor, and the MCP server should connect to that authenticated
 local endpoint rather than attempting to parse or modify engine internals.
+
+
+## Live editor tools
+
+When `CINEMATIC_BRIDGE_TOKEN` is set, the server also creates an authenticated
+loopback bridge client (127.0.0.1:39741 by default). The MCP tool list includes:
+
+- `cinematic_get_session`: live session revision and dirty state.
+- `cinematic_inspect_live_scene`: live in-memory scene snapshot.
+- `cinematic_inspect_selection`: current editor selection.
+- `cinematic_get_history`: undo/redo state.
+- `cinematic_propose_operation`: ask the editor to validate a typed proposal.
+- `cinematic_apply_operation`: ask the editor to apply a previously approved proposal.
+
+The client authenticates with HMAC-SHA256 challenge response. Set a random
+32–4096 byte token in the environment shared with the native endpoint. Do not
+put it in command-line arguments, project files, APK resources or source
+control. The native endpoint is not yet implemented in this branch, so these
+live tools return a safe disconnected error until an editor build provides it.
+Saved-scene inspection remains available independently.
