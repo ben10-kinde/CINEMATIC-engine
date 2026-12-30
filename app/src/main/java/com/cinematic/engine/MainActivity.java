@@ -49,7 +49,8 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_IMPORT_OBJ = 4102;
     private static final int REQUEST_EXPORT_OBJ = 4103;
     private static final int REQUEST_IMPORT_PROJECT = 4104;
-    private static final int REQUEST_EXPORT_STL = 4105;\n    private static final int REQUEST_EXPORT_TEXTURE = 4106;
+    private static final int REQUEST_EXPORT_STL = 4105;
+    private static final int REQUEST_EXPORT_TEXTURE = 4106;
     private static final long MAX_PROJECT_ZIP_BYTES = 128L * 1024L * 1024L;
     private static final long MAX_PROJECT_EXPANDED_BYTES = 256L * 1024L * 1024L;
     private static final int MAX_OBJ_BYTES = 32 * 1024 * 1024;
@@ -75,7 +76,8 @@ public final class MainActivity extends Activity {
     private TextView physicsStatusLabel;
     private boolean physicsRunning = false;
     private String pendingObjExport = null;
-    private byte[] pendingStlExport = null;\n    private byte[] pendingTextureExport = null;
+    private byte[] pendingStlExport = null;
+    private byte[] pendingTextureExport = null;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     @Override public void onCreate(Bundle state) {
@@ -200,12 +202,14 @@ public final class MainActivity extends Activity {
                     case "Plane": createPrimitive(2); break;
                     case "Rigged Character": runNative(() -> NativeBridge.createCharacter()); break;
                     case "Procedural Terrain": showEnvironmentSettings(); break;
-                    case "Scene Generator": showSceneGeneratorDialog(); break;\n                    case "Procedural Mesh": showProceduralMeshDialog(); break;\n                    case "Generate Texture": showProceduralTextureDialog(); break;
+                    case "Scene Generator": showSceneGeneratorDialog(); break;
+                    case "Procedural Mesh": showProceduralMeshDialog(); break;\n                    case "Generate Texture": showProceduralTextureDialog(); break;
                 }
             } else if (menuName.equals("VIEW")) {
                 if (action.equals("Console")) showConsole();
                 else if (action.equals("Asset Browser")) showAssetBrowser();
-                else if (action.equals("Rig Editor")) showRigEditor();\n                else if (action.equals("Facial Rig")) showFacialRigEditor();
+                else if (action.equals("Rig Editor")) showRigEditor();
+                else if (action.equals("Facial Rig")) showFacialRigEditor();
                 else if (action.equals("Animation Clips")) showRigAnimationClips();
                 else if (action.equals("Script Console")) showScriptConsole();
             } else {

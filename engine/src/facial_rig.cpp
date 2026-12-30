@@ -1,7 +1,8 @@
 #include "cinematic/facial_rig.hpp"
 
 #include <algorithm>
-#include <cmath>\n#include <limits>
+#include <cmath>
+#include <limits>
 #include <utility>
 
 namespace cinematic {

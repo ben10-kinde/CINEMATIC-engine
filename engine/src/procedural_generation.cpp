@@ -3,7 +3,9 @@
 #include "cinematic/asset_formats.hpp"
 #include "cinematic/mesh.hpp"
 
-#include <algorithm>\n#include <cctype>\n#include <utility>
+#include <algorithm>
+#include <cctype>
+#include <utility>
 #include <cmath>
 #include <cstdint>
 #include <sstream>
