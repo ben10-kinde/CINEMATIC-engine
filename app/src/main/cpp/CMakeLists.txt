@@ -35,6 +35,7 @@ add_library(cinematic_android SHARED
     ${CINEMATIC_ROOT}/engine/src/mesh_operations.cpp
     ${CINEMATIC_ROOT}/engine/src/node_graph.cpp
     ${CINEMATIC_ROOT}/engine/src/node_graph_editor.cpp
+    ${CINEMATIC_ROOT}/engine/src/node_graph_runtime.cpp
     ${CINEMATIC_ROOT}/engine/src/physics.cpp
     ${CINEMATIC_ROOT}/engine/src/project.cpp
     ${CINEMATIC_ROOT}/engine/src/project_package.cpp
