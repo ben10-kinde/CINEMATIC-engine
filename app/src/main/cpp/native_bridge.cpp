@@ -2888,16 +2888,37 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
         rigAnimationClips[activeRigClipIndex] = activeRigClip;
     const auto previous = activeRigClip;
     const std::size_t previousIndex = activeRigClipIndex;
-    activeRigClipIndex = static_cast<std::size_t>(clipIndex);
-    activeRigClip = rigAnimationClips[activeRigClipIndex];
-    if (!applyRigAnimationFrame(transformTimeline.currentFrame())) {
-        activeRigClip = previous;
+    const std::size_t nextIndex = static_cast<std::size_t>(clipIndex);
+    const auto next = rigAnimationClips[nextIndex];
+    const std::uint64_t generation = activeRigGeneration;
+    cinematic::EditorCommand command;
+    command.label = "Select animation clip";
+    command.redo = [previousIndex, nextIndex, next, generation]() {
+        if (generation != activeRigGeneration || nextIndex >= rigAnimationClips.size())
+            return false;
+        if (previousIndex < rigAnimationClips.size())
+            rigAnimationClips[previousIndex] = activeRigClip;
+        activeRigClipIndex = nextIndex;
+        activeRigClip = next;
+        if (applyRigAnimationFrame(transformTimeline.currentFrame()))
+            return true;
         activeRigClipIndex = previousIndex;
-        return JNI_FALSE;
-    }
-    logMessage(cinematic::LogLevel::Info, "animation",
+        activeRigClip = rigAnimationClips[previousIndex];
+        return false;
+    };
+    command.undo = [previous, previousIndex, nextIndex, generation]() {
+        if (generation != activeRigGeneration || previousIndex >= rigAnimationClips.size() ||
+            nextIndex >= rigAnimationClips.size())
+            return false;
+        rigAnimationClips[nextIndex] = activeRigClip;
+        activeRigClipIndex = previousIndex;
+        activeRigClip = previous;
+        return applyRigAnimationFrame(transformTimeline.currentFrame());
+    };
+    const bool selected = sceneEditor.execute(std::move(command));
+    if (selected) logMessage(cinematic::LogLevel::Info, "animation",
         "Selected animation clip: " + activeRigClip.name);
-    return JNI_TRUE;
+    return selected ? JNI_TRUE : JNI_FALSE;
 }
 
 
