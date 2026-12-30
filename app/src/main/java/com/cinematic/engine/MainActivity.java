@@ -89,6 +89,7 @@ public final class MainActivity extends Activity {
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private volatile McpBridgeServer mcpBridgeServer;
     private final Map<Long, McpPendingProposal> mcpPending = new HashMap<>();
+    private final Object mcpApprovalLock = new Object();
 
     private static final class McpPendingProposal {
         final String summary; final boolean destructive; final JSONObject operation; final boolean nativeProposal;
@@ -1626,25 +1627,27 @@ private void generateRigWalkCycle() {
             }
             final boolean[] approved = new boolean[1];
             CountDownLatch approvalLatch = new CountDownLatch(1);
-            runOnUiThread(() -> {
-                AlertDialog.Builder approval = new AlertDialog.Builder(this)
-                    .setTitle("AI EDITOR CHANGE")
-                    .setMessage(pending.summary + "\n\nApply this change to the current scene?")
-                    .setNegativeButton("REJECT", (d, w) -> approvalLatch.countDown())
-                    .setPositiveButton("REVIEW / APPLY", (d, w) -> {
-                        if (pending.destructive) {
-                            new AlertDialog.Builder(this)
-                                .setTitle("CONFIRM DESTRUCTIVE CHANGE")
-                                .setMessage("This operation deletes scene content. Confirm only if the affected objects should be removed.")
-                                .setNegativeButton("CANCEL", (x, y) -> approvalLatch.countDown())
-                                .setPositiveButton("CONFIRM DELETE", (x, y) -> { approved[0] = true; approvalLatch.countDown(); })
-                                .show();
-                        } else { approved[0] = true; approvalLatch.countDown(); }
-                    });
-                approval.show();
-            });
-            if (!approvalLatch.await(60, TimeUnit.SECONDS)) throw new IOException("Editor approval timed out");
-            if (!approved[0]) throw new SecurityException("Operation rejected by editor user");
+            synchronized (mcpApprovalLock) {
+                runOnUiThread(() -> {
+                    AlertDialog.Builder approval = new AlertDialog.Builder(this)
+                        .setTitle("AI EDITOR CHANGE")
+                        .setMessage(pending.summary + "\n\nApply this change to the current scene?")
+                        .setNegativeButton("REJECT", (d, w) -> approvalLatch.countDown())
+                        .setPositiveButton("REVIEW / APPLY", (d, w) -> {
+                            if (pending.destructive) {
+                                new AlertDialog.Builder(this)
+                                    .setTitle("CONFIRM DESTRUCTIVE CHANGE")
+                                    .setMessage("This operation deletes scene content. Confirm only if the affected objects should be removed.")
+                                    .setNegativeButton("CANCEL", (x, y) -> approvalLatch.countDown())
+                                    .setPositiveButton("CONFIRM DELETE", (x, y) -> { approved[0] = true; approvalLatch.countDown(); })
+                                    .show();
+                            } else { approved[0] = true; approvalLatch.countDown(); }
+                        });
+                    approval.show();
+                });
+                if (!approvalLatch.await(60, TimeUnit.SECONDS)) throw new IOException("Editor approval timed out");
+                    if (!approved[0]) throw new SecurityException("Operation rejected by editor user");
+                }
             if (mcpBridgeServer == null) throw new SecurityException("MCP bridge was stopped before apply");
             final boolean[] applied = new boolean[1];
             CountDownLatch applyLatch = new CountDownLatch(1);
