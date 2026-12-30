@@ -32,6 +32,8 @@
 #include "cinematic/ai_engine.hpp"
 #include "cinematic/skinning.hpp"
 #include "cinematic/physics.hpp"
+#include "cinematic/node_graph.hpp"
+#include "cinematic/node_graph_editor.hpp"
 
 static cinematic::GLESRenderer renderer;
 static cinematic::Camera camera;
@@ -68,6 +70,8 @@ static int editMode = 0;
 static int viewWidth = 1;
 static int viewHeight = 1;
 static bool ready = false;
+static cinematic::NodeGraph nodeGraph;
+static cinematic::NodeGraphEditor nodeGraphEditor(nodeGraph);
 static cinematic::ParticleEmitterConfig vfxConfig = [] {
     cinematic::ParticleEmitterConfig config;
     config.initialVelocity = {0.0f, 1.8f, 0.0f};
@@ -2909,4 +2913,139 @@ Java_com_cinematic_engine_NativeBridge_applyAiPrompt(
             "AI applied editor action: " + item.label);
     }
     return env->NewStringUTF(output.str().c_str());
+}
+
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_cinematic_engine_NativeBridge_nodeGraphCreateNode(
+    JNIEnv*, jclass, jint kind, jfloat x, jfloat y) {
+    if (!std::isfinite(x) || !std::isfinite(y) ||
+        std::fabs(x) > 100000.0f || std::fabs(y) > 100000.0f) return 0;
+    cinematic::NodeDefinition definition;
+    switch (kind) {
+        case 0:
+            definition.name = "Float Value"; definition.category = "Input";
+            definition.outputs = {{"Value", cinematic::NodePinType::Float}}; break;
+        case 1:
+            definition.name = "Add"; definition.category = "Math";
+            definition.inputs = {{"A", cinematic::NodePinType::Float}, {"B", cinematic::NodePinType::Float}};
+            definition.outputs = {{"Value", cinematic::NodePinType::Float}}; break;
+        case 2:
+            definition.name = "Multiply"; definition.category = "Math";
+            definition.inputs = {{"A", cinematic::NodePinType::Float}, {"B", cinematic::NodePinType::Float}};
+            definition.outputs = {{"Value", cinematic::NodePinType::Float}}; break;
+        case 3:
+            definition.name = "Float Output"; definition.category = "Output";
+            definition.inputs = {{"Value", cinematic::NodePinType::Float}}; break;
+        default: return 0;
+    }
+    return static_cast<jlong>(nodeGraphEditor.createNode(definition, {x, y}));
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_nodeGraphMoveNode(JNIEnv*, jclass, jlong id, jfloat x, jfloat y) {
+    if (id <= 0 || !std::isfinite(x) || !std::isfinite(y) ||
+        std::fabs(x) > 100000.0f || std::fabs(y) > 100000.0f) return JNI_FALSE;
+    return nodeGraphEditor.moveNode(static_cast<std::uint64_t>(id), {x, y}) ? JNI_TRUE : JNI_FALSE;
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_nodeGraphSelectNode(JNIEnv*, jclass, jlong id) {
+    if (id <= 0) return JNI_FALSE;
+    return nodeGraphEditor.select(static_cast<std::uint64_t>(id)) ? JNI_TRUE : JNI_FALSE;
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_nodeGraphConnect(
+    JNIEnv*, jclass, jlong source, jlong destination, jint inputIndex) {
+    if (source <= 0 || destination <= 0 || inputIndex < 0) return JNI_FALSE;
+    const auto* node = nodeGraph.findNode(static_cast<std::uint64_t>(destination));
+    if (!node || static_cast<std::size_t>(inputIndex) >= node->definition.inputs.size()) return JNI_FALSE;
+    const auto& input = node->definition.inputs[static_cast<std::size_t>(inputIndex)].name;
+    return nodeGraphEditor.connect(static_cast<std::uint64_t>(source), "Value",
+        static_cast<std::uint64_t>(destination), input) ? JNI_TRUE : JNI_FALSE;
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_nodeGraphDeleteSelected(JNIEnv*, jclass) {
+    return nodeGraphEditor.deleteSelection() ? JNI_TRUE : JNI_FALSE;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_cinematic_engine_NativeBridge_nodeGraphClearSelection(JNIEnv*, jclass) {
+    nodeGraphEditor.clearSelection();
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_nodeGraphGetSnapshot(JNIEnv* env, jclass) {
+    std::ostringstream out;
+    for (const auto& node : nodeGraph.nodes()) {
+        cinematic::GraphPoint p{};
+        nodeGraphEditor.nodePosition(node.id, p);
+        out << "N|" << node.id << "|" << node.definition.name << "|" << node.definition.category
+            << "|" << p.x << "|" << p.y << "|";
+        for (std::size_t i=0;i<node.definition.inputs.size();++i) { if(i) out << ","; out << node.definition.inputs[i].name; }
+        out << "|";
+        for (std::size_t i=0;i<node.definition.outputs.size();++i) { if(i) out << ","; out << node.definition.outputs[i].name; }
+        out << "\n";
+    }
+    for (const auto& edge : nodeGraph.connections())
+        out << "E|" << edge.sourceNode << "|" << edge.sourcePin << "|"
+            << edge.destinationNode << "|" << edge.destinationPin << "\n";
+    return env->NewStringUTF(out.str().c_str());
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_nodeGraphSaveState(JNIEnv* env, jclass) {
+    std::vector<std::uint8_t> bytes;
+    std::string layout;
+    if (!nodeGraph.serialize(bytes) || !nodeGraphEditor.saveLayout(layout, 4u*1024u*1024u))
+        return env->NewStringUTF("");
+    static const char hex[] = "0123456789abcdef";
+    auto encode = [&](const std::uint8_t* data, std::size_t size) {
+        std::string out; out.reserve(size * 2);
+        for (std::size_t i=0;i<size;++i) {
+            out.push_back(hex[data[i] >> 4]);
+            out.push_back(hex[data[i] & 15]);
+        }
+        return out;
+    };
+    const std::string graphHex = encode(bytes.data(), bytes.size());
+    const std::string layoutHex = encode(
+        reinterpret_cast<const std::uint8_t*>(layout.data()), layout.size());
+    const std::string result = graphHex + "\n--LAYOUT--\n" + layoutHex;
+    return env->NewStringUTF(result.c_str());
+}
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_nodeGraphLoadState(JNIEnv* env, jclass, jstring text) {
+    if (!text) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(text, nullptr);
+    if (!chars) return JNI_FALSE;
+    const std::string state(chars); env->ReleaseStringUTFChars(text, chars);
+    const std::string marker = "\n--LAYOUT--\n";
+    const auto split = state.find(marker);
+    if (split == std::string::npos || split > 128u*1024u*1024u) return JNI_FALSE;
+    const std::string graphHex = state.substr(0, split);
+    const std::string layoutHex = state.substr(split + marker.size());
+    if ((graphHex.size()&1u) || (layoutHex.size()&1u) ||
+        graphHex.size()>128u*1024u*1024u || layoutHex.size()>8u*1024u*1024u)
+        return JNI_FALSE;
+    auto nibble=[](char c)->int {
+        if(c>='0'&&c<='9') return c-'0';
+        if(c>='a'&&c<='f') return c-'a'+10;
+        if(c>='A'&&c<='F') return c-'A'+10;
+        return -1;
+    };
+    auto decode=[&](const std::string& hex, std::vector<std::uint8_t>& out)->bool {
+        out.clear(); out.reserve(hex.size()/2);
+        for(std::size_t i=0;i<hex.size();i+=2) {
+            const int hi=nibble(hex[i]), lo=nibble(hex[i+1]);
+            if(hi<0 || lo<0) return false;
+            out.push_back(static_cast<std::uint8_t>((hi<<4)|lo));
+        }
+        return true;
+    };
+    std::vector<std::uint8_t> bytes, layoutBytes;
+    if(!decode(graphHex,bytes) || !decode(layoutHex,layoutBytes)) return JNI_FALSE;
+    const std::string layout(reinterpret_cast<const char*>(layoutBytes.data()), layoutBytes.size());
+    cinematic::NodeGraph staged;
+    if(!staged.deserialize(bytes)) return JNI_FALSE;
+    cinematic::NodeGraphEditor stagedEditor(staged);
+    if(!stagedEditor.loadLayout(layout,4u*1024u*1024u)) return JNI_FALSE;
+    nodeGraph=std::move(staged);
+    if(!nodeGraphEditor.loadLayout(layout,4u*1024u*1024u)) return JNI_FALSE;
+    return JNI_TRUE;
 }
