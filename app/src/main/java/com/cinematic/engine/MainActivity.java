@@ -1546,7 +1546,7 @@ private void generateRigWalkCycle() {
                             !bounded(color.optDouble(0,-1),0,1) || !bounded(color.optDouble(1,-1),0,1) ||
                             !bounded(color.optDouble(2,-1),0,1) || !bounded(rough,0,1) || !bounded(metal,0,1))
                             response[0] = "ERROR|material requires entity_id, base_color[3], roughness and metallic in [0,1]";
-                        else { proposalId[0]=newMcpProposalId(); summary[0]="Set material on entity "+entity; }
+                        else { proposalId[0]=newMcpProposalId(); summary[0]="Set material on entity "+entity+" (RGB "+color.optDouble(0)+", "+color.optDouble(1)+", "+color.optDouble(2)+"; roughness "+rough+"; metallic "+metal+")"; }
                     } else if ("lighting".equals(kind)) {
                         double intensity=operation.optDouble("intensity",-1);
                         if (!bounded(intensity,0,3)) response[0]="ERROR|lighting intensity must be in [0,3]";
@@ -1566,7 +1566,7 @@ private void generateRigWalkCycle() {
                              !bounded(rotation.optDouble(1,999),-100,100) ||
                              !bounded(rotation.optDouble(2,999),-100,100)))
                             response[0]="ERROR|bone rotation requires bone_index and three finite values in [-100,100]";
-                        else { proposalId[0]=newMcpProposalId(); summary[0]="Adjust "+channel+" on entity "+entity; }
+                        else { proposalId[0]=newMcpProposalId(); summary[0]="Adjust "+channel+" on entity "+entity+("facial_control".equals(channel) ? " ("+operation.optString("name")+" = "+value+")" : " (bone "+operation.optInt("bone_index")+" rotation "+rotation.toString()+")"); }
                     } else if ("vfx".equals(kind)) {
                         JSONArray velocity=operation.optJSONArray("velocity");
                         double rate=operation.optDouble("emission_rate",-1), life=operation.optDouble("lifetime",-1);
@@ -1577,7 +1577,7 @@ private void generateRigWalkCycle() {
                             !bounded(velocity.optDouble(0,999),-20,20) || !bounded(velocity.optDouble(1,999),-20,20) ||
                             !bounded(velocity.optDouble(2,999),-20,20))
                             response[0]="ERROR|invalid VFX emitter parameters or values outside supported limits";
-                        else { proposalId[0]=newMcpProposalId(); summary[0]="Update particle emitter configuration"; }
+                        else { proposalId[0]=newMcpProposalId(); summary[0]="Update particle emitter: rate "+rate+", lifetime "+life+", size "+size+", gravity "+gravity+", max particles "+maximum+", velocity "+velocity.toString(); }
                     } else response[0] = "ERROR|unsupported operation kind";
                 } finally { latch.countDown(); }
             });
