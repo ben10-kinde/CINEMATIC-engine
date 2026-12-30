@@ -389,8 +389,9 @@ static bool initializeScriptConsole() {
             const float direction[3] = {-0.4f, -0.8f, -0.5f};
             const float color[3] = {1.0f, 0.92f, 0.80f};
             const float ambient[3] = {0.22f, 0.24f, 0.30f};
+            directionalLightIntensity = static_cast<float>(value);
             renderer.setDirectionalLight(direction, color,
-                static_cast<float>(value), ambient);
+                directionalLightIntensity, ambient);
             return true;
         }) ||
         !registerCommand("start_vfx", 5,
