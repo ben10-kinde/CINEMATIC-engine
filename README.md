@@ -176,3 +176,18 @@ The Android request runs asynchronously and response data is capped at 1 MiB.
 The offline editor-action preview remains separate and allow-listed; generated
 model text is never executed as an editor command. The app does not bundle
 llama.cpp or a model file: the Termux server must be running on the same device.
+
+## Linux desktop editor shell
+
+The optional SDL2 desktop target provides a native Linux window, resizable
+viewport, mouse orbit, wheel zoom, and quick Cube/Humanoid preview switching.
+Build it with SDL2 development headers installed:
+
+```sh
+cmake -S . -B build-desktop -DCMAKE_BUILD_TYPE=Release -DCINEMATIC_BUILD_DESKTOP=ON
+cmake --build build-desktop --target cinematic_desktop_editor --parallel 2
+```
+
+This is a desktop viewport shell, not yet a full parity editor: desktop scene
+hierarchy, inspectors, node-graph panels, asset workflows and animation UI are
+still outstanding.

@@ -35,7 +35,7 @@ public:
                         const Vec3& delta);
     bool bindControl(const std::string& control, const std::string& shape,
                      float scale = 1.0f, float bias = 0.0f);
-    bool setControl(const std::string& control, float value);\n    bool addControlKeyframe(const std::string& control, float time, float value);\n    bool sampleControl(const std::string& control, float time, float& value) const;\n    bool evaluateControlsAtTime(float time);\n    std::size_t keyframeCount(const std::string& control) const;
+    bool setControl(const std::string& control, float value);\n    bool addControlKeyframe(const std::string& control, float time, float value);\n    bool sampleControl(const std::string& control, float time, float& value) const;\n    bool evaluateControlsAtTime(float time);\n    std::size_t keyframeCount(const std::string& control) const;\n    bool hasKeyframes() const { return !keyframes_.empty(); }
     bool evaluate(Mesh& output) const;
     bool valid() const;
 
