@@ -12,7 +12,7 @@ int main(){
  Mesh inset=makeBox("Inset",{}, {1,1,1}); assert(inset.insetFace(0,.25f)); assert(inset.vertices.size()==11&&inset.triangles.size()==18&&inset.valid());
  Mesh smooth=makeBox("Subdivide",{}, {1,1,1}); assert(smooth.subdivide()); assert(smooth.triangles.size()==48&&smooth.valid());
  Mesh a=makeBox("A",{-2,0,0},{1,1,1}),b=makeBox("B",{2,0,0},{1,1,1}); Mesh merged=mergeMeshes("Pair",{a,b}); assert(merged.valid()&&merged.vertices.size()==16&&merged.triangles.size()==24); auto parts=separateConnectedComponents(merged); assert(parts.size()==2&&parts[0].valid()&&parts[1].valid());
- Mesh character=makeStylizedHumanoid(); assert(character.valid()&&character.vertices.size()==48&&character.triangles.size()==72);
+ Mesh character=makeStylizedHumanoid(); assert(character.valid()&&character.vertices.size()==72&&character.triangles.size()==108);
  Skeleton rig; Transform root; assert(rig.addBone("Root",-1,root)); Transform torso;torso.position={0,1.45f,0};assert(rig.addBone("Torso",0,torso));Transform head;head.position={0,.73f,0};assert(rig.addBone("Head",1,head)); std::vector<BoneLine> lines;assert(buildSkeletonLines(rig,lines)&&lines.size()==2);
  std::cout<<"Mesh tools OK: edge selection, extrusion, inset, subdivision, UV data, merge/separate, transforms, normals and skeleton guides passed.\n";
 }

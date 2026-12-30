@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cinematic {
@@ -14,6 +15,12 @@ struct FacialShape {
     float weight{0.0f};
     float minimumWeight{0.0f};
     float maximumWeight{1.0f};
+};
+
+struct FacialControlKeyframe {
+    std::string control;
+    float time{};
+    float value{};
 };
 
 struct FacialControlBinding {
@@ -36,6 +43,11 @@ public:
     bool bindControl(const std::string& control, const std::string& shape,
                      float scale = 1.0f, float bias = 0.0f);
     bool setControl(const std::string& control, float value);
+    bool addControlKeyframe(const std::string& control, float time, float value);
+    bool sampleControl(const std::string& control, float time, float& value) const;
+    bool evaluateControlsAtTime(float time);
+    std::size_t keyframeCount(const std::string& control) const;
+    bool hasKeyframes() const { return !keyframes_.empty(); }
     bool evaluate(Mesh& output) const;
     bool valid() const;
 
@@ -51,6 +63,7 @@ private:
     std::vector<FacialShape> shapes_;
     std::vector<FacialControlBinding> bindings_;
     std::vector<std::pair<std::string, float>> controls_;
+    std::vector<FacialControlKeyframe> keyframes_;
 };
 
 } // namespace cinematic

@@ -161,3 +161,41 @@ The Properties panel can attach a rigid body to the selected scene object and
 start or pause fixed-step physics simulation. Dynamic bodies use the selected
 object's transform scale for AABB half-extents and collide with a static ground
 plane. Simulation state is runtime-only and is reset when a project is loaded.
+
+## On-device language model connection
+
+The AI Assistant includes a local inference path that sends prompts only to
+127.0.0.1:9931 using the OpenAI-compatible llama.cpp chat-completions API.
+Start the local server in Termux with the GGUF model already on the device:
+
+```sh
+llama-server -m ~/NEXORA/models/nexora-model.gguf --host 127.0.0.1 --port 9931 -c 512 -t 2
+```
+
+The Android request runs asynchronously and response data is capped at 1 MiB.
+The offline editor-action preview remains separate and allow-listed; generated
+model text is never executed as an editor command. The app does not bundle
+llama.cpp or a model file: the Termux server must be running on the same device.
+
+## Linux desktop editor shell
+
+The optional SDL2 desktop target provides a native Linux window, resizable
+viewport, mouse orbit, wheel zoom, and quick Cube/Humanoid preview switching.
+Build it with SDL2 development headers installed:
+
+```sh
+cmake -S . -B build-desktop -DCMAKE_BUILD_TYPE=Release -DCINEMATIC_BUILD_DESKTOP=ON
+cmake --build build-desktop --target cinematic_desktop_editor --parallel 2
+```
+
+This is a desktop viewport shell, not yet a full parity editor: desktop scene
+hierarchy, inspectors, node-graph panels, asset workflows and animation UI are
+still outstanding.
+
+## Android emulator smoke validation
+
+Pull requests run an Android API 35 x86_64 emulator smoke test that installs and
+launches the landscape editor Activity. The release APK continues to include
+the ARMv7 ABI for the target phone. Emulator launch validation is not a
+substitute for touch, thermal, memory and long-session testing on the physical
+itel A631W.

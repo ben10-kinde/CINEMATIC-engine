@@ -30,7 +30,10 @@
 #include "cinematic/advanced_simulation.hpp"
 #include "cinematic/ai_creation.hpp"
 #include "cinematic/ai_engine.hpp"
+#include "cinematic/ai_generation.hpp"
+#include "cinematic/procedural_generation.hpp"
 #include "cinematic/skinning.hpp"
+#include "cinematic/facial_rig.hpp"
 #include "cinematic/physics.hpp"
 #include "cinematic/node_graph.hpp"
 #include "cinematic/node_graph_editor.hpp"
@@ -98,6 +101,7 @@ static std::uint64_t activeRigGeneration = 0;
 static cinematic::AnimationClip activeRigClip;
 static std::vector<cinematic::AnimationClip> rigAnimationClips;
 static std::size_t activeRigClipIndex = 0;
+static cinematic::FacialRig activeFacialRig;
 static bool applyRigAnimationFrame(float frame);
 
 
@@ -1721,6 +1725,65 @@ Java_com_cinematic_engine_NativeBridge_createGeneratedScene(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_generateProceduralMesh(
+    JNIEnv* env, jclass, jstring jprompt) {
+    if (!ready || !jprompt) return JNI_FALSE;
+    const char* raw = env->GetStringUTFChars(jprompt, nullptr);
+    if (!raw) return JNI_FALSE;
+    const std::string prompt(raw);
+    env->ReleaseStringUTFChars(jprompt, raw);
+    if (prompt.empty() || prompt.size() > 512) return JNI_FALSE;
+    cinematic::ai::ProceduralGenerationProvider provider;
+    cinematic::ai::GenerationRouter router;
+    router.addProvider(&provider);
+    cinematic::ai::GeneratedAsset asset;
+    std::string error;
+    if (!router.generate({cinematic::ai::GeneratedAssetKind::Mesh,
+        prompt, "obj", 8u * 1024u * 1024u}, asset, error)) {
+        logMessage(cinematic::LogLevel::Warning, "asset_generation", error);
+        return JNI_FALSE;
+    }
+    const std::string obj(asset.bytes.begin(), asset.bytes.end());
+    cinematic::Mesh mesh;
+    if (!cinematic::importWavefrontObj(obj, "Generated Asset", mesh, &error) ||
+        !addObject(std::move(mesh), "Generated Asset")) {
+        logMessage(cinematic::LogLevel::Error, "asset_generation",
+            error.empty() ? "Generated mesh could not be added to the scene" : error);
+        return JNI_FALSE;
+    }
+    logMessage(cinematic::LogLevel::Info, "asset_generation", asset.description);
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_cinematic_engine_NativeBridge_generateProceduralTexture(
+    JNIEnv* env, jclass, jstring jprompt) {
+    if (!jprompt) return nullptr;
+    const char* raw = env->GetStringUTFChars(jprompt, nullptr);
+    if (!raw) return nullptr;
+    const std::string prompt(raw);
+    env->ReleaseStringUTFChars(jprompt, raw);
+    if (prompt.empty() || prompt.size() > 512) return nullptr;
+    cinematic::ai::ProceduralGenerationProvider provider;
+    cinematic::ai::GenerationRouter router;
+    router.addProvider(&provider);
+    cinematic::ai::GeneratedAsset asset;
+    std::string error;
+    if (!router.generate({cinematic::ai::GeneratedAssetKind::Texture,
+        prompt, "ppm", 2u * 1024u * 1024u}, asset, error)) {
+        logMessage(cinematic::LogLevel::Warning, "texture_generation", error);
+        return nullptr;
+    }
+    if (asset.bytes.size() > static_cast<std::size_t>(std::numeric_limits<jsize>::max()))
+        return nullptr;
+    jbyteArray result = env->NewByteArray(static_cast<jsize>(asset.bytes.size()));
+    if (!result) return nullptr;
+    env->SetByteArrayRegion(result, 0, static_cast<jsize>(asset.bytes.size()),
+        reinterpret_cast<const jbyte*>(asset.bytes.data()));
+    return result;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     if (!ready) return JNI_FALSE;
     cinematic::Mesh character = cinematic::makeStylizedHumanoid("Hero");
@@ -1734,6 +1797,35 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     if (!stored) return JNI_FALSE;
     activeRig = std::move(rig);
     activeRigBindMesh = *stored;
+    activeFacialRig = cinematic::FacialRig{};
+    if (!activeFacialRig.initialize(activeRigBindMesh) ||
+        !activeFacialRig.addShape("Smile") ||
+        !activeFacialRig.addShape("JawOpen") ||
+        !activeFacialRig.addShape("BlinkLeft") ||
+        !activeFacialRig.addShape("BlinkRight"))
+        return JNI_FALSE;
+    for (std::size_t i=0;i<activeRigBindMesh.vertices.size();++i) {
+        const auto& p=activeRigBindMesh.vertices[i].position;
+        if (p.z > 0.24f && p.y > 2.02f && p.y < 2.09f &&
+            std::fabs(p.x) < 0.18f) {
+            activeFacialRig.setVertexDelta("Smile",static_cast<std::uint32_t>(i),
+                {0.0f,0.035f,0.0f});
+            activeFacialRig.setVertexDelta("JawOpen",static_cast<std::uint32_t>(i),
+                {0.0f,-0.12f,0.025f});
+        }
+        if (p.z > 0.24f && p.y > 2.20f && p.y < 2.30f) {
+            if (p.x < 0.0f)
+                activeFacialRig.setVertexDelta("BlinkLeft",static_cast<std::uint32_t>(i),
+                    {0.0f,-0.045f,0.0f});
+            else if (p.x > 0.0f)
+                activeFacialRig.setVertexDelta("BlinkRight",static_cast<std::uint32_t>(i),
+                    {0.0f,-0.045f,0.0f});
+        }
+    }
+    activeFacialRig.bindControl("Smile","Smile");
+    activeFacialRig.bindControl("JawOpen","JawOpen");
+    activeFacialRig.bindControl("BlinkLeft","BlinkLeft");
+    activeFacialRig.bindControl("BlinkRight","BlinkRight");
     activeRigMeshId = node->meshAsset;
     activeRigEntity = selectedEntity;
     activeRigClip = cinematic::AnimationClip{};
@@ -2398,8 +2490,11 @@ static bool applyRigPoseSnapshot(
     if (generation != activeRigGeneration || !scene.find(activeRigEntity) ||
         pose.size() != activeRig.bones.size())
         return false;
+    cinematic::Mesh facialMesh = activeRigBindMesh;
+    if (activeFacialRig.valid() && !activeFacialRig.evaluate(facialMesh))
+        return false;
     cinematic::Mesh deformed;
-    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig, pose, deformed))
+    if (!cinematic::deformMeshCPU(facialMesh, activeRig, pose, deformed))
         return false;
     if (!applyMeshSnapshot(activeRigMeshId, deformed)) return false;
     activeRigPose = pose;
@@ -2407,15 +2502,13 @@ static bool applyRigPoseSnapshot(
 }
 
 static bool applyRigAnimationFrame(float frame) {
-    if (!activeRigEntity || !scene.find(activeRigEntity) ||
-        activeRigClip.tracks.empty())
-        return true;
+    if (!activeRigEntity || !scene.find(activeRigEntity)) return true;
     if (!std::isfinite(frame) || frame < 0.0f) return false;
-
-    std::vector<cinematic::Transform> pose;
-    pose.reserve(activeRig.bones.size());
-    for (const auto& bone : activeRig.bones)
-        pose.push_back(bone.bindLocal);
+    std::vector<cinematic::Transform> pose = activeRigPose;
+    if (pose.size() != activeRig.bones.size()) {
+        pose.clear();
+        for (const auto& bone : activeRig.bones) pose.push_back(bone.bindLocal);
+    }
     bool sampled = false;
     const float frameRate = transformTimeline.frameRate();
     if (frameRate <= 0.0f) return false;
@@ -2428,7 +2521,9 @@ static bool applyRigAnimationFrame(float frame) {
             sampled = true;
         }
     }
-    if (!sampled) return true;
+    if (activeFacialRig.hasKeyframes() &&
+        !activeFacialRig.evaluateControlsAtTime(time)) return false;
+    if (!sampled && !activeFacialRig.hasKeyframes()) return true;
     return applyRigPoseSnapshot(pose, activeRigGeneration);
 }
 
@@ -2500,12 +2595,7 @@ static bool applyRigBoneRotationSnapshot(std::size_t boneIndex,
         boneIndex >= activeRigPose.size()) return false;
     auto pose = activeRigPose;
     pose[boneIndex].rotationEuler = rotation;
-    cinematic::Mesh deformed;
-    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig, pose, deformed))
-        return false;
-    if (!applyMeshSnapshot(activeRigMeshId, deformed)) return false;
-    activeRigPose = std::move(pose);
-    return true;
+    return applyRigPoseSnapshot(pose, generation);
 }
 
 static bool applyRigBonePairSnapshot(
@@ -2518,12 +2608,7 @@ static bool applyRigBonePairSnapshot(
     auto pose = activeRigPose;
     pose[firstIndex].rotationEuler = firstRotation;
     pose[secondIndex].rotationEuler = secondRotation;
-    cinematic::Mesh deformed;
-    if (!cinematic::deformMeshCPU(activeRigBindMesh, activeRig, pose, deformed))
-        return false;
-    if (!applyMeshSnapshot(activeRigMeshId, deformed)) return false;
-    activeRigPose = std::move(pose);
-    return true;
+    return applyRigPoseSnapshot(pose, generation);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -2734,6 +2819,64 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
     return JNI_TRUE;
 }
 
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_cinematic_engine_NativeBridge_getFacialRigControls(JNIEnv* env, jclass) {
+    if (!ready || !activeRigEntity || activeRigEntity != selectedEntity ||
+        !activeFacialRig.valid()) return env->NewStringUTF("");
+    std::ostringstream output;
+    for (const char* name : {"Smile","JawOpen","BlinkLeft","BlinkRight"})
+        output << name << "|" << activeFacialRig.controlValue(name) << "|"
+               << activeFacialRig.keyframeCount(name) << "\n";
+    const std::string value=output.str();
+    return env->NewStringUTF(value.c_str());
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setFacialRigControl(
+    JNIEnv* env, jclass, jstring jname, jfloat value) {
+    if (!ready || !activeRigEntity || activeRigEntity != selectedEntity ||
+        !jname || !std::isfinite(value) || value<0.0f || value>1.0f)
+        return JNI_FALSE;
+    const char* raw=env->GetStringUTFChars(jname,nullptr);
+    if(!raw) return JNI_FALSE;
+    const std::string name(raw);
+    env->ReleaseStringUTFChars(jname,raw);
+    const float before=activeFacialRig.controlValue(name);
+    const std::uint64_t generation=activeRigGeneration;
+    cinematic::EditorCommand command;
+    command.label="Adjust facial control: "+name;
+    command.redo=[name,value,generation]() {
+        if(generation!=activeRigGeneration || !activeFacialRig.setControl(name,value))
+            return false;
+        return applyRigPoseSnapshot(activeRigPose,generation);
+    };
+    command.undo=[name,before,generation]() {
+        if(generation!=activeRigGeneration || !activeFacialRig.setControl(name,before))
+            return false;
+        return applyRigPoseSnapshot(activeRigPose,generation);
+    };
+    return sceneEditor.execute(std::move(command)) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_addFacialKeyframes(JNIEnv*, jclass) {
+    if (!ready || !activeRigEntity || activeRigEntity != selectedEntity ||
+        !activeFacialRig.valid()) return JNI_FALSE;
+    const float rate=transformTimeline.frameRate();
+    if(rate<=0.0f) return JNI_FALSE;
+    const float time=transformTimeline.currentFrame()/rate;
+    bool added=false;
+    for(const char* name:{"Smile","JawOpen","BlinkLeft","BlinkRight"}) {
+        if(!activeFacialRig.addControlKeyframe(name,time,
+            activeFacialRig.controlValue(name))) return JNI_FALSE;
+        added=true;
+    }
+    logMessage(cinematic::LogLevel::Info,"facial_animation",
+        "Recorded facial controls at timeline frame "+
+        std::to_string(transformTimeline.currentFrame()));
+    return added ? JNI_TRUE : JNI_FALSE;
+}
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_cinematic_engine_NativeBridge_getVfxConfig(JNIEnv* env, jclass) {

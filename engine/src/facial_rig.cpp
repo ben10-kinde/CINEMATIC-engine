@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace cinematic {
@@ -115,6 +116,57 @@ float FacialRig::controlValue(const std::string& control) const {
     auto it=std::find_if(controls_.begin(),controls_.end(),
         [&](const auto& c){return c.first==control;});
     return it==controls_.end()?0.0f:it->second;
+}
+
+bool FacialRig::addControlKeyframe(const std::string& control,float time,float value) {
+    if(!std::isfinite(time) || time<0.0f || !std::isfinite(value) ||
+       value<0.0f || value>1.0f ||
+       std::none_of(controls_.begin(),controls_.end(),
+           [&](const auto& c){return c.first==control;})) return false;
+    auto it=std::find_if(keyframes_.begin(),keyframes_.end(),
+        [&](const FacialControlKeyframe& k){return k.control==control &&
+            std::fabs(k.time-time)<1e-5f;});
+    if(it!=keyframes_.end()) it->value=value;
+    else keyframes_.push_back({control,time,value});
+    std::stable_sort(keyframes_.begin(),keyframes_.end(),
+        [](const FacialControlKeyframe& a,const FacialControlKeyframe& b) {
+            return a.control==b.control ? a.time<b.time : a.control<b.control;
+        });
+    return true;
+}
+
+bool FacialRig::sampleControl(const std::string& control,float time,float& value) const {
+    if(!std::isfinite(time) || time<0.0f) return false;
+    const FacialControlKeyframe* before=nullptr;
+    const FacialControlKeyframe* after=nullptr;
+    for(const auto& key:keyframes_) if(key.control==control) {
+        if(key.time<=time) before=&key;
+        if(key.time>=time) { after=&key; break; }
+    }
+    if(!before && !after) return false;
+    if(!before) { value=after->value; return true; }
+    if(!after) { value=before->value; return true; }
+    if(std::fabs(after->time-before->time)<1e-6f) {
+        value=after->value; return true;
+    }
+    const float alpha=(time-before->time)/(after->time-before->time);
+    value=before->value+(after->value-before->value)*std::clamp(alpha,0.0f,1.0f);
+    return std::isfinite(value);
+}
+
+bool FacialRig::evaluateControlsAtTime(float time) {
+    if(!std::isfinite(time) || time<0.0f) return false;
+    for(const auto& control:controls_) {
+        float value=0.0f;
+        if(sampleControl(control.first,time,value) && !setControl(control.first,value))
+            return false;
+    }
+    return true;
+}
+
+std::size_t FacialRig::keyframeCount(const std::string& control) const {
+    return static_cast<std::size_t>(std::count_if(keyframes_.begin(),keyframes_.end(),
+        [&](const FacialControlKeyframe& key){return key.control==control;}));
 }
 
 bool FacialRig::evaluate(Mesh& output) const {

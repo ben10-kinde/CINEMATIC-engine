@@ -50,6 +50,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_EXPORT_OBJ = 4103;
     private static final int REQUEST_IMPORT_PROJECT = 4104;
     private static final int REQUEST_EXPORT_STL = 4105;
+    private static final int REQUEST_EXPORT_TEXTURE = 4106;
     private static final long MAX_PROJECT_ZIP_BYTES = 128L * 1024L * 1024L;
     private static final long MAX_PROJECT_EXPANDED_BYTES = 256L * 1024L * 1024L;
     private static final int MAX_OBJ_BYTES = 32 * 1024 * 1024;
@@ -76,6 +77,7 @@ public final class MainActivity extends Activity {
     private boolean physicsRunning = false;
     private String pendingObjExport = null;
     private byte[] pendingStlExport = null;
+    private byte[] pendingTextureExport = null;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     @Override public void onCreate(Bundle state) {
@@ -163,10 +165,10 @@ public final class MainActivity extends Activity {
                 break;
             case "CREATE":
                 items = new String[]{"Cube", "Sphere", "Plane",
-                    "Rigged Character", "Procedural Terrain", "Scene Generator"};
+                    "Rigged Character", "Procedural Terrain", "Scene Generator", "Procedural Mesh", "Generate Texture"};
                 break;
             case "VIEW":
-                items = new String[]{"Console", "Asset Browser", "Rig Editor", "Animation Clips", "Script Console"};
+                items = new String[]{"Console", "Asset Browser", "Rig Editor", "Facial Rig", "Animation Clips", "Script Console"};
                 break;
             default:
                 items = new String[]{"About CINEMATIC"};
@@ -201,11 +203,14 @@ public final class MainActivity extends Activity {
                     case "Rigged Character": runNative(() -> NativeBridge.createCharacter()); break;
                     case "Procedural Terrain": showEnvironmentSettings(); break;
                     case "Scene Generator": showSceneGeneratorDialog(); break;
+                    case "Procedural Mesh": showProceduralMeshDialog(); break;
+                    case "Generate Texture": showProceduralTextureDialog(); break;
                 }
             } else if (menuName.equals("VIEW")) {
                 if (action.equals("Console")) showConsole();
                 else if (action.equals("Asset Browser")) showAssetBrowser();
                 else if (action.equals("Rig Editor")) showRigEditor();
+                else if (action.equals("Facial Rig")) showFacialRigEditor();
                 else if (action.equals("Animation Clips")) showRigAnimationClips();
                 else if (action.equals("Script Console")) showScriptConsole();
             } else {
@@ -855,7 +860,65 @@ public final class MainActivity extends Activity {
         refreshProperties();
     }
 
-    private void showRigAnimationClips() {
+private void showFacialRigEditor() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final String encoded = NativeBridge.getFacialRigControls();
+            runOnUiThread(() -> {
+                if (encoded == null || encoded.isEmpty()) {
+                    Toast.makeText(this, "Create and select a rigged character first",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+                LinearLayout controls = new LinearLayout(this);
+                controls.setOrientation(LinearLayout.VERTICAL);
+                controls.setPadding(dp(14), dp(8), dp(14), dp(4));
+                for (String line : encoded.split("\n")) {
+                    String[] fields = line.split("\\|", 3);
+                    if (fields.length != 3) continue;
+                    final String name = fields[0];
+                    final float initial = Float.parseFloat(fields[1]);
+                    TextView heading = label(name.toUpperCase() + "  •  " +
+                        fields[2] + " KEYFRAMES", 10, MUTED);
+                    controls.addView(heading);
+                    SeekBar slider = new SeekBar(this);
+                    slider.setMax(100);
+                    slider.setProgress(Math.round(initial * 100));
+                    slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                        @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                            if (!fromUser || view == null) return;
+                            final float weight = progress / 100.0f;
+                            view.queueEvent(() -> NativeBridge.setFacialRigControl(name, weight));
+                        }
+                        @Override public void onStartTrackingTouch(SeekBar bar) {}
+                        @Override public void onStopTrackingTouch(SeekBar bar) {}
+                    });
+                    controls.addView(slider, new LinearLayout.LayoutParams(-1, dp(40)));
+                }
+                ScrollView scroll = new ScrollView(this);
+                scroll.addView(controls);
+                new AlertDialog.Builder(this)
+                    .setTitle("FACIAL RIG • BLENDSHAPE CONTROLS")
+                    .setMessage("Adjust expression weights, then record all four controls at the current timeline frame.")
+                    .setView(scroll)
+                    .setNegativeButton("CLOSE", null)
+                    .setNeutralButton("RECORD FACIAL KEYS", (dialog, which) -> {
+                        if (view == null) return;
+                        view.queueEvent(() -> {
+                            final boolean added = NativeBridge.addFacialKeyframes();
+                            runOnUiThread(() -> Toast.makeText(this,
+                                added ? "Facial keyframes recorded" :
+                                    "Could not record facial keyframes",
+                                Toast.LENGTH_LONG).show());
+                        });
+                    })
+                    .setPositiveButton("DONE", null)
+                    .show();
+            });
+        });
+    }
+
+        private void showRigAnimationClips() {
         if (view == null) return;
         view.queueEvent(() -> {
             final String encoded = NativeBridge.getRigAnimationClips();
@@ -1221,30 +1284,27 @@ public final class MainActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(8), dp(12), dp(4));
-        TextView intro = label(
-            "Offline AI assistant • Describe an editor action. Every change is previewed before it is applied.",
-            11, MUTED);
-        content.addView(intro);
+        content.addView(label("LOCAL MODEL • Inference runs on this same Android device; no cloud request.", 11, MUTED));
         EditText prompt = new EditText(this);
         prompt.setTextColor(TEXT);
         prompt.setHintTextColor(MUTED);
-        prompt.setHint("Try: create a cube, duplicate selected, delete selected, start particles, or help");
-        prompt.setMinLines(2);
-        prompt.setMaxLines(4);
-        prompt.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
-            android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        content.addView(prompt, new LinearLayout.LayoutParams(-1, dp(76)));
+        prompt.setHint("Ask about modeling, materials, animation, rigging or VFX…");
+        prompt.setMinLines(3);
+        prompt.setMaxLines(5);
+        prompt.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        content.addView(prompt, new LinearLayout.LayoutParams(-1, dp(88)));
+        content.addView(label("Endpoint: 127.0.0.1:9931 • llama.cpp OpenAI-compatible server", 10, MUTED));
         new AlertDialog.Builder(this)
-            .setTitle("CINEMATIC AI CREATION")
+            .setTitle("CINEMATIC LOCAL AI")
             .setView(content)
             .setNegativeButton("CLOSE", null)
-            .setNeutralButton("PREVIEW", (dialog, which) -> {
+            .setNeutralButton("PREVIEW EDITOR ACTION", (dialog, which) -> {
                 final String request = prompt.getText().toString().trim();
                 if (request.isEmpty() || view == null) return;
                 view.queueEvent(() -> {
                     final String preview = NativeBridge.previewAiPrompt(request);
                     runOnUiThread(() -> new AlertDialog.Builder(this)
-                        .setTitle("AI ACTION PREVIEW")
+                        .setTitle("OFFLINE ACTION PREVIEW")
                         .setMessage(preview == null ? "No plan returned." : preview)
                         .setNegativeButton("CANCEL", null)
                         .setPositiveButton("APPLY", (confirm, choice) -> {
@@ -1254,16 +1314,29 @@ public final class MainActivity extends Activity {
                                 refreshPropertiesOnGlThread();
                                 refreshStatusOnGlThread();
                                 runOnUiThread(() -> new AlertDialog.Builder(this)
-                                    .setTitle("AI RESULT")
+                                    .setTitle("EDITOR ACTION RESULT")
                                     .setMessage(result == null ? "No result returned." : result)
-                                    .setPositiveButton("CLOSE", null)
-                                    .show());
+                                    .setPositiveButton("CLOSE", null).show());
                             });
-                        })
-                        .show());
+                        }).show());
                 });
             })
-            .show();
+            .setPositiveButton("ASK LOCAL MODEL", (dialog, which) -> {
+                final String request = prompt.getText().toString().trim();
+                if (request.isEmpty()) return;
+                final AlertDialog waiting = new AlertDialog.Builder(this)
+                    .setTitle("LOCAL INFERENCE").setMessage("Waiting for the on-device model…")
+                    .setCancelable(false).create();
+                waiting.show();
+                LocalLlmClient.ask(request, (answer, error) -> {
+                    if (isFinishing()) return;
+                    waiting.dismiss();
+                    new AlertDialog.Builder(this)
+                        .setTitle(error == null ? "LOCAL MODEL RESPONSE" : "LOCAL MODEL UNAVAILABLE")
+                        .setMessage(error == null ? answer : error)
+                        .setPositiveButton("CLOSE", null).show();
+                });
+            }).show();
     }
 
     private void showScriptConsole() {
@@ -1427,7 +1500,84 @@ public final class MainActivity extends Activity {
                 " BODIES • " + values[2] + " COLLISIONS");
     }
 
-    private void showSceneGeneratorDialog() {
+private void showProceduralMeshDialog() {
+        EditText prompt = new EditText(this);
+        prompt.setTextColor(TEXT);
+        prompt.setHintTextColor(MUTED);
+        prompt.setHint("low-poly tree, rock, crystal, barrel, building or humanoid character");
+        prompt.setText("low-poly crystal");
+        new AlertDialog.Builder(this)
+            .setTitle("PROCEDURAL MESH GENERATOR")
+            .setMessage("Creates editable geometry locally and adds it to the current scene.")
+            .setView(prompt)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("GENERATE", (dialog, which) -> {
+                final String request = prompt.getText().toString().trim();
+                if (request.isEmpty() || view == null) return;
+                view.queueEvent(() -> {
+                    final boolean created = NativeBridge.generateProceduralMesh(request);
+                    refreshPropertiesOnGlThread();
+                    refreshStatusOnGlThread();
+                    runOnUiThread(() -> Toast.makeText(this,
+                        created ? "Procedural mesh added to scene" :
+                            "Unsupported prompt or mesh generation failed",
+                        Toast.LENGTH_LONG).show());
+                });
+            }).show();
+    }
+
+    private void showProceduralTextureDialog() {
+        EditText prompt = new EditText(this);
+        prompt.setTextColor(TEXT);
+        prompt.setHintTextColor(MUTED);
+        prompt.setHint("weathered blue stone, bark, foliage, gold metal, ice…");
+        prompt.setText("weathered blue stone");
+        new AlertDialog.Builder(this)
+            .setTitle("PROCEDURAL TEXTURE GENERATOR")
+            .setMessage("Creates a 128×128 RGB PPM texture locally, then lets you save it.")
+            .setView(prompt)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("GENERATE", (dialog, which) -> {
+                final String request = prompt.getText().toString().trim();
+                if (request.isEmpty() || view == null) return;
+                view.queueEvent(() -> {
+                    final byte[] bytes = NativeBridge.generateProceduralTexture(request);
+                    runOnUiThread(() -> {
+                        if (bytes == null || bytes.length == 0) {
+                            Toast.makeText(this, "Texture generation failed",
+                                Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        pendingTextureExport = bytes;
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("application/octet-stream");
+                        intent.putExtra(Intent.EXTRA_TITLE, "CINEMATIC_Texture.ppm");
+                        startActivityForResult(intent, REQUEST_EXPORT_TEXTURE);
+                    });
+                });
+            }).show();
+    }
+
+    private void writeTextureExport(Uri destination) {
+        final byte[] bytes = pendingTextureExport;
+        pendingTextureExport = null;
+        if (bytes == null) return;
+        new Thread(() -> {
+            try (OutputStream output = getContentResolver().openOutputStream(destination)) {
+                if (output == null) throw new IOException("Could not open texture destination");
+                output.write(bytes);
+                runOnUiThread(() -> Toast.makeText(this,
+                    "Procedural texture exported", Toast.LENGTH_LONG).show());
+            } catch (IOException error) {
+                runOnUiThread(() -> Toast.makeText(this,
+                    "Texture export failed: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show());
+            }
+        }, "CINEMATIC-texture-export").start();
+    }
+
+        private void showSceneGeneratorDialog() {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(8), dp(14), dp(4));

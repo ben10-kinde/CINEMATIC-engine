@@ -28,6 +28,11 @@ final class NativeBridge {
     static native String exportSelectedObj();
     static native byte[] exportSelectedStl();
     static native boolean createCharacter();
+    static native String getFacialRigControls();
+    static native boolean setFacialRigControl(String name, float value);
+    static native boolean addFacialKeyframes();
+    static native boolean generateProceduralMesh(String prompt);
+    static native byte[] generateProceduralTexture(String prompt);
     static native String getRigHierarchy();
     static native boolean setRigBoneRotation(int boneIndex, float x, float y, float z);
     static native boolean addRigKeyframe();
