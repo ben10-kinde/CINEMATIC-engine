@@ -1,9 +1,11 @@
 #include "cinematic/asset_formats.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <limits>
 #include <sstream>
+#include <utility>
 
 namespace cinematic {
 namespace {
