@@ -1,6 +1,6 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <uses-permission android:name="android.permission.INTERNET" />
     <application android:theme="@android:style/Theme.Material.NoActionBar"
-        android:label="CINEMATIC" android:allowBackup="false">
+        android:label="CINEMATIC" android:allowBackup="false"\n        android:networkSecurityConfig="@xml/network_security_config">
         <activity android:name=".MainActivity" android:screenOrientation="landscape"
             android:exported="true">
             <intent-filter>

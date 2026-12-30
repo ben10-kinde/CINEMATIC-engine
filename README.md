@@ -161,3 +161,18 @@ The Properties panel can attach a rigid body to the selected scene object and
 start or pause fixed-step physics simulation. Dynamic bodies use the selected
 object's transform scale for AABB half-extents and collide with a static ground
 plane. Simulation state is runtime-only and is reset when a project is loaded.
+
+## On-device language model connection
+
+The AI Assistant includes a local inference path that sends prompts only to
+127.0.0.1:9931 using the OpenAI-compatible llama.cpp chat-completions API.
+Start the local server in Termux with the GGUF model already on the device:
+
+```sh
+llama-server -m ~/NEXORA/models/nexora-model.gguf --host 127.0.0.1 --port 9931 -c 512 -t 2
+```
+
+The Android request runs asynchronously and response data is capped at 1 MiB.
+The offline editor-action preview remains separate and allow-listed; generated
+model text is never executed as an editor command. The app does not bundle
+llama.cpp or a model file: the Termux server must be running on the same device.

@@ -1221,30 +1221,27 @@ public final class MainActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(12), dp(8), dp(12), dp(4));
-        TextView intro = label(
-            "Offline AI assistant • Describe an editor action. Every change is previewed before it is applied.",
-            11, MUTED);
-        content.addView(intro);
+        content.addView(label("LOCAL MODEL • Inference runs on this same Android device; no cloud request.", 11, MUTED));
         EditText prompt = new EditText(this);
         prompt.setTextColor(TEXT);
         prompt.setHintTextColor(MUTED);
-        prompt.setHint("Try: create a cube, duplicate selected, delete selected, start particles, or help");
-        prompt.setMinLines(2);
-        prompt.setMaxLines(4);
-        prompt.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
-            android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        content.addView(prompt, new LinearLayout.LayoutParams(-1, dp(76)));
+        prompt.setHint("Ask about modeling, materials, animation, rigging or VFX…");
+        prompt.setMinLines(3);
+        prompt.setMaxLines(5);
+        prompt.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        content.addView(prompt, new LinearLayout.LayoutParams(-1, dp(88)));
+        content.addView(label("Endpoint: 127.0.0.1:9931 • llama.cpp OpenAI-compatible server", 10, MUTED));
         new AlertDialog.Builder(this)
-            .setTitle("CINEMATIC AI CREATION")
+            .setTitle("CINEMATIC LOCAL AI")
             .setView(content)
             .setNegativeButton("CLOSE", null)
-            .setNeutralButton("PREVIEW", (dialog, which) -> {
+            .setNeutralButton("PREVIEW EDITOR ACTION", (dialog, which) -> {
                 final String request = prompt.getText().toString().trim();
                 if (request.isEmpty() || view == null) return;
                 view.queueEvent(() -> {
                     final String preview = NativeBridge.previewAiPrompt(request);
                     runOnUiThread(() -> new AlertDialog.Builder(this)
-                        .setTitle("AI ACTION PREVIEW")
+                        .setTitle("OFFLINE ACTION PREVIEW")
                         .setMessage(preview == null ? "No plan returned." : preview)
                         .setNegativeButton("CANCEL", null)
                         .setPositiveButton("APPLY", (confirm, choice) -> {
@@ -1254,16 +1251,29 @@ public final class MainActivity extends Activity {
                                 refreshPropertiesOnGlThread();
                                 refreshStatusOnGlThread();
                                 runOnUiThread(() -> new AlertDialog.Builder(this)
-                                    .setTitle("AI RESULT")
+                                    .setTitle("EDITOR ACTION RESULT")
                                     .setMessage(result == null ? "No result returned." : result)
-                                    .setPositiveButton("CLOSE", null)
-                                    .show());
+                                    .setPositiveButton("CLOSE", null).show());
                             });
-                        })
-                        .show());
+                        }).show());
                 });
             })
-            .show();
+            .setPositiveButton("ASK LOCAL MODEL", (dialog, which) -> {
+                final String request = prompt.getText().toString().trim();
+                if (request.isEmpty()) return;
+                final AlertDialog waiting = new AlertDialog.Builder(this)
+                    .setTitle("LOCAL INFERENCE").setMessage("Waiting for the on-device model…")
+                    .setCancelable(false).create();
+                waiting.show();
+                LocalLlmClient.ask(request, (answer, error) -> {
+                    if (isFinishing()) return;
+                    waiting.dismiss();
+                    new AlertDialog.Builder(this)
+                        .setTitle(error == null ? "LOCAL MODEL RESPONSE" : "LOCAL MODEL UNAVAILABLE")
+                        .setMessage(error == null ? answer : error)
+                        .setPositiveButton("CLOSE", null).show();
+                });
+            }).show();
     }
 
     private void showScriptConsole() {
