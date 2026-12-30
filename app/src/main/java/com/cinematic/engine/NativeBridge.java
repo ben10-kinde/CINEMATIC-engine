@@ -74,7 +74,7 @@ final class NativeBridge {
     static native boolean addRigidBodyForSelected();
     static native boolean setPhysicsSimulationEnabled(boolean enabled);
     static native String getPhysicsStatus();
-    static native void setLightingIntensity(float intensity);
+    static native boolean setLightingIntensity(float intensity);
     static native boolean duplicateSelected();
     static native boolean deleteSelected();
     static native boolean selectNext();
