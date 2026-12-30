@@ -128,11 +128,14 @@ class EditorBridgeClient:
         if result.get("request_id") != request_id:
             raise EditorBridgeError("Editor bridge request ID mismatch")
         state = result.get("approval_state")
-        if state not in {"pending", "approved", "rejected"}:
+        if state not in {"pending", "approved", "rejected", "expired"}:
             raise EditorBridgeError("Editor returned an invalid approval state")
         if state == "pending":
             return {"status": "pending", "request_id": request_id,
                     "message": "Waiting for approval in the CINEMATIC editor."}
+        if state == "expired":
+            return {"status": "expired", "request_id": request_id,
+                    "message": "The CINEMATIC editor approval request expired."}
         if state == "rejected":
             return {"status": "rejected", "request_id": request_id,
                     "message": "The CINEMATIC editor user rejected this action."}
