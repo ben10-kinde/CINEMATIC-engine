@@ -1,0 +1,332 @@
+cmake_minimum_required(VERSION 3.22)
+project(CinematicEngine VERSION 0.13.0 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_library(cinematic_engine STATIC engine/src/scene.cpp engine/src/camera.cpp engine/src/viewport_controller.cpp engine/src/material.cpp engine/src/asset.cpp engine/src/animation.cpp engine/src/skinning.cpp engine/src/project.cpp
+    engine/src/physics.cpp
+    engine/src/timeline.cpp
+    engine/src/properties_inspector.cpp)
+target_sources(cinematic_engine PRIVATE engine/src/render_queue.cpp engine/src/scene_renderer.cpp
+    engine/src/raycast.cpp
+    engine/src/transform_gizmo.cpp)
+target_include_directories(cinematic_engine PUBLIC engine/include)
+option(CINEMATIC_ENABLE_ANDROID_RENDERER
+ "Enable Android OpenGL ES renderer" OFF)
+
+if(ANDROID AND CINEMATIC_ENABLE_ANDROID_RENDERER)
+target_sources(cinematic_engine PRIVATE platform/android/gles_renderer.cpp)
+ target_link_libraries(cinematic_engine PUBLIC GLESv3 android log)
+endif()
+option(CINEMATIC_BUILD_EXAMPLE "Build portable viewport example" ON)
+if(CINEMATIC_BUILD_EXAMPLE)
+ add_executable(cinematic_viewport_demo examples/viewport_demo.cpp)
+ target_link_libraries(cinematic_viewport_demo PRIVATE cinematic_engine)
+endif()
+add_executable(cinematic_scene_demo examples/scene_editor_demo.cpp)
+target_link_libraries(cinematic_scene_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_animation_demo examples/animation_demo.cpp)
+target_link_libraries(cinematic_animation_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_skinning_demo examples/skinning_demo.cpp)
+target_link_libraries(cinematic_skinning_demo PRIVATE cinematic_engine)
+
+# 0.10.0 editable mesh and character construction core
+target_sources(cinematic_engine PRIVATE engine/src/mesh.cpp)
+add_executable(cinematic_mesh_demo examples/mesh_editor_demo.cpp)
+target_link_libraries(cinematic_mesh_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_character_rig_demo examples/character_rig_demo.cpp)
+target_link_libraries(cinematic_character_rig_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_asset_scene_demo examples/asset_scene_demo.cpp)
+target_link_libraries(cinematic_asset_scene_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_asset_persistence_demo examples/asset_persistence_demo.cpp)
+target_link_libraries(cinematic_asset_persistence_demo PRIVATE cinematic_engine)
+
+# 0.13.2 stable asset and material identity restoration
+add_executable(cinematic_identity_restore_demo
+    examples/identity_restore_demo.cpp)
+target_link_libraries(cinematic_identity_restore_demo
+    PRIVATE cinematic_engine)
+
+
+# 0.14.0 unified project persistence test
+add_executable(cinematic_project_roundtrip_demo
+    examples/project_roundtrip_demo.cpp)
+target_link_libraries(cinematic_project_roundtrip_demo
+    PRIVATE cinematic_engine)
+
+# 0.15.0 backend-independent render submission
+add_executable(cinematic_render_queue_demo
+    examples/render_queue_demo.cpp)
+target_link_libraries(cinematic_render_queue_demo
+    PRIVATE cinematic_engine)
+
+add_executable(cinematic_scene_render_frame_demo
+    examples/scene_render_frame_demo.cpp)
+target_link_libraries(cinematic_scene_render_frame_demo
+    PRIVATE cinematic_engine)
+
+# 0.17.0 normal-matrix mathematics regression
+add_executable(cinematic_normal_matrix_demo
+    examples/normal_matrix_demo.cpp)
+target_link_libraries(cinematic_normal_matrix_demo
+    PRIVATE cinematic_engine)
+
+
+add_executable(cinematic_raycast_demo
+    examples/raycast_demo.cpp
+)
+target_link_libraries(cinematic_raycast_demo PRIVATE cinematic_engine)
+
+
+add_executable(cinematic_transform_gizmo_demo
+    examples/transform_gizmo_demo.cpp
+)
+target_link_libraries(cinematic_transform_gizmo_demo PRIVATE cinematic_engine)
+
+
+# Transform constraints integration
+target_sources(cinematic_engine PRIVATE
+    engine/src/transform_constraints.cpp
+)
+
+
+add_executable(cinematic_transform_constraints_demo
+    examples/transform_constraints_demo.cpp
+)
+target_link_libraries(cinematic_transform_constraints_demo
+    PRIVATE cinematic_engine
+)
+
+
+# Editor command history
+target_sources(cinematic_engine PRIVATE
+    engine/src/editor_history.cpp
+)
+
+
+add_executable(cinematic_editor_history_demo
+    examples/editor_history_demo.cpp
+)
+target_link_libraries(cinematic_editor_history_demo
+    PRIVATE cinematic_engine
+)
+
+
+# Multi-object editor selection
+target_sources(cinematic_engine PRIVATE
+    engine/src/editor_selection.cpp
+)
+
+
+add_executable(cinematic_editor_selection_demo
+    examples/editor_selection_demo.cpp
+)
+target_link_libraries(cinematic_editor_selection_demo
+    PRIVATE cinematic_engine
+)
+
+
+# Undoable multi-object transform operations
+target_sources(cinematic_engine PRIVATE
+    engine/src/editor_batch.cpp
+)
+
+
+add_executable(cinematic_editor_batch_demo
+    examples/editor_batch_demo.cpp
+)
+target_link_libraries(cinematic_editor_batch_demo
+    PRIVATE cinematic_engine
+)
+
+
+# Shared-pivot group transforms
+target_sources(cinematic_engine PRIVATE
+    engine/src/editor_group_transform.cpp
+)
+
+
+add_executable(cinematic_editor_group_transform_demo
+    examples/editor_group_transform_demo.cpp
+)
+target_link_libraries(cinematic_editor_group_transform_demo
+    PRIVATE cinematic_engine
+)
+
+
+# Scene hierarchy and outliner data model
+target_sources(cinematic_engine PRIVATE
+    engine/src/scene_hierarchy.cpp
+)
+
+
+add_executable(cinematic_scene_hierarchy_demo
+    examples/scene_hierarchy_demo.cpp
+)
+target_link_libraries(cinematic_scene_hierarchy_demo
+    PRIVATE cinematic_engine
+)
+
+
+target_sources(cinematic_engine PRIVATE engine/src/scene_editor.cpp)
+target_sources(cinematic_engine PRIVATE engine/src/editor_session.cpp)
+
+add_executable(cinematic_scene_editor_demo examples/scene_editor_demo.cpp)
+target_link_libraries(cinematic_scene_editor_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_scene_editor_transaction_demo examples/scene_editor_transaction_demo.cpp)
+target_link_libraries(cinematic_scene_editor_transaction_demo PRIVATE cinematic_engine)
+
+target_sources(cinematic_engine PRIVATE engine/src/editor_action_batch.cpp)
+
+add_executable(cinematic_editor_action_batch_demo examples/editor_action_batch_demo.cpp)
+target_link_libraries(cinematic_editor_action_batch_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_editor_guarded_command_demo examples/editor_guarded_command_demo.cpp)
+target_link_libraries(cinematic_editor_guarded_command_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_editor_guarded_recovery_demo examples/editor_guarded_recovery_demo.cpp)
+target_link_libraries(cinematic_editor_guarded_recovery_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_editor_transaction_recovery_demo examples/editor_transaction_recovery_demo.cpp)
+target_link_libraries(cinematic_editor_transaction_recovery_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_editor_session_demo
+    examples/editor_session_demo.cpp
+)
+target_link_libraries(cinematic_editor_session_demo PRIVATE cinematic_engine)
+
+# 0.33.0 - Live scene editor bridge
+target_sources(cinematic_engine PRIVATE
+    engine/src/scene_editor_bridge.cpp
+)
+
+add_executable(cinematic_scene_editor_bridge_demo
+    examples/scene_editor_bridge_demo.cpp
+)
+
+target_link_libraries(cinematic_scene_editor_bridge_demo
+    PRIVATE cinematic_engine
+)
+
+# 0.34.0 - Unified undoable scene operations
+add_executable(cinematic_scene_editor_operations_demo
+    examples/scene_editor_operations_demo.cpp
+)
+target_link_libraries(cinematic_scene_editor_operations_demo
+    PRIVATE cinematic_engine
+)
+
+add_executable(cinematic_physics_demo examples/physics_demo.cpp)
+target_link_libraries(cinematic_physics_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_timeline_demo examples/timeline_demo.cpp)
+target_link_libraries(cinematic_timeline_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_properties_inspector_demo
+    examples/properties_inspector_demo.cpp)
+target_link_libraries(cinematic_properties_inspector_demo
+    PRIVATE cinematic_engine)
+
+
+add_library(cinematic_graphics_foundation
+    engine/src/graphics_foundation.cpp
+)
+target_include_directories(cinematic_graphics_foundation
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+target_compile_features(cinematic_graphics_foundation PUBLIC cxx_std_17)
+
+add_executable(cinematic_graphics_foundation_demo
+    examples/graphics_foundation_demo.cpp
+)
+target_link_libraries(cinematic_graphics_foundation_demo
+    PRIVATE cinematic_graphics_foundation
+)
+
+
+add_library(cinematic_advanced_simulation
+    engine/src/advanced_simulation.cpp
+)
+target_include_directories(cinematic_advanced_simulation
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+target_compile_features(cinematic_advanced_simulation PUBLIC cxx_std_17)
+
+add_executable(cinematic_advanced_simulation_demo
+    examples/advanced_simulation_demo.cpp
+)
+target_link_libraries(cinematic_advanced_simulation_demo
+    PRIVATE cinematic_advanced_simulation
+)
+
+# Independent VFX and procedural environment foundation
+add_library(cinematic_world_fx
+    engine/src/world_fx.cpp
+)
+
+target_include_directories(cinematic_world_fx
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+
+target_compile_features(cinematic_world_fx PUBLIC cxx_std_17)
+
+add_executable(cinematic_world_fx_demo
+    examples/world_fx_demo.cpp
+)
+
+target_link_libraries(cinematic_world_fx_demo
+    PRIVATE cinematic_world_fx
+)
+
+target_compile_options(cinematic_world_fx_demo PRIVATE -UNDEBUG)
+
+# Independent advanced camera and cinematic foundation
+add_library(cinematic_camera_system
+    engine/src/camera_system.cpp
+)
+
+target_include_directories(cinematic_camera_system
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+
+target_compile_features(cinematic_camera_system PUBLIC cxx_std_17)
+
+add_executable(cinematic_camera_system_demo
+    examples/camera_system_demo.cpp
+)
+
+target_link_libraries(cinematic_camera_system_demo
+    PRIVATE cinematic_camera_system
+)
+
+target_compile_options(cinematic_camera_system_demo PRIVATE -UNDEBUG)
+
+# Independent asset pipeline foundation
+add_library(cinematic_asset_pipeline
+    engine/src/asset_pipeline.cpp
+)
+
+target_include_directories(cinematic_asset_pipeline
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/engine/include
+)
+
+target_compile_features(cinematic_asset_pipeline PUBLIC cxx_std_17)
+
+add_executable(cinematic_asset_pipeline_demo
+    examples/asset_pipeline_demo.cpp
+)
+
+target_link_libraries(cinematic_asset_pipeline_demo
+    PRIVATE cinematic_asset_pipeline
+)
+
+target_compile_options(cinematic_asset_pipeline_demo PRIVATE -UNDEBUG)
