@@ -298,9 +298,9 @@ final class McpBridgeServer implements AutoCloseable {
         String id = request.optString("request_id");
         PendingAction action = pending.get(id);
         if (action == null) return errorResponse("request_not_found");
+        if ("pending".equals(action.state) && isExpired(action)) action.state = "expired";
         JSONObject response = new JSONObject().put("protocol", PROTOCOL)
             .put("request_id", id).put("approval_state", action.state);
-        if ("pending".equals(action.state) && isExpired(action)) action.state = "expired";
         if ("pending".equals(action.state)) return response.put("status", "pending");
         if ("expired".equals(action.state)) {
             pending.remove(id, action);
