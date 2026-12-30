@@ -43,7 +43,7 @@ Status meanings:
 | editor/scene_hierarchy | scene_hierarchy.* and scene editor bridge | Foundation | Parenting UX, filtering, drag/drop and undo coverage |
 | editor/properties | properties_inspector.* | Partial | Complete typed inspectors and property validation |
 | editor/transform_gizmos | transform_gizmo.* and constraints | Partial | Screen-space handles, snapping, axis constraints and touch precision |
-| editor/node_editor | node_graph.* and node_graph_editor.*; typed connections, cycle checks, positioned nodes, selection and pan/zoom authoring model | Partial | Build an interactive canvas UI, node registry, evaluation/runtime, graph persistence and Android/desktop integration |
+| editor/node_editor | node_graph.* and node_graph_editor.*; typed connections, cycle checks, positioned nodes, selection, pan/zoom, typed evaluation runtime and bounded versioned graph topology serialization | Partial | Build interactive Android/desktop canvas UI, persist editor node positions/view state, and add graph asset browser integration |
 | editor/asset_browser | asset_pipeline/resource_manager and Android asset list | Partial | Thumbnails, filtering, metadata, drag/drop and import status |
 | editor/workspace | workspace.* and Android panels | Partial | Docking/layout persistence and responsive panel management |
 | editor/console | no verified interactive console | Missing | Log routing, filters, command execution and scripting diagnostics |
@@ -75,11 +75,11 @@ Status meanings:
 | vfx/volumetrics | no verified volumetric renderer | Missing | Quality tiers and mobile performance budget |
 | vfx/weather | no verified weather system | Missing | Weather states, transitions and environment integration |
 | vfx/post_processing | renderer shader foundations | Partial | Composable post stack, color grading and render targets |
-| ai/scene_generation | ai_creation.* | Partial | Constraint-based generation and editable outputs |
+| ai/scene_generation | ai_creation.* plus typed generation provider/router and bounded output validation | Partial | Connect production scene-generation models and import generated editable scene assets |
 | ai/asset_recognition | no verified recognition model/runtime | Missing | On-device model strategy, metadata and fallback behavior |
-| ai/animation_assistance | no verified assistant workflow | Missing | Pose suggestions, preview and non-destructive application |
-| ai/procedural_assistance | AI creation foundations | Partial | Parameter suggestions and deterministic generation |
-| ai/task_system | no verified task orchestration | Missing | Job queue, cancellation, progress and resource limits |
+| ai/animation_assistance | AI provider interface only; no specialized animation model connected | Partial | Connect animation generation/pose models, validate clips and provide preview/retarget workflows |
+| ai/procedural_assistance | Offline allow-listed editor command planner and HTTPS cloud planning UI; typed asset-generation provider seam | Partial | Add actual on-device LLM inference, cloud plan decoder in native orchestration, and production mesh/texture/rig/clip providers |
+| ai/task_system | no verified AI job orchestration; general task-system foundation exists | Partial | Add cancellable AI jobs, progress, memory budgets and provider lifecycle management |
 | assets/models | OBJ and bounded ASCII/binary STL import/export | Partial | Add glTF/GLB, materials/skin/animation import, thumbnails and round-trip validation |
 | assets/textures | bounded P3/P6 PPM RGB import/export codec | Partial | Add PNG/JPEG decoding, mipmaps, GPU upload, compression and texture import settings |
 | assets/materials | material.* | Partial | Material asset serialization and browser integration |
