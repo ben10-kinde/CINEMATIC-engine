@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.util.concurrent.Semaphore;
 
 /** Authenticated, loopback-only, one-request-per-connection MCP editor bridge. */
 final class McpBridgeServer implements AutoCloseable {
@@ -27,6 +28,7 @@ final class McpBridgeServer implements AutoCloseable {
     static final int MAX_FRAME = 1024 * 1024;
     private final byte[] token;
     private final RequestHandler handler;
+    private final Semaphore workers = new Semaphore(4);
     private volatile boolean running;
     private ServerSocket server;
     private Thread acceptThread;
@@ -51,8 +53,12 @@ final class McpBridgeServer implements AutoCloseable {
         while (running) {
             try {
                 Socket socket = server.accept();
+                if (!workers.tryAcquire()) { socket.close(); continue; }
                 socket.setSoTimeout(10000);
-                Thread worker = new Thread(() -> serve(socket), "CINEMATIC-MCP-Client");
+                Thread worker = new Thread(() -> {
+                    try { serve(socket); }
+                    finally { workers.release(); }
+                }, "CINEMATIC-MCP-Client");
                 worker.setDaemon(true);
                 worker.start();
             } catch (IOException e) {
