@@ -47,6 +47,7 @@ final class NativeBridge {
     static native boolean createEnvironmentConfigured(int resolution, float spacing,
         float amplitude, float frequency, int seed);
     static native String getSceneHierarchy();
+    static native String getMcpSceneSnapshot();
     static native boolean selectSceneEntity(long entityId);
     static native boolean selectSceneEntities(long[] entityIds);
     static native boolean clearSceneSelection();
