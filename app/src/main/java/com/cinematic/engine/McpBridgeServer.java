@@ -14,7 +14,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.util.Base64;
+import android.util.Base64;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Authenticated loopback MCP bridge. All edits require an explicit editor approval. */
@@ -56,7 +56,7 @@ final class McpBridgeServer implements AutoCloseable {
         this.listener = listener;
         byte[] secret = new byte[32];
         new SecureRandom().nextBytes(secret);
-        this.token = Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
+        this.token = Base64.encodeToString(secret, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
         this.serverSocket = new ServerSocket(PORT, 8, InetAddress.getByName("127.0.0.1"));
     }
 
