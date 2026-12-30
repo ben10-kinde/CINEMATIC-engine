@@ -1,0 +1,32 @@
+name: CINEMATIC Desktop Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-desktop:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build build-essential libsdl2-dev
+      - name: Configure desktop editor
+        run: cmake -S . -B build-desktop -G Ninja -DCMAKE_BUILD_TYPE=Release -DCINEMATIC_BUILD_DESKTOP=ON -DCINEMATIC_BUILD_EXAMPLE=OFF -DBUILD_TESTING=OFF
+      - name: Build desktop editor
+        run: cmake --build build-desktop --target cinematic_desktop_editor --parallel 2
+      - name: Upload desktop executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: CINEMATIC-Linux-Desktop
+          path: build-desktop/cinematic_desktop_editor
+          if-no-files-found: error
+          retention-days: 14
