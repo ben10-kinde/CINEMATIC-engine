@@ -45,26 +45,26 @@ int main() {
 
     std::vector<std::uint8_t> encoded;
     assert(graph.serialize(encoded));
-    NodeGraph restored;
-    assert(restored.deserialize(encoded));
-    assert(restored.nodeCount() == graph.nodeCount());
-    assert(restored.connectionCount() == graph.connectionCount());
-    assert(restored.validate());
+    NodeGraph topologyRestored;
+    assert(topologyRestored.deserialize(encoded));
+    assert(topologyRestored.nodeCount() == graph.nodeCount());
+    assert(topologyRestored.connectionCount() == graph.connectionCount());
+    assert(topologyRestored.validate());
 
     const auto result = runtime.evaluate(graph);
     assert(result.success);
     assert(std::fabs(std::get<float>(result.outputs.at(sum).at("Value")) - 5.0f) < 1e-6f);
     assert(std::fabs(std::get<float>(result.outputs.at(product).at("Value")) - 10.0f) < 1e-6f);
 
-    const auto restoredResult = runtime.evaluate(restored);
+    const auto restoredResult = runtime.evaluate(topologyRestored);
     assert(restoredResult.success);
     assert(std::fabs(std::get<float>(
         restoredResult.outputs.at(product).at("Value")) - 10.0f) < 1e-6f);
-    auto corrupt = encoded;
-    corrupt[4] = 0xff;
-    const auto oldCount = restored.nodeCount();
-    assert(!restored.deserialize(corrupt));
-    assert(restored.nodeCount() == oldCount);
+    auto corruptTopology = encoded;
+    corruptTopology[4] = 0xff;
+    const auto oldCount = topologyRestored.nodeCount();
+    assert(!topologyRestored.deserialize(corruptTopology));
+    assert(topologyRestored.nodeCount() == oldCount);
 
     NodeGraph unsupported;
     NodeDefinition unknown;
