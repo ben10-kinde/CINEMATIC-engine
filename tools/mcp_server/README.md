@@ -37,9 +37,10 @@ python3 -m unittest discover -s tools/mcp_server -p 'test_*.py' -v
 
 ## Connect an MCP client
 
-Configure the client to launch the command above as a stdio MCP server. The
-project root must be an explicitly selected directory. Do not put API keys in
-this server or in the Android APK; the AI host owns model credentials.
+Configure the AI host to launch this command as a stdio MCP server. A project
+root is optional when the authenticated live-editor bridge is configured.
+Do not put AI provider API keys in this server or in the Android APK; the AI
+host owns model credentials.
 
 ## Live editor integration
 
