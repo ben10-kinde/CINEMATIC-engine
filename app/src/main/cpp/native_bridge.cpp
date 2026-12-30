@@ -306,6 +306,16 @@ static bool initializeScriptConsole() {
             return addObject(cinematic::makeBox("Script Cube", {0, 0, 0}, {1, 1, 1}),
                              "Script Cube");
         }) ||
+        !registerCommand("create_sphere", 10,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            return addObject(makeSphere("Script Sphere"), "Script Sphere");
+        }) ||
+        !registerCommand("create_plane", 10,
+        [](cinematic::ScriptInstance&, const auto& args) {
+            if (!args.empty()) return false;
+            return addObject(makePlane(), "Script Plane");
+        }) ||
         !registerCommand("duplicate_selected", 10,
         [](cinematic::ScriptInstance&, const auto& args) {
             if (!args.empty() || !selectedEntity) return false;
