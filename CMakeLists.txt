@@ -436,6 +436,7 @@ endif()
 target_sources(cinematic_engine PRIVATE
     engine/src/node_graph.cpp
     engine/src/node_graph_editor.cpp
+    engine/src/node_graph_runtime.cpp
 )
 
 add_executable(cinematic_node_graph_demo
@@ -443,6 +444,14 @@ add_executable(cinematic_node_graph_demo
 )
 
 target_link_libraries(cinematic_node_graph_demo PRIVATE cinematic_engine)
+
+add_executable(cinematic_node_graph_runtime_demo
+    examples/node_graph_runtime_demo.cpp
+)
+target_link_libraries(cinematic_node_graph_runtime_demo PRIVATE cinematic_engine)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(cinematic_node_graph_runtime_demo PRIVATE -UNDEBUG)
+endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(cinematic_node_graph_demo PRIVATE -UNDEBUG)
@@ -699,6 +708,7 @@ if(BUILD_TESTING)
         cinematic_ui_system_demo
         cinematic_workspace_demo
         cinematic_node_graph_demo
+        cinematic_node_graph_runtime_demo
         cinematic_node_graph_editor_demo
         cinematic_timeline_system_demo
         cinematic_scripting_system_demo
