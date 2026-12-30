@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_IMPORT_OBJ = 4102;
     private static final int REQUEST_EXPORT_OBJ = 4103;
     private static final int REQUEST_IMPORT_PROJECT = 4104;
-    private static final int REQUEST_EXPORT_STL = 4105;
+    private static final int REQUEST_EXPORT_STL = 4105;\n    private static final int REQUEST_EXPORT_TEXTURE = 4106;
     private static final long MAX_PROJECT_ZIP_BYTES = 128L * 1024L * 1024L;
     private static final long MAX_PROJECT_EXPANDED_BYTES = 256L * 1024L * 1024L;
     private static final int MAX_OBJ_BYTES = 32 * 1024 * 1024;
@@ -75,7 +75,7 @@ public final class MainActivity extends Activity {
     private TextView physicsStatusLabel;
     private boolean physicsRunning = false;
     private String pendingObjExport = null;
-    private byte[] pendingStlExport = null;
+    private byte[] pendingStlExport = null;\n    private byte[] pendingTextureExport = null;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     @Override public void onCreate(Bundle state) {
@@ -163,7 +163,7 @@ public final class MainActivity extends Activity {
                 break;
             case "CREATE":
                 items = new String[]{"Cube", "Sphere", "Plane",
-                    "Rigged Character", "Procedural Terrain", "Scene Generator"};
+                    "Rigged Character", "Procedural Terrain", "Scene Generator", "Procedural Mesh", "Generate Texture"};
                 break;
             case "VIEW":
                 items = new String[]{"Console", "Asset Browser", "Rig Editor", "Animation Clips", "Script Console"};
@@ -200,7 +200,7 @@ public final class MainActivity extends Activity {
                     case "Plane": createPrimitive(2); break;
                     case "Rigged Character": runNative(() -> NativeBridge.createCharacter()); break;
                     case "Procedural Terrain": showEnvironmentSettings(); break;
-                    case "Scene Generator": showSceneGeneratorDialog(); break;
+                    case "Scene Generator": showSceneGeneratorDialog(); break;\n                    case "Procedural Mesh": showProceduralMeshDialog(); break;\n                    case "Generate Texture": showProceduralTextureDialog(); break;
                 }
             } else if (menuName.equals("VIEW")) {
                 if (action.equals("Console")) showConsole();
@@ -1437,7 +1437,84 @@ public final class MainActivity extends Activity {
                 " BODIES • " + values[2] + " COLLISIONS");
     }
 
-    private void showSceneGeneratorDialog() {
+private void showProceduralMeshDialog() {
+        EditText prompt = new EditText(this);
+        prompt.setTextColor(TEXT);
+        prompt.setHintTextColor(MUTED);
+        prompt.setHint("low-poly tree, rock, crystal, barrel, building or humanoid character");
+        prompt.setText("low-poly crystal");
+        new AlertDialog.Builder(this)
+            .setTitle("PROCEDURAL MESH GENERATOR")
+            .setMessage("Creates editable geometry locally and adds it to the current scene.")
+            .setView(prompt)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("GENERATE", (dialog, which) -> {
+                final String request = prompt.getText().toString().trim();
+                if (request.isEmpty() || view == null) return;
+                view.queueEvent(() -> {
+                    final boolean created = NativeBridge.generateProceduralMesh(request);
+                    refreshPropertiesOnGlThread();
+                    refreshStatusOnGlThread();
+                    runOnUiThread(() -> Toast.makeText(this,
+                        created ? "Procedural mesh added to scene" :
+                            "Unsupported prompt or mesh generation failed",
+                        Toast.LENGTH_LONG).show());
+                });
+            }).show();
+    }
+
+    private void showProceduralTextureDialog() {
+        EditText prompt = new EditText(this);
+        prompt.setTextColor(TEXT);
+        prompt.setHintTextColor(MUTED);
+        prompt.setHint("weathered blue stone, bark, foliage, gold metal, ice…");
+        prompt.setText("weathered blue stone");
+        new AlertDialog.Builder(this)
+            .setTitle("PROCEDURAL TEXTURE GENERATOR")
+            .setMessage("Creates a 128×128 RGB PPM texture locally, then lets you save it.")
+            .setView(prompt)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("GENERATE", (dialog, which) -> {
+                final String request = prompt.getText().toString().trim();
+                if (request.isEmpty() || view == null) return;
+                view.queueEvent(() -> {
+                    final byte[] bytes = NativeBridge.generateProceduralTexture(request);
+                    runOnUiThread(() -> {
+                        if (bytes == null || bytes.length == 0) {
+                            Toast.makeText(this, "Texture generation failed",
+                                Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        pendingTextureExport = bytes;
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("application/octet-stream");
+                        intent.putExtra(Intent.EXTRA_TITLE, "CINEMATIC_Texture.ppm");
+                        startActivityForResult(intent, REQUEST_EXPORT_TEXTURE);
+                    });
+                });
+            }).show();
+    }
+
+    private void writeTextureExport(Uri destination) {
+        final byte[] bytes = pendingTextureExport;
+        pendingTextureExport = null;
+        if (bytes == null) return;
+        new Thread(() -> {
+            try (OutputStream output = getContentResolver().openOutputStream(destination)) {
+                if (output == null) throw new IOException("Could not open texture destination");
+                output.write(bytes);
+                runOnUiThread(() -> Toast.makeText(this,
+                    "Procedural texture exported", Toast.LENGTH_LONG).show());
+            } catch (IOException error) {
+                runOnUiThread(() -> Toast.makeText(this,
+                    "Texture export failed: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show());
+            }
+        }, "CINEMATIC-texture-export").start();
+    }
+
+        private void showSceneGeneratorDialog() {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(8), dp(14), dp(4));

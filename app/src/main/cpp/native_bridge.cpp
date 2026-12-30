@@ -30,6 +30,8 @@
 #include "cinematic/advanced_simulation.hpp"
 #include "cinematic/ai_creation.hpp"
 #include "cinematic/ai_engine.hpp"
+#include "cinematic/ai_generation.hpp"
+#include "cinematic/procedural_generation.hpp"
 #include "cinematic/skinning.hpp"
 #include "cinematic/physics.hpp"
 #include "cinematic/node_graph.hpp"
@@ -1718,6 +1720,65 @@ Java_com_cinematic_engine_NativeBridge_createGeneratedScene(
     const bool created = createGeneratedScene(
         description, static_cast<std::size_t>(count), spacing);
     return created ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_generateProceduralMesh(
+    JNIEnv* env, jclass, jstring jprompt) {
+    if (!ready || !jprompt) return JNI_FALSE;
+    const char* raw = env->GetStringUTFChars(jprompt, nullptr);
+    if (!raw) return JNI_FALSE;
+    const std::string prompt(raw);
+    env->ReleaseStringUTFChars(jprompt, raw);
+    if (prompt.empty() || prompt.size() > 512) return JNI_FALSE;
+    cinematic::ai::ProceduralGenerationProvider provider;
+    cinematic::ai::GenerationRouter router;
+    router.addProvider(&provider);
+    cinematic::ai::GeneratedAsset asset;
+    std::string error;
+    if (!router.generate({cinematic::ai::GeneratedAssetKind::Mesh,
+        prompt, "obj", 8u * 1024u * 1024u}, asset, error)) {
+        logMessage(cinematic::LogLevel::Warning, "asset_generation", error);
+        return JNI_FALSE;
+    }
+    const std::string obj(asset.bytes.begin(), asset.bytes.end());
+    cinematic::Mesh mesh;
+    if (!cinematic::importWavefrontObj(obj, "Generated Asset", mesh, &error) ||
+        !addObject(std::move(mesh), "Generated Asset")) {
+        logMessage(cinematic::LogLevel::Error, "asset_generation",
+            error.empty() ? "Generated mesh could not be added to the scene" : error);
+        return JNI_FALSE;
+    }
+    logMessage(cinematic::LogLevel::Info, "asset_generation", asset.description);
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_cinematic_engine_NativeBridge_generateProceduralTexture(
+    JNIEnv* env, jclass, jstring jprompt) {
+    if (!jprompt) return nullptr;
+    const char* raw = env->GetStringUTFChars(jprompt, nullptr);
+    if (!raw) return nullptr;
+    const std::string prompt(raw);
+    env->ReleaseStringUTFChars(jprompt, raw);
+    if (prompt.empty() || prompt.size() > 512) return nullptr;
+    cinematic::ai::ProceduralGenerationProvider provider;
+    cinematic::ai::GenerationRouter router;
+    router.addProvider(&provider);
+    cinematic::ai::GeneratedAsset asset;
+    std::string error;
+    if (!router.generate({cinematic::ai::GeneratedAssetKind::Texture,
+        prompt, "ppm", 2u * 1024u * 1024u}, asset, error)) {
+        logMessage(cinematic::LogLevel::Warning, "texture_generation", error);
+        return nullptr;
+    }
+    if (asset.bytes.size() > static_cast<std::size_t>(std::numeric_limits<jsize>::max()))
+        return nullptr;
+    jbyteArray result = env->NewByteArray(static_cast<jsize>(asset.bytes.size()));
+    if (!result) return nullptr;
+    env->SetByteArrayRegion(result, 0, static_cast<jsize>(asset.bytes.size()),
+        reinterpret_cast<const jbyte*>(asset.bytes.data()));
+    return result;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
