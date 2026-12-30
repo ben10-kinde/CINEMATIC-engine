@@ -1914,6 +1914,10 @@ public final class MainActivity extends Activity {
             writeObjExport(data.getData());
             return;
         }
+        if (requestCode == REQUEST_EXPORT_STL) {
+            writeStlExport(data.getData());
+            return;
+        }
         if (requestCode == REQUEST_IMPORT_PROJECT) {
             importProjectZip(data.getData());
             return;
