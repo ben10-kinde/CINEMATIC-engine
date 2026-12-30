@@ -76,6 +76,8 @@ final class NativeBridge {
     static native String getConsoleLog();
     static native String runScriptCommand(String source);
     static native void clearConsoleLog();
+    static native String previewAiPrompt(String prompt);
+    static native String applyAiPrompt(String prompt);
 
     static native boolean selectMeshElement(
         int kind, int index, boolean additive);
