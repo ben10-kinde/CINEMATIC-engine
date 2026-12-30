@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <vector>
 
 using namespace cinematic;
 
@@ -46,6 +47,25 @@ int main() {
     assert(std::fabs(std::get<float>(result.outputs.at(sum).at("Value")) - 5.0f) < 1e-6f);
     assert(std::fabs(std::get<float>(result.outputs.at(product).at("Value")) - 10.0f) < 1e-6f);
 
+    std::vector<std::uint8_t> encoded;
+    assert(graph.serialize(encoded));
+    NodeGraph restored;
+    assert(restored.deserialize(encoded));
+    assert(restored.nodeCount() == graph.nodeCount());
+    assert(restored.connectionCount() == graph.connectionCount());
+    assert(restored.validate());
+    const auto restoredResult = runtime.evaluate(restored);
+    assert(restoredResult.success);
+    assert(std::fabs(std::get<float>(
+        restoredResult.outputs.at(product).at("Value")) - 10.0f) < 1e-6f);
+
+    // Corrupt input must fail without mutating the previously restored graph.
+    auto corrupt = encoded;
+    corrupt[4] = 0xff;
+    assert(!restored.deserialize(corrupt));
+    assert(restored.nodeCount() == graph.nodeCount());
+    assert(restored.validate());
+
     NodeGraph unsupported;
     NodeDefinition unknown;
     unknown.name = "Unregistered";
@@ -54,6 +74,6 @@ int main() {
     const auto rejected = runtime.evaluate(unsupported);
     assert(!rejected.success && !rejected.error.empty());
 
-    std::cout << "Node graph runtime: typed topological evaluation (2 + 3) * 2 = 10 and deterministic errors passed.\\n";
+    std::cout << "Node graph runtime: typed evaluation, graph round-trip persistence and corrupt-input rejection passed.\\n";
     return 0;
 }
