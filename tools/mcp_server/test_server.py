@@ -45,6 +45,12 @@ class ProjectInspectorTests(unittest.TestCase):
         with self.assertRaises(module.ProjectAccessError):
             self.inspector.list_assets("unknown")
 
+    def test_live_bridge_tools_describe_expired_action_status(self):
+        tools = module.tool_specs(bridge_enabled=True, inspector_enabled=False)
+        status_tool = next(tool for tool in tools if tool["name"] == "editor_action_status")
+        self.assertIn("expired", status_tool["description"])
+        self.assertEqual(set(status_tool["inputSchema"]["required"]), {"request_id"})
+
     def test_mcp_initialize_and_tool_call(self):
         server = module.MCPServer(self.inspector)
         init = server.dispatch({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
