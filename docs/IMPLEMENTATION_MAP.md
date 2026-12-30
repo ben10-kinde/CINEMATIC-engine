@@ -43,7 +43,7 @@ Status meanings:
 | editor/scene_hierarchy | scene_hierarchy.* and scene editor bridge | Foundation | Parenting UX, filtering, drag/drop and undo coverage |
 | editor/properties | properties_inspector.* | Partial | Complete typed inspectors and property validation |
 | editor/transform_gizmos | transform_gizmo.* and constraints | Partial | Screen-space handles, snapping, axis constraints and touch precision |
-| editor/node_editor | node_graph.* | Partial | Interactive graph canvas, node registry, connections, evaluation and serialization |
+| editor/node_editor | node_graph.* and node_graph_editor.*; typed connections, cycle checks, positioned nodes, selection and pan/zoom authoring model | Partial | Build an interactive canvas UI, node registry, evaluation/runtime, graph persistence and Android/desktop integration |
 | editor/asset_browser | asset_pipeline/resource_manager and Android asset list | Partial | Thumbnails, filtering, metadata, drag/drop and import status |
 | editor/workspace | workspace.* and Android panels | Partial | Docking/layout persistence and responsive panel management |
 | editor/console | no verified interactive console | Missing | Log routing, filters, command execution and scripting diagnostics |
@@ -51,15 +51,15 @@ Status meanings:
 | animation/rigging | character rig and skinning foundations | Partial | Bone authoring, hierarchy editing, bind pose and rig UI |
 | animation/skeletons | skinning and character rig foundations | Partial | Skeleton asset format, editing, validation and persistence |
 | animation/keyframes | timeline and transform keyframes | Partial | Multi-property tracks, interpolation, curves and clip editing |
-| animation/facial_animation | facial animation channels in foundations | Partial | Blendshape/pose authoring and UI |
+| animation/facial_animation | facial_rig.* provides named blendshape channels, vertex deltas, bounded weights, control bindings and CPU pose evaluation | Partial | Add visual sculpting, timeline-driven channels, rig persistence and runtime playback |
 | animation/inverse_kinematics | two-bone IK foundation | Partial | Solver options, chains, pole targets and authoring UI |
 | animation/retargeting | no verified retargeting system | Missing | Skeleton mapping, pose conversion and validation |
-| animation/constraints | transform constraints and physics constraints | Partial | Animation constraint stack, ordering and authoring |
+| animation/constraints | transform/physics constraints plus ordered weighted pose-constraint stack | Partial | Add constraint authoring UI, target references, persistence and quaternion-safe rotation handling |
 | animation/animation_blending | animation blending foundation | Partial | Blend trees, state machines and editor graph |
 | characters/modeling | procedural character creation | Partial | Editable topology and modeling tools |
 | characters/deformation | mesh deformation/skinning | Partial | Deformer stack and GPU path |
 | characters/skinning | skinning.* | Foundation | GPU skinning, weight editing and quality tests |
-| characters/facial_rigs | no verified facial-rig editor | Missing | Facial controls, drivers and reusable rig assets |
+| characters/facial_rigs | facial_rig.* supports blendshape creation, rename/remove, per-vertex deltas, control drivers and validation | Partial | Add visual facial-rig editor, reusable asset serialization, timeline binding and GPU deformation path |
 | characters/character_controller | no verified full controller | Missing | Movement states, collision integration and configurable controls |
 | environments/terrain | world_fx and procedural terrain foundation | Partial | Sculpting, LOD, streaming and terrain editor |
 | environments/vegetation | no verified vegetation system | Missing | Instancing, placement, wind and performance controls |
@@ -80,13 +80,13 @@ Status meanings:
 | ai/animation_assistance | no verified assistant workflow | Missing | Pose suggestions, preview and non-destructive application |
 | ai/procedural_assistance | AI creation foundations | Partial | Parameter suggestions and deterministic generation |
 | ai/task_system | no verified task orchestration | Missing | Job queue, cancellation, progress and resource limits |
-| assets/models | asset and mesh foundations | Partial | Format support, validation and thumbnails |
-| assets/textures | no verified complete texture pipeline | Missing | Decode, mipmaps, compression and import settings |
+| assets/models | OBJ and bounded ASCII/binary STL import/export | Partial | Add glTF/GLB, materials/skin/animation import, thumbnails and round-trip validation |
+| assets/textures | bounded P3/P6 PPM RGB import/export codec | Partial | Add PNG/JPEG decoding, mipmaps, GPU upload, compression and texture import settings |
 | assets/materials | material.* | Partial | Material asset serialization and browser integration |
 | assets/animations | animation and skinning foundations | Partial | Clip format, import and retarget metadata |
 | assets/audio | audio_system.* | Partial | Audio import, codecs and metadata |
 | assets/fonts | no verified font pipeline | Missing | Font import, atlas generation and UI integration |
-| assets/import_export | asset_pipeline.* | Partial | General-purpose format adapters and round-trip tests |
+| assets/import_export | OBJ, STL and PPM codecs with bounded input and regression coverage | Partial | Add glTF/GLB, PNG/JPEG, material/animation interchange and comprehensive malformed-input tests |
 | projects/scenes | scene/project persistence | Foundation | Versioned format, migrations and robust recovery |
 | projects/templates | no verified template browser | Missing | Template schema, starter scenes and UI |
 | projects/backups | project package foundations | Partial | Automatic snapshots, rotation and restore verification |
@@ -113,9 +113,9 @@ Status meanings:
 
 ## Release gates
 
-- [ ] Reconcile the open Android integration pull request with current master and resolve conflicts without dropping existing master changes.
-- [ ] Portable CMake build and all registered CTest tests pass.
-- [ ] Android debug build succeeds from a clean checkout.
+- [x] Node-graph authoring model and facial-rig/asset-codec/pose-constraint foundations are merged into master (PRs #44 and #45); remaining editor-facing workflows are still tracked as Partial.
+- [x] Portable CMake build and registered CTest regression suite pass in GitHub Actions for the merged node-graph and facial-rig changes.
+- [x] Android ARMv7 debug APK build succeeds in GitHub Actions for the merged node-graph and facial-rig changes.
 - [ ] APK installs and launches on the minimum supported API and the target ARMv7 device.
 - [ ] Core editor workflows are exercised on-device: create, select, transform, mesh edit, material/light edit, timeline, save and reload.
 - [ ] Every module marked Partial or Missing has an implementation issue, owner, acceptance tests and documented platform scope.
