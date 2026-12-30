@@ -75,6 +75,7 @@ final class NativeBridge {
     static native boolean setPhysicsSimulationEnabled(boolean enabled);
     static native String getPhysicsStatus();
     static native void setLightingIntensity(float intensity);
+    static native float getMcpLightingIntensity();
     static native boolean setMcpLightingIntensity(float intensity);
     static native boolean setMcpVfxConfig(float emissionRate, float lifetime,
         float particleSize, float gravityY, int maximumParticles,
