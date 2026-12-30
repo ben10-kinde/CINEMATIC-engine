@@ -2812,6 +2812,8 @@ Java_com_cinematic_engine_NativeBridge_generateRigWalkCycle(JNIEnv*,jclass) {
     if(!ready || !activeRigEntity || activeRigEntity!=selectedEntity ||
        activeRig.bones.size()<11 || activeRigPose.size()!=activeRig.bones.size() ||
        rigAnimationClips.size()>=64) return JNI_FALSE;
+    const cinematic::AnimationClip previousClip=activeRigClip;
+    const std::size_t previousIndex=activeRigClipIndex;
     if(activeRigClipIndex<rigAnimationClips.size())
         rigAnimationClips[activeRigClipIndex]=activeRigClip;
     cinematic::AnimationClip clip;
@@ -2849,8 +2851,8 @@ Java_com_cinematic_engine_NativeBridge_generateRigWalkCycle(JNIEnv*,jclass) {
     activeRigClip=std::move(clip);
     if(!applyRigAnimationFrame(transformTimeline.currentFrame())) {
         rigAnimationClips.pop_back();
-        activeRigClipIndex=rigAnimationClips.empty()?0:rigAnimationClips.size()-1;
-        if(!rigAnimationClips.empty()) activeRigClip=rigAnimationClips.back();
+        activeRigClip=previousClip;
+        activeRigClipIndex=previousIndex;
         return JNI_FALSE;
     }
     logMessage(cinematic::LogLevel::Info,"animation",
