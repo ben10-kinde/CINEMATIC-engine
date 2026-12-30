@@ -38,6 +38,7 @@ final class NativeBridge {
     static native boolean addRigKeyframe();
     static native String getRigAnimationClips();
     static native boolean createRigAnimationClip(String name);
+    static native boolean generateRigWalkCycle();
     static native boolean selectRigAnimationClip(int index);
     static native boolean solveRigTwoBoneIK(int rootBone, int jointBone, int endBone,
         float targetX, float targetY, float targetZ, boolean bendPositive);
