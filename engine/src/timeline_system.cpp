@@ -129,22 +129,44 @@ void Timeline::update(double deltaTime) {
 
     const double previous = time_;
     const double next = previous + deltaTime;
+    const bool wraps = looping_ && next >= duration_;
 
-    for (const auto& track : tracks_) {
-        if (track.muted) continue;
-        for (const auto& clip : track.clips) {
-            if (clip.enabled && clip.start > previous &&
-                clip.start <= next && next <= duration_)
-                triggered_.push_back(clip.id);
+    const auto appendCrossed = [this](double from, double to,
+                                      bool includeFrom) {
+        for (const auto& track : tracks_) {
+            if (track.muted) continue;
+            for (const auto& clip : track.clips) {
+                if (!clip.enabled) continue;
+                const bool afterStart = includeFrom
+                    ? clip.start >= from : clip.start > from;
+                if (afterStart && clip.start <= to &&
+                    std::find(triggered_.begin(), triggered_.end(), clip.id)
+                        == triggered_.end()) {
+                    triggered_.push_back(clip.id);
+                }
+            }
+        }
+    };
+
+    if (!wraps) {
+        appendCrossed(previous, std::min(next, duration_), false);
+    } else {
+        // Any complete loop crosses every enabled clip start. A partial
+        // wrap crosses the tail and then the head, including frame/time zero.
+        if (deltaTime >= duration_) {
+            appendCrossed(0.0, duration_, true);
+        } else {
+            appendCrossed(previous, duration_, false);
+            appendCrossed(0.0, std::fmod(next, duration_), true);
         }
     }
 
     if (next >= duration_) {
-        time_ = duration_;
         if (looping_) {
             time_ = std::fmod(next, duration_);
             playing_ = true;
         } else {
+            time_ = duration_;
             playing_ = false;
         }
     } else {
