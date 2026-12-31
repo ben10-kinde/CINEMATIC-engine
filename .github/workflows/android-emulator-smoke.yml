@@ -13,6 +13,7 @@ permissions:
 jobs:
   emulator-smoke:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -39,14 +40,37 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          boot-timeout: 900
           script: |
+            set -eu
             adb wait-for-device
+            adb shell getprop sys.boot_completed | grep -q 1
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell am start -n com.cinematic.engine/.MainActivity
-            sleep 8
-            adb shell pidof com.cinematic.engine
-            adb shell dumpsys activity activities | grep -q 'com.cinematic.engine/.MainActivity'
-            if adb logcat -d -t 3000 | grep -E 'FATAL EXCEPTION|Fatal signal'; then
-              echo "Android runtime crash detected"
+            adb logcat -c
+            adb shell am force-stop com.cinematic.engine
+            adb shell am start -W -n com.cinematic.engine/.MainActivity
+            launched=0
+            for attempt in $(seq 1 30); do
+              if adb shell pidof com.cinematic.engine >/dev/null 2>&1; then
+                launched=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$launched" -ne 1 ]; then
+              echo "Editor process did not remain alive after launch."
+              adb logcat -d -t 5000
+              exit 1
+            fi
+            if ! adb shell dumpsys activity activities | grep -q 'com.cinematic.engine/.MainActivity'; then
+              echo "MainActivity is not the active editor activity."
+              adb shell dumpsys activity activities
+              adb logcat -d -t 5000
+              exit 1
+            fi
+            if adb logcat -d -t 5000 | grep -E 'FATAL EXCEPTION|Fatal signal'; then
+              echo "Android runtime crash detected."
               exit 1
             fi
