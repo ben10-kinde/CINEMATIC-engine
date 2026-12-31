@@ -1,6 +1,9 @@
 #include <SDL.h>
 #include "cinematic/mesh.hpp"
 #include "cinematic/editor_mcp_session.hpp"
+#include "desktop_mcp_bridge.hpp"
+#include <cstdlib>
+#include <unordered_map>
 #include <iostream>
 #include <algorithm>
 #include <cmath>
@@ -71,6 +74,17 @@ int main(int argc,char** argv) {
     cinematic::EditorMcpSession mcpSession(scene, sceneEditor, sceneBridge);
     mcpSession.markSaved();
     bool mcpMutationPermission = false;
+    cinematic::DesktopMcpBridge mcpBridge;
+    if (const char* token = std::getenv("CINEMATIC_BRIDGE_TOKEN")) {
+        std::string bridgeError;
+        if (mcpBridge.start(token, bridgeError))
+            SDL_SetWindowTitle(window, "CINEMATIC Desktop Editor | Secure MCP bridge active (read-only)");
+        else
+            SDL_SetWindowTitle(window, ("CINEMATIC Desktop Editor | MCP unavailable: " + bridgeError).c_str());
+    }
+    std::unordered_map<std::uint64_t, std::pair<std::string, bool>> mcpProposals;
+    std::shared_ptr<cinematic::DesktopMcpRequest> approvalRequest;
+    bool destructiveApprovalStage = false;
     float yaw=0.65f,pitch=0.35f,zoom=1.7f;
     bool running=true,dragging=false;
     int lastX=0,lastY=0;
@@ -78,6 +92,56 @@ int main(int argc,char** argv) {
         SDL_Event event;
         while(SDL_PollEvent(&event)) {
             if(event.type==SDL_QUIT) running=false;
+            if (event.type == SDL_KEYDOWN && approvalRequest) {
+                const auto key = event.key.keysym.sym;
+                if (key == SDLK_n || key == SDLK_ESCAPE) {
+                    mcpBridge.fail(approvalRequest, "Operation rejected by desktop editor user");
+                    approvalRequest.reset();
+                    destructiveApprovalStage = false;
+                    SDL_SetWindowTitle(window, "CINEMATIC Desktop Editor | MCP request rejected");
+                } else if (key == SDLK_y) {
+                    if (!destructiveApprovalStage &&
+                        approvalRequest->params.value("proposal_id", 0ull) > 0) {
+                        const auto proposalId = approvalRequest->params.value("proposal_id", 0ull);
+                        const auto it = mcpProposals.find(proposalId);
+                        if (it != mcpProposals.end() && it->second.second) {
+                            destructiveApprovalStage = true;
+                            SDL_SetWindowTitle(window,
+                                ("CONFIRM DELETE: " + it->second.first + " | press Y again to delete, N to cancel").c_str());
+                        } else {
+                            std::string result;
+                            const bool applied = mcpSession.apply(proposalId, true, false, result);
+                            if (applied) {
+                                mcpBridge.complete(approvalRequest,
+                                    {{"applied", true}, {"proposal_id", proposalId},
+                                     {"undo_available", sceneEditor.canUndo()},
+                                     {"summary", result}});
+                            } else mcpBridge.fail(approvalRequest, "Editor rejected or expired the proposal");
+                            mcpProposals.erase(proposalId);
+                            approvalRequest.reset();
+                            SDL_SetWindowTitle(window, applied
+                                ? "CINEMATIC Desktop Editor | MCP change applied (Undo available)"
+                                : "CINEMATIC Desktop Editor | MCP change failed");
+                        }
+                    } else if (destructiveApprovalStage) {
+                        const auto proposalId = approvalRequest->params.value("proposal_id", 0ull);
+                        std::string result;
+                        const bool applied = mcpSession.apply(proposalId, true, true, result);
+                        if (applied) {
+                            mcpBridge.complete(approvalRequest,
+                                {{"applied", true}, {"proposal_id", proposalId},
+                                 {"undo_available", sceneEditor.canUndo()},
+                                 {"summary", result}});
+                        } else mcpBridge.fail(approvalRequest, "Editor rejected or expired the destructive proposal");
+                        mcpProposals.erase(proposalId);
+                        approvalRequest.reset();
+                        destructiveApprovalStage = false;
+                        SDL_SetWindowTitle(window, applied
+                            ? "CINEMATIC Desktop Editor | Delete applied (Undo available)"
+                            : "CINEMATIC Desktop Editor | Delete failed");
+                    }
+                }
+            }
             if(event.type==SDL_MOUSEBUTTONDOWN&&event.button.button==SDL_BUTTON_LEFT) {
                 dragging=true;lastX=event.button.x;lastY=event.button.y;
             }
@@ -116,6 +180,97 @@ int main(int argc,char** argv) {
                 }
             }
         }
+        if (!approvalRequest) {
+            if (auto request = mcpBridge.takeRequest()) {
+                try {
+                    const auto& params = request->params;
+                    if (request->method == "session.inspect" ||
+                        request->method == "scene.inspect" ||
+                        request->method == "selection.inspect" ||
+                        request->method == "history.inspect") {
+                        const auto snapshot = mcpSession.inspect();
+                        nlohmann::json nodes = nlohmann::json::array();
+                        for (const auto& node : snapshot.nodes) {
+                            nodes.push_back({
+                                {"id", node.id}, {"name", node.name},
+                                {"parent_id", node.parent}, {"kind", static_cast<int>(node.kind)},
+                                {"position", {node.transform.position.x, node.transform.position.y, node.transform.position.z}},
+                                {"rotation", {node.transform.rotationEuler.x, node.transform.rotationEuler.y, node.transform.rotationEuler.z}},
+                                {"scale", {node.transform.scale.x, node.transform.scale.y, node.transform.scale.z}}
+                            });
+                        }
+                        nlohmann::json selection = nlohmann::json::array();
+                        for (const auto id : snapshot.selection) selection.push_back(id);
+                        if (request->method == "scene.inspect") {
+                            mcpBridge.complete(request, {{"format", "cinematic-live-snapshot-v1"},
+                                {"revision", snapshot.revision}, {"saved_revision", snapshot.savedRevision},
+                                {"dirty", snapshot.dirty}, {"entities", nodes}, {"selection", selection}});
+                        } else if (request->method == "selection.inspect") {
+                            mcpBridge.complete(request, {{"format", "cinematic-live-selection-v1"},
+                                {"selection", selection}, {"selected_entity_ids", selection},
+                                {"capabilities", {{"rename", true}, {"transform", true}, {"delete", true},
+                                                  {"material", false}, {"lighting", false},
+                                                  {"animation", false}, {"vfx", false}}}});
+                        } else if (request->method == "history.inspect") {
+                            mcpBridge.complete(request, {{"can_undo", snapshot.canUndo},
+                                {"can_redo", snapshot.canRedo}, {"undo_label", snapshot.undoLabel},
+                                {"redo_label", snapshot.redoLabel}});
+                        } else {
+                            mcpBridge.complete(request, {{"platform", "desktop"},
+                                {"revision", snapshot.revision}, {"saved_revision", snapshot.savedRevision},
+                                {"dirty", snapshot.dirty}, {"mutation_permission", mcpSession.mutationPermission()},
+                                {"entity_count", snapshot.nodes.size()}, {"can_undo", snapshot.canUndo},
+                                {"can_redo", snapshot.canRedo},
+                                {"capabilities", {{"scene_rename", true}, {"scene_transform", true},
+                                                  {"scene_delete", true}, {"material", false},
+                                                  {"lighting", false}, {"animation", false}, {"vfx", false}}}});
+                        }
+                    } else if (request->method == "operation.propose") {
+                        if (!params.contains("operation") || !params["operation"].is_object())
+                            throw std::runtime_error("operation object required");
+                        const auto& op = params["operation"];
+                        cinematic::McpSceneOperation operation;
+                        operation.entity = op.value("entity_id", 0ull);
+                        const std::string kind = op.value("kind", "");
+                        if (kind == "rename") {
+                            operation.kind = cinematic::McpSceneOperationKind::Rename;
+                            operation.name = op.value("name", "");
+                        } else if (kind == "delete") {
+                            operation.kind = cinematic::McpSceneOperationKind::DeleteSubtree;
+                        } else if (kind == "transform") {
+                            operation.kind = cinematic::McpSceneOperationKind::SetTransform;
+                            const auto readVec = [&](const char* key, cinematic::Vec3& out) {
+                                if (!op.contains(key) || !op[key].is_array() || op[key].size() != 3)
+                                    throw std::runtime_error(std::string("transform requires ") + key + "[3]");
+                                out = {op[key][0].get<float>(), op[key][1].get<float>(), op[key][2].get<float>()};
+                            };
+                            readVec("position", operation.transform.position);
+                            readVec("rotation", operation.transform.rotationEuler);
+                            readVec("scale", operation.transform.scale);
+                        } else throw std::runtime_error("desktop supports rename, transform and delete proposals");
+                        cinematic::McpOperationProposal proposal;
+                        if (!mcpSession.propose(operation, proposal))
+                            throw std::runtime_error("proposal rejected: enable MCP mutation permission with F2 and check the entity");
+                        mcpProposals[proposal.proposalId] = {proposal.summary, proposal.destructive};
+                        mcpBridge.complete(request, {{"proposal_id", proposal.proposalId},
+                            {"summary", proposal.summary}, {"destructive", proposal.destructive},
+                            {"affected_entities", proposal.affectedEntities},
+                            {"requires_editor_confirmation", true}});
+                    } else if (request->method == "operation.apply") {
+                        const auto proposalId = params.value("proposal_id", 0ull);
+                        if (proposalId == 0 || mcpProposals.find(proposalId) == mcpProposals.end())
+                            throw std::runtime_error("unknown or expired desktop proposal");
+                        approvalRequest = request;
+                        const auto& preview = mcpProposals.at(proposalId);
+                        destructiveApprovalStage = false;
+                        SDL_SetWindowTitle(window, (std::string("AI CHANGE APPROVAL: ") +
+                            preview.first + " | press Y to apply, N to reject").c_str());
+                    }
+                } catch (const std::exception& error) {
+                    mcpBridge.fail(request, error.what());
+                }
+            }
+        }
         int width=0,height=0;SDL_GetRendererOutputSize(renderer,&width,&height);
         SDL_SetRenderDrawColor(renderer,9,15,23,255);SDL_RenderClear(renderer);
         SDL_SetRenderDrawColor(renderer,23,35,49,255);
@@ -129,7 +284,22 @@ int main(int argc,char** argv) {
         SDL_SetRenderDrawColor(renderer,72,91,112,255);
         SDL_RenderDrawLine(renderer,176,42,176,height);
         SDL_RenderDrawLine(renderer,width-220,42,width-220,height);
+        if (approvalRequest) {
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 5, 9, 15, 220);
+            SDL_Rect shade{width/2-260,height/2-90,520,180};
+            SDL_RenderFillRect(renderer,&shade);
+            SDL_SetRenderDrawColor(renderer, destructiveApprovalStage ? 210 : 65,
+                destructiveApprovalStage ? 55 : 145, destructiveApprovalStage ? 55 : 220,255);
+            SDL_Rect border{shade.x,shade.y,shade.w,5}; SDL_RenderFillRect(renderer,&border);
+            SDL_SetRenderDrawColor(renderer, 75, 190, 115, 255);
+            SDL_Rect approve{shade.x+35,shade.y+120,190,28}; SDL_RenderFillRect(renderer,&approve);
+            SDL_SetRenderDrawColor(renderer, 180, 65, 65, 255);
+            SDL_Rect reject{shade.x+295,shade.y+120,190,28}; SDL_RenderFillRect(renderer,&reject);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+        }
         SDL_RenderPresent(renderer);
     }
+    mcpBridge.stop();
     SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();return 0;
 }
