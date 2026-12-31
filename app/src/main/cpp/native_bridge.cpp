@@ -33,6 +33,7 @@
 #include "cinematic/ai_generation.hpp"
 #include "cinematic/procedural_generation.hpp"
 #include "cinematic/skinning.hpp"
+#include "cinematic/animation.hpp"
 #include "cinematic/facial_rig.hpp"
 #include "cinematic/physics.hpp"
 #include "cinematic/node_graph.hpp"
@@ -105,6 +106,8 @@ static cinematic::MeshAssetId activeRigMeshId = 0;
 static cinematic::EntityId activeRigEntity = 0;
 static std::uint64_t activeRigGeneration = 0;
 static cinematic::AnimationClip activeRigClip;
+static cinematic::AnimationClip rigBlendSourceClip;
+static cinematic::Animator rigAnimator;
 static std::vector<cinematic::AnimationClip> rigAnimationClips;
 static std::size_t activeRigClipIndex = 0;
 static cinematic::FacialRig activeFacialRig;
@@ -852,6 +855,8 @@ Java_com_cinematic_engine_NativeBridge_render(JNIEnv*, jclass) {
 
     if (transformTimeline.playing()) {
         transformTimeline.advance(1.0f / 60.0f, scene);
+        if (rigAnimator.playing() || rigAnimator.blending())
+            rigAnimator.update(1.0f / 60.0f);
         const float frame = transformTimeline.currentFrame();
         if (!applyRigAnimationFrame(frame)) {
             logMessage(cinematic::LogLevel::Warning, "animation",
@@ -1446,6 +1451,11 @@ Java_com_cinematic_engine_NativeBridge_seekTimeline(
 
     transformTimeline.seek(frame);
     transformTimeline.evaluate(scene);
+    if (activeRigEntity && activeRigEntity == selectedEntity &&
+        (rigAnimator.playing() || rigAnimator.blending())) {
+        const float rate = transformTimeline.frameRate();
+        if (rate > 0.0f) rigAnimator.seek(frame / rate);
+    }
     return applyRigAnimationFrame(frame) ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -2594,26 +2604,21 @@ static bool applyRigPoseSnapshot(
 static bool applyRigAnimationFrame(float frame) {
     if (!activeRigEntity || !scene.find(activeRigEntity)) return true;
     if (!std::isfinite(frame) || frame < 0.0f) return false;
-    std::vector<cinematic::Transform> pose = activeRigPose;
-    if (pose.size() != activeRig.bones.size()) {
-        pose.clear();
-        for (const auto& bone : activeRig.bones) pose.push_back(bone.bindLocal);
-    }
-    bool sampled = false;
     const float frameRate = transformTimeline.frameRate();
-    if (frameRate <= 0.0f) return false;
+    if (!std::isfinite(frameRate) || frameRate <= 0.0f) return false;
     const float time = frame / frameRate;
-    for (const auto& track : activeRigClip.tracks) {
-        if (track.bone >= pose.size()) return false;
-        cinematic::Transform value;
-        if (activeRigClip.sample(track.bone, time, value)) {
-            pose[track.bone] = value;
-            sampled = true;
-        }
+    if (!rigAnimator.playing() && !rigAnimator.blending()) {
+        if (!rigAnimator.play(&activeRigClip, true)) return false;
     }
+    if (!rigAnimator.seek(time)) return false;
+    std::vector<cinematic::Transform> pose;
+    if (!rigAnimator.pose(activeRig, pose) || pose.size() != activeRig.bones.size())
+        return false;
     if (activeFacialRig.hasKeyframes() &&
         !activeFacialRig.evaluateControlsAtTime(time)) return false;
-    if (!sampled && !activeFacialRig.hasKeyframes()) return true;
+    const bool hasSkeletalKeys = !activeRigClip.tracks.empty() ||
+        (rigAnimator.blending() && !rigBlendSourceClip.tracks.empty());
+    if (!hasSkeletalKeys && !activeFacialRig.hasKeyframes()) return true;
     return applyRigPoseSnapshot(pose, activeRigGeneration);
 }
 
@@ -2960,9 +2965,14 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
             return false;
         if (previousIndex < rigAnimationClips.size())
             rigAnimationClips[previousIndex] = activeRigClip;
+        const float previousTime = rigAnimator.time();
+        rigBlendSourceClip = activeRigClip;
         activeRigClipIndex = nextIndex;
         activeRigClip = next;
-        if (applyRigAnimationFrame(transformTimeline.currentFrame()))
+        const bool started = rigAnimator.play(&rigBlendSourceClip, true) &&
+            rigAnimator.seek(previousTime) &&
+            rigAnimator.blendTo(&activeRigClip, 0.25f, true);
+        if (started && applyRigAnimationFrame(transformTimeline.currentFrame()))
             return true;
         activeRigClipIndex = previousIndex;
         activeRigClip = rigAnimationClips[previousIndex];
@@ -2975,6 +2985,9 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
         rigAnimationClips[nextIndex] = activeRigClip;
         activeRigClipIndex = previousIndex;
         activeRigClip = previous;
+        rigBlendSourceClip = rigAnimationClips[nextIndex];
+        if (!rigAnimator.play(&rigBlendSourceClip, true) ||
+            !rigAnimator.blendTo(&activeRigClip, 0.25f, true)) return false;
         return applyRigAnimationFrame(transformTimeline.currentFrame());
     };
     const bool selected = sceneEditor.execute(std::move(command));
