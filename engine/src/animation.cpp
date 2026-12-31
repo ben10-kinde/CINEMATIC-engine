@@ -110,6 +110,22 @@ float Animator::blendWeight() const {
     if (!previousClip_ || blendDuration_ <= 1e-6f) return 1.0f;
     return std::clamp(blendElapsed_ / blendDuration_, 0.0f, 1.0f);
 }
+bool Animator::seek(float time) {
+    if (!std::isfinite(time) || time < 0.0f || (!clip_ && !previousClip_)) return false;
+    if (clip_) {
+        const float duration=clip_->duration;
+        if (duration > 0.0f) time_=loop_ ? std::fmod(time,duration) : std::min(time,duration);
+        else time_=0.0f;
+        targetFinished_=!loop_ && duration > 0.0f && time_ >= duration;
+    }
+    if (previousClip_) {
+        const float duration=previousClip_->duration;
+        if (duration > 0.0f)
+            previousTime_=previousLoop_ ? std::fmod(time,duration) : std::min(time,duration);
+        else previousTime_=0.0f;
+    }
+    return true;
+}
 void Animator::update(float deltaSeconds) {
     if (!std::isfinite(deltaSeconds) || deltaSeconds < 0.0f ||
         (!clip_ && !previousClip_)) return;
