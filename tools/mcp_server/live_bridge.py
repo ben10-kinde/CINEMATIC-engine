@@ -57,10 +57,10 @@ def _read_frame(reader: Any) -> dict[str, Any]:
         raise BridgeError("Cannot read editor bridge response") from exc
     if not payload:
         raise BridgeError("Editor bridge closed the connection")
-    if not payload.endswith(b"\\n"):
+    if not payload.endswith(b"\n"):
         raise BridgeError("Editor bridge frame exceeds the 1 MiB limit or is incomplete")
     payload = payload[:-1]
-    if payload.endswith(b"\\r"):
+    if payload.endswith(b"\r"):
         payload = payload[:-1]
     if len(payload) > MAX_FRAME_BYTES:
         raise BridgeError("Editor bridge frame exceeds the 1 MiB limit")
