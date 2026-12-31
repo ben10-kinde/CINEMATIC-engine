@@ -795,7 +795,17 @@ add_test(NAME node_graph_authoring COMMAND cinematic_node_graph_demo)
 option(CINEMATIC_BUILD_DESKTOP "Build the SDL2 desktop editor shell" OFF)
 if(CINEMATIC_BUILD_DESKTOP)
     find_package(SDL2 REQUIRED)
-    add_executable(cinematic_desktop_editor platform/desktop/main.cpp)
-    target_link_libraries(cinematic_desktop_editor PRIVATE cinematic_engine SDL2::SDL2)
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    find_package(nlohmann_json 3.10 REQUIRED)
+    add_executable(cinematic_desktop_editor
+        platform/desktop/main.cpp
+        platform/desktop/desktop_mcp_bridge.cpp
+    )
+    target_link_libraries(cinematic_desktop_editor PRIVATE
+        cinematic_engine SDL2::SDL2 OpenSSL::Crypto nlohmann_json::nlohmann_json
+    )
     target_compile_features(cinematic_desktop_editor PRIVATE cxx_std_20)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(cinematic_desktop_editor PRIVATE pthread)
+    endif()
 endif()
