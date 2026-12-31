@@ -1,4 +1,4 @@
-#include "desktop_mcp_bridge.hpp"
+#include "../platform/desktop/desktop_mcp_bridge.hpp"
 
 #include <openssl/hmac.h>
 #include <openssl/evp.h>
