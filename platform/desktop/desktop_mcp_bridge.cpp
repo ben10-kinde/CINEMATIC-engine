@@ -109,6 +109,7 @@ void DesktopMcpBridge::stop() {
         ::close(listener_);
         listener_ = -1;
     }
+    if (activeClient_ >= 0) ::shutdown(activeClient_, SHUT_RDWR);
     std::deque<std::shared_ptr<DesktopMcpRequest>> abandoned;
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
@@ -161,6 +162,7 @@ void DesktopMcpBridge::serve() {
             if (stopping_) break;
             continue;
         }
+        activeClient_ = client;
         timeval timeout{75, 0};
         ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
         ::setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
@@ -168,14 +170,14 @@ void DesktopMcpBridge::serve() {
         std::array<unsigned char, 32> nonce{};
         if (RAND_bytes(nonce.data(), static_cast<int>(nonce.size())) != 1 ||
             !sendFrame(client, {{"type", "challenge"}, {"nonce", hex(nonce.data(), nonce.size())}})) {
-            ::close(client);
+            ::close(client); activeClient_ = -1;
             continue;
         }
         nlohmann::json auth;
         if (!readFrame(client, auth) || auth.value("type", "") != "authenticate" ||
             !auth.contains("proof") || !auth["proof"].is_string()) {
             sendFrame(client, {{"type", "error"}, {"message", "Authentication required"}});
-            ::close(client);
+            ::close(client); activeClient_ = -1;
             continue;
         }
         std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
@@ -187,11 +189,11 @@ void DesktopMcpBridge::serve() {
         if (supplied.size() != expected.size() ||
             CRYPTO_memcmp(supplied.data(), expected.data(), expected.size()) != 0) {
             sendFrame(client, {{"type", "error"}, {"message", "Authentication failed"}});
-            ::close(client);
+            ::close(client); activeClient_ = -1;
             continue;
         }
         if (!sendFrame(client, {{"type", "authenticated"}})) {
-            ::close(client);
+            ::close(client); activeClient_ = -1;
             continue;
         }
         nlohmann::json message;
@@ -200,7 +202,7 @@ void DesktopMcpBridge::serve() {
             !message["method"].is_string()) {
             sendFrame(client, {{"id", message.value("id", nlohmann::json())},
                                {"ok", false}, {"error", "Malformed bridge request"}});
-            ::close(client);
+            ::close(client); activeClient_ = -1;
             continue;
         }
         const auto id = message["id"];
@@ -209,7 +211,7 @@ void DesktopMcpBridge::serve() {
         if (!allowedMethod(method) || !params.is_object()) {
             sendFrame(client, {{"id", id}, {"ok", false},
                                {"error", "Unsupported method or invalid params"}});
-            ::close(client);
+            ::close(client); activeClient_ = -1;
             continue;
         }
         auto request = std::make_shared<DesktopMcpRequest>();
@@ -221,7 +223,7 @@ void DesktopMcpBridge::serve() {
             if (queue_.size() >= 64 || stopping_) {
                 sendFrame(client, {{"id", id}, {"ok", false},
                                    {"error", "Editor request queue is full or stopping"}});
-                ::close(client);
+                ::close(client); activeClient_ = -1;
                 continue;
             }
             queue_.push_back(request);
@@ -237,7 +239,7 @@ void DesktopMcpBridge::serve() {
             sendFrame(client, {{"id", id}, {"ok", true}, {"result", request->result}});
         }
         lock.unlock();
-        ::close(client);
+        ::close(client); activeClient_ = -1;
     }
 }
 } // namespace cinematic
