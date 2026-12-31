@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -45,12 +46,12 @@ public:
 
 private:
     void serve();
-    int listener_{-1};
+    std::atomic<int> listener_{-1};
     std::string token_;
     std::thread worker_;
     mutable std::mutex queueMutex_;
     std::deque<std::shared_ptr<DesktopMcpRequest>> queue_;
-    bool stopping_{false};
+    std::atomic<bool> stopping_{false};
 };
 
 } // namespace cinematic
