@@ -9,8 +9,7 @@ proposals over an authenticated loopback connection.
 
 - Python 3.10 or newer.
 - A local MCP host that can launch a stdio server.
-- For live editor tools: CINEMATIC running on the same Android device, with
-  **View → MCP Bridge → Start Secure Bridge** active.
+- For live editor tools: either the Android app with **View → MCP Bridge → Start Secure Bridge** active, or the Linux SDL desktop editor started with `CINEMATIC_BRIDGE_TOKEN` set.
 
 No third-party Python packages are required.
 
@@ -72,12 +71,7 @@ bounded frames and timeouts. Keep the token out of source control, project
 files, APK resources, logs and command-line arguments. The token must be
 available to the MCP host process through its environment.
 
-**Platform boundary:** live authenticated transport and approval are currently
-implemented for Android. The desktop shell has the portable MCP session core
-but does not yet expose a desktop authenticated endpoint or approval surface.
-Do not configure desktop live MCP as supported until that work and its tests
-are complete. Android pairing, live operations and confirmation still require
-physical-device verification.
+**Platform boundary:** Android supports scene, material, lighting, animation and VFX typed operations. Linux desktop currently supports live scene/session/selection/history inspection and typed scene rename, transform and subtree deletion. Desktop material, lighting, animation and VFX operations are not yet supported. Both platforms require runtime end-to-end verification; Android pairing and confirmation still require physical-device testing.
 
 ## Tests
 
