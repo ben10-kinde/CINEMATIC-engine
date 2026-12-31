@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -299,6 +300,10 @@ int main(int argc,char** argv) {
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
         }
         SDL_RenderPresent(renderer);
+    }
+    if (approvalRequest) {
+        mcpBridge.fail(approvalRequest, "Desktop editor is shutting down");
+        approvalRequest.reset();
     }
     mcpBridge.stop();
     SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();return 0;
