@@ -22,7 +22,9 @@ jobs:
       - name: Configure desktop editor
         run: cmake -S . -B build-desktop -G Ninja -DCMAKE_BUILD_TYPE=Release -DCINEMATIC_BUILD_DESKTOP=ON -DCINEMATIC_BUILD_EXAMPLE=OFF -DBUILD_TESTING=OFF
       - name: Build desktop editor
-        run: cmake --build build-desktop --target cinematic_desktop_editor --parallel 2
+        run: cmake --build build-desktop --target cinematic_desktop_editor cinematic_desktop_mcp_transport_test --parallel 2
+      - name: Test authenticated desktop MCP transport
+        run: ./build-desktop/cinematic_desktop_mcp_transport_test
       - name: Upload desktop executable
         uses: actions/upload-artifact@v4
         with:
