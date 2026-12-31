@@ -4,6 +4,12 @@
 #include <utility>
 
 namespace cinematic {
+namespace {
+float interpolateAngle(float from, float to, float weight) {
+    constexpr float twoPi = 6.28318530717958647692f;
+    return from + std::remainder(to - from, twoPi) * weight;
+}
+}
 bool Skeleton::addBone(std::string name, std::int16_t parent, const Transform& bindLocal) {
     if (name.empty() || bones.size() >= 32768 || parent < -1 ||
         (parent >= 0 && static_cast<std::size_t>(parent) >= bones.size())) return false;
@@ -66,7 +72,10 @@ bool AnimationClip::sample(BoneId bone, float time, Transform& out) const {
     const float span=b.time-a.time;
     const float t=span>1e-8f?(time-a.time)/span:0.0f;
     out.position=a.local.position+(b.local.position-a.local.position)*t;
-    out.rotationEuler=a.local.rotationEuler+(b.local.rotationEuler-a.local.rotationEuler)*t;
+    out.rotationEuler={
+        interpolateAngle(a.local.rotationEuler.x,b.local.rotationEuler.x,t),
+        interpolateAngle(a.local.rotationEuler.y,b.local.rotationEuler.y,t),
+        interpolateAngle(a.local.rotationEuler.z,b.local.rotationEuler.z,t)};
     out.scale=a.local.scale+(b.local.scale-a.local.scale)*t;
     return true;
 }
@@ -157,8 +166,10 @@ bool Animator::pose(const Skeleton& skeleton, std::vector<Transform>& localPose)
             Transform source=skeleton.bones[i].bindLocal;
             previousClip_->sample(static_cast<BoneId>(i),previousTime_,source);
             target.position=source.position+(target.position-source.position)*weight;
-            target.rotationEuler=source.rotationEuler+
-                (target.rotationEuler-source.rotationEuler)*weight;
+            target.rotationEuler={
+                interpolateAngle(source.rotationEuler.x,target.rotationEuler.x,weight),
+                interpolateAngle(source.rotationEuler.y,target.rotationEuler.y,weight),
+                interpolateAngle(source.rotationEuler.z,target.rotationEuler.z,weight)};
             target.scale=source.scale+(target.scale-source.scale)*weight;
         }
         localPose.push_back(target);
