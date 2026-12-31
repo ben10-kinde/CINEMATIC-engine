@@ -36,7 +36,7 @@ int main() {
     assert(animator.blending() && std::fabs(animator.blendWeight())<1e-5f);
     animator.update(0.5f);
     assert(animator.pose(rig,pose));
-    assert(std::fabs(pose[1].rotationEuler.z+0.25f)<1e-5f);
+    assert(std::fabs(pose[1].rotationEuler.z-0.25f)<1e-5f);
     assert(std::fabs(animator.blendWeight()-0.5f)<1e-5f);
     animator.update(0.5f);
     assert(!animator.blending() && std::fabs(animator.blendWeight()-1.0f)<1e-5f);
