@@ -108,6 +108,7 @@ static std::uint64_t activeRigGeneration = 0;
 static cinematic::AnimationClip activeRigClip;
 static cinematic::AnimationClip rigBlendSourceClip;
 static cinematic::Animator rigAnimator;
+static float rigBlendDurationSeconds = 0.25f;
 static std::vector<cinematic::AnimationClip> rigAnimationClips;
 static std::size_t activeRigClipIndex = 0;
 static cinematic::FacialRig activeFacialRig;
@@ -2986,7 +2987,7 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
         activeRigClip = next;
         const bool started = rigAnimator.play(&rigBlendSourceClip, true) &&
             rigAnimator.seek(previousTime) &&
-            rigAnimator.blendTo(&activeRigClip, 0.25f, true);
+            rigAnimator.blendTo(&activeRigClip, rigBlendDurationSeconds, true);
         if (started && applyRigAnimationFrame(transformTimeline.currentFrame()))
             return true;
         activeRigClipIndex = previousIndex;
@@ -3002,7 +3003,7 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
         activeRigClip = previous;
         rigBlendSourceClip = rigAnimationClips[nextIndex];
         if (!rigAnimator.play(&rigBlendSourceClip, true) ||
-            !rigAnimator.blendTo(&activeRigClip, 0.25f, true)) return false;
+            !rigAnimator.blendTo(&activeRigClip, rigBlendDurationSeconds, true)) return false;
         return applyRigAnimationFrame(transformTimeline.currentFrame());
     };
     const bool selected = sceneEditor.execute(std::move(command));
@@ -3011,6 +3012,21 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
     return selected ? JNI_TRUE : JNI_FALSE;
 }
 
+
+extern "C" JNIEXPORT jfloat JNICALL
+Java_com_cinematic_engine_NativeBridge_getRigBlendDuration(JNIEnv*, jclass) {
+    return rigBlendDurationSeconds;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_cinematic_engine_NativeBridge_setRigBlendDuration(JNIEnv*, jclass, jfloat seconds) {
+    if (!std::isfinite(seconds) || seconds < 0.0f || seconds > 5.0f)
+        return JNI_FALSE;
+    rigBlendDurationSeconds = seconds;
+    logMessage(cinematic::LogLevel::Info, "animation",
+        "Clip cross-fade duration set to " + std::to_string(seconds) + " seconds");
+    return JNI_TRUE;
+}
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_cinematic_engine_NativeBridge_getFacialRigControls(JNIEnv* env, jclass) {
