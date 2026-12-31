@@ -47,6 +47,7 @@ public:
 private:
     void serve();
     std::atomic<int> listener_{-1};
+    std::atomic<int> activeClient_{-1};
     std::string token_;
     std::thread worker_;
     mutable std::mutex queueMutex_;
