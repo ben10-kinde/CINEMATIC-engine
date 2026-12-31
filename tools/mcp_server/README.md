@@ -2,7 +2,7 @@
 
 CINEMATIC exposes a dependency-free Model Context Protocol (MCP) server over
 stdio. It can inspect saved project files without a running editor and, when
-paired with the Android editor, forward live inspection and typed mutation
+paired with an Android or Linux desktop editor, forward live inspection and supported typed mutation
 proposals over an authenticated loopback connection.
 
 ## Requirements
