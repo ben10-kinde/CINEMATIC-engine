@@ -303,7 +303,7 @@ class MCPServer:
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}, "resources": {"subscribe": False, "listChanged": False}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
-                "instructions": "Saved project inspection is read-only. When the authenticated Android editor bridge is paired, live scene inspection and typed, undoable scene/material/lighting/animation/VFX proposals are available. Each mutation requires confirmation in the editor UI; destructive deletion requires a second confirmation. No shell, arbitrary scripting, or filesystem mutation tools are exposed.",
+                "instructions": "Saved project inspection is read-only. When an authenticated Android or Linux desktop editor bridge is paired, live scene inspection and supported typed, undoable editor proposals are available. Desktop currently supports scene rename, transform and deletion; Android supports additional material, lighting, animation and VFX operations. Each mutation requires confirmation in the editor UI; destructive deletion requires a second confirmation. No shell, arbitrary scripting, or filesystem mutation tools are exposed.",
             })
         if method == "ping":
             return self._result(request_id, {})
