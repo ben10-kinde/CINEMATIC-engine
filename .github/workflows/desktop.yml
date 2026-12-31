@@ -18,7 +18,7 @@ jobs:
       - name: Install desktop dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build build-essential libsdl2-dev
+          sudo apt-get install -y cmake ninja-build build-essential libsdl2-dev libssl-dev nlohmann-json3-dev
       - name: Configure desktop editor
         run: cmake -S . -B build-desktop -G Ninja -DCMAKE_BUILD_TYPE=Release -DCINEMATIC_BUILD_DESKTOP=ON -DCINEMATIC_BUILD_EXAMPLE=OFF -DBUILD_TESTING=OFF
       - name: Build desktop editor
