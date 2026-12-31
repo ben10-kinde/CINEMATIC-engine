@@ -48,30 +48,38 @@ applies supported changes through its editor command/history system. A delete
 requires a separate destructive confirmation. An MCP caller cannot approve
 its own operation. Unsupported or stale proposals fail closed.
 
-## Android pairing
+## Pairing and start-up
 
-1. Open CINEMATIC and choose **View → MCP Bridge**.
-2. Start the secure bridge and copy the one-time pairing token.
-3. On the same Android device, set the token in the environment used to launch
-   the MCP host. For example in Termux:
+**Android:** Open CINEMATIC → View → MCP Bridge → Start Secure Bridge. Copy
+the one-time token into `CINEMATIC_BRIDGE_TOKEN` in the Termux environment
+used by the MCP host. Stop the bridge to revoke it.
 
-   ```sh
-   export CINEMATIC_BRIDGE_TOKEN='paste-the-copied-token'
-   python3 tools/mcp_server/server.py --project-root /absolute/path/to/project
-   ```
+**Linux desktop:** Start the desktop editor with `CINEMATIC_BRIDGE_TOKEN` set
+to a private random token of at least 32 bytes. Press **F2** inside the editor
+to enable or disable MCP mutation permission. Applying a proposal requires
+editor confirmation; subtree deletion requires a second confirmation. Stop
+the editor to revoke the active token.
 
-4. Configure the MCP host to launch that command as a stdio server.
-5. Stop the bridge in CINEMATIC to revoke the token. Restarting generates a
-   fresh token.
+In either case, launch the stdio MCP adapter with the same token in its
+environment:
 
-The editor endpoint binds only to `127.0.0.1:39741`; it is not a LAN service.
-The Python adapter requires a 32–4096-byte token, verifies a fresh 32-byte
-challenge using HMAC-SHA256, restricts methods to an allow-list, and applies
-bounded frames and timeouts. Keep the token out of source control, project
-files, APK resources, logs and command-line arguments. The token must be
-available to the MCP host process through its environment.
+```sh
+export CINEMATIC_BRIDGE_TOKEN='paste-the-private-token'
+python3 tools/mcp_server/server.py --project-root /absolute/path/to/project
+```
 
-**Platform boundary:** Android supports scene, material, lighting, animation and VFX typed operations. Linux desktop currently supports live scene/session/selection/history inspection and typed scene rename, transform and subtree deletion. Desktop material, lighting, animation and VFX operations are not yet supported. Both platforms require runtime end-to-end verification; Android pairing and confirmation still require physical-device testing.
+Both native endpoints bind only to `127.0.0.1:39741`; neither is a LAN
+service. Android generates a fresh one-session token in the app. Desktop uses
+the private token supplied to its process environment. Keep tokens out of
+source control, project files, APK resources, logs and command-line arguments.
+
+**Platform boundary:** Android supports scene, material, lighting, animation
+and VFX typed operations. Linux desktop currently supports live
+scene/session/selection/history inspection and typed scene rename, transform
+and subtree deletion. Desktop material, lighting, animation and VFX mutation
+operations are not yet supported. Both platforms require runtime end-to-end
+verification; Android pairing and confirmation still require physical-device
+testing.
 
 ## Tests
 
