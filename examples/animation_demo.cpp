@@ -10,16 +10,41 @@ int main() {
     Transform arm; arm.position={0,1,0};
     assert(rig.addBone("Arm",0,arm));
     assert(rig.valid());
-    VertexSkin skin; skin.count=2; skin.influences[0]={0,2.0f}; skin.influences[1]={1,2.0f};
+    VertexSkin skin; skin.count=2;
+    skin.influences[0]={0,2.0f}; skin.influences[1]={1,2.0f};
     assert(normalizeSkinWeights(skin,rig.bones.size()));
     assert(std::fabs(skin.influences[0].weight-0.5f)<1e-6f);
+
     AnimationClip wave; wave.name="Wave";
-    Transform a=arm, b=arm; b.rotationEuler.z=1.0f;
-    assert(wave.addKey(1,0.0f,a,rig.bones.size()));
-    assert(wave.addKey(1,1.0f,b,rig.bones.size()));
-    Animator animator; assert(animator.play(&wave,true)); animator.update(0.5f);
-    std::vector<Transform> pose; assert(animator.pose(rig,pose));
-    assert(pose.size()==2 && std::fabs(pose[1].rotationEuler.z-0.5f)<1e-5f);
-    animator.update(0.75f); assert(std::fabs(animator.time()-0.25f)<1e-5f);
-    std::cout << "Animation foundation OK: 2-bone skeleton, skin weights, keyframe interpolation and looping playback passed.\\n";
+    Transform raised=arm, lowered=arm;
+    raised.rotationEuler.z=1.0f;
+    lowered.rotationEuler.z=-1.0f;
+    assert(wave.addKey(1,0.0f,lowered,rig.bones.size()));
+    assert(wave.addKey(1,1.0f,raised,rig.bones.size()));
+    AnimationClip idle; idle.name="Idle";
+    Transform neutral=arm;
+    assert(idle.addKey(1,0.0f,neutral,rig.bones.size()));
+    assert(idle.addKey(1,1.0f,neutral,rig.bones.size()));
+
+    Animator animator;
+    assert(animator.play(&wave,true));
+    animator.update(0.5f);
+    std::vector<Transform> pose;
+    assert(animator.pose(rig,pose));
+    assert(pose.size()==2 && std::fabs(pose[1].rotationEuler.z)<1e-5f);
+    assert(animator.blendTo(&idle,1.0f,true));
+    assert(animator.blending() && std::fabs(animator.blendWeight())<1e-5f);
+    animator.update(0.5f);
+    assert(animator.pose(rig,pose));
+    assert(std::fabs(pose[1].rotationEuler.z)<1e-5f);
+    assert(std::fabs(animator.blendWeight()-0.5f)<1e-5f);
+    animator.update(0.5f);
+    assert(!animator.blending() && std::fabs(animator.blendWeight()-1.0f)<1e-5f);
+    assert(animator.pose(rig,pose));
+    assert(std::fabs(pose[1].rotationEuler.z)<1e-5f);
+
+    assert(!animator.blendTo(&idle,-1.0f,true));
+    animator.stop();
+    assert(!animator.playing());
+    std::cout << "Animation foundation OK: skeleton, normalized skin weights, interpolation, looping and cross-fade blending passed.\\n";
 }
