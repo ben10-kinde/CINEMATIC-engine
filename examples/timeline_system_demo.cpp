@@ -28,6 +28,8 @@ int main() {
           "reject duplicate clip ID");
     check(!timeline.addClip(0, {3, 19.0, 3.0, "Out of range", true}),
           "reject clip outside duration");
+    check(timeline.addClip(1, {3, 0.0, 1.0, "Loop-boundary event", true}),
+          "add clip at loop boundary");
 
     check(timeline.addKey(0, {0.0, 0.0}), "first key");
     check(timeline.addKey(0, {10.0, 100.0}), "second key");
@@ -72,10 +74,21 @@ int main() {
     timeline.update(2.0);
     check(std::abs(timeline.time() - 1.0) < 0.001,
           "looping playback wraps");
+    check(timeline.triggeredEvents().size() == 1 &&
+          timeline.triggeredEvents()[0] == 3,
+          "loop boundary event fires after wrap");
 
     timeline.stop();
     check(!timeline.isPlaying() && timeline.time() == 0.0,
           "stop resets playhead");
+
+    timeline.setLooping(true);
+    timeline.play();
+    timeline.update(42.0);
+    check(std::abs(timeline.time() - 2.0) < 0.001,
+          "large delta wraps without losing playhead");
+    check(timeline.triggeredEvents().size() == 3,
+          "large delta reports each crossed clip once");
 
     timeline.setDuration(12.0);
     check(timeline.isValid(), "duration adjustment preserves validity");
