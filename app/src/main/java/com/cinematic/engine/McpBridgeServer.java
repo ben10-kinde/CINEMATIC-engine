@@ -127,7 +127,12 @@ final class McpBridgeServer implements AutoCloseable {
         for (int i = 0; i <= MAX_FRAME; i++) {
             int ch = in.read();
             if (ch < 0) throw new IOException("Bridge connection closed");
-            if (ch == '\n') return b.toString();
+            if (ch == '\n') {
+                String frame = b.toString();
+                if (frame.getBytes(StandardCharsets.UTF_8).length > MAX_FRAME)
+                    throw new IOException("Bridge frame exceeds 1 MiB");
+                return frame;
+            }
             if (ch != '\r') b.append((char) ch);
         }
         throw new IOException("Bridge frame exceeds 1 MiB");
