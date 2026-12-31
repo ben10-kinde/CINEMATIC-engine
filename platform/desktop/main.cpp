@@ -258,7 +258,15 @@ int main(int argc,char** argv) {
                         cinematic::McpOperationProposal proposal;
                         if (!mcpSession.propose(operation, proposal))
                             throw std::runtime_error("proposal rejected: enable MCP mutation permission with F2 and check the entity");
-                        mcpProposals[proposal.proposalId] = {proposal.summary, proposal.destructive, std::chrono::steady_clock::now()};
+                        const auto proposalNow = std::chrono::steady_clock::now();
+                        for (auto it = mcpProposals.begin(); it != mcpProposals.end();) {
+                            if (proposalNow - it->second.created > std::chrono::seconds(120))
+                                it = mcpProposals.erase(it);
+                            else ++it;
+                        }
+                        if (mcpProposals.size() >= 128)
+                            throw std::runtime_error("too many pending desktop MCP proposals");
+                        mcpProposals[proposal.proposalId] = {proposal.summary, proposal.destructive, proposalNow};
                         mcpBridge.complete(request, {{"proposal_id", proposal.proposalId},
                             {"summary", proposal.summary}, {"destructive", proposal.destructive},
                             {"affected_entities", proposal.affectedEntities},
