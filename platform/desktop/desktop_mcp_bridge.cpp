@@ -163,9 +163,9 @@ void DesktopMcpBridge::serve() {
             continue;
         }
         activeClient_ = client;
-        timeval timeout{75, 0};
-        ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-        ::setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+        timeval authTimeout{5, 0};
+        ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &authTimeout, sizeof(authTimeout));
+        ::setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &authTimeout, sizeof(authTimeout));
         nlohmann::json challenge;
         std::array<unsigned char, 32> nonce{};
         if (RAND_bytes(nonce.data(), static_cast<int>(nonce.size())) != 1 ||
@@ -196,6 +196,9 @@ void DesktopMcpBridge::serve() {
             ::close(client); activeClient_ = -1;
             continue;
         }
+        timeval requestTimeout{75, 0};
+        ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &requestTimeout, sizeof(requestTimeout));
+        ::setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &requestTimeout, sizeof(requestTimeout));
         nlohmann::json message;
         if (!readFrame(client, message) || !message.contains("id") ||
             !message["id"].is_number_integer() || !message.contains("method") ||
