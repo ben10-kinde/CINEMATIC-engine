@@ -47,6 +47,7 @@ public:
     bool blendTo(const AnimationClip* target, float duration, bool loop=true);
     void stop();
     void update(float deltaSeconds);
+    bool seek(float time);
     bool pose(const Skeleton& skeleton, std::vector<Transform>& localPose) const;
     float time() const { return time_; }
     float blendWeight() const;
