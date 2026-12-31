@@ -83,6 +83,7 @@ bool Animator::play(const AnimationClip* clip, bool loop) {
     if (!clip || !std::isfinite(clip->duration) || clip->duration < 0.0f) return false;
     clip_=clip; previousClip_=nullptr; loop_=loop; time_=0.0f;
     previousTime_=blendDuration_=blendElapsed_=0.0f;
+    targetFinished_=false;
     return true;
 }
 bool Animator::blendTo(const AnimationClip* target, float duration, bool loop) {
@@ -97,27 +98,35 @@ bool Animator::blendTo(const AnimationClip* target, float duration, bool loop) {
     loop_=loop;
     blendDuration_=duration;
     blendElapsed_=0.0f;
+    targetFinished_=false;
     return true;
 }
 void Animator::stop() {
     clip_=previousClip_=nullptr;
     time_=previousTime_=blendDuration_=blendElapsed_=0.0f;
+    targetFinished_=false;
 }
 float Animator::blendWeight() const {
     if (!previousClip_ || blendDuration_ <= 1e-6f) return 1.0f;
     return std::clamp(blendElapsed_ / blendDuration_, 0.0f, 1.0f);
 }
 void Animator::update(float deltaSeconds) {
-    if (!clip_ || !std::isfinite(deltaSeconds) || deltaSeconds < 0.0f) return;
-    time_=advanceTime(time_, deltaSeconds, clip_, loop_);
-    if (!loop_ && time_ >= clip_->duration) clip_=nullptr;
+    if (!std::isfinite(deltaSeconds) || deltaSeconds < 0.0f ||
+        (!clip_ && !previousClip_)) return;
+    if (clip_ && !targetFinished_) {
+        time_=advanceTime(time_, deltaSeconds, clip_, loop_);
+        targetFinished_=!loop_ && time_ >= clip_->duration;
+    }
     if (previousClip_) {
         previousTime_=advanceTime(previousTime_, deltaSeconds, previousClip_, previousLoop_);
         blendElapsed_ = std::min(blendDuration_, blendElapsed_ + deltaSeconds);
         if (blendElapsed_ >= blendDuration_) {
             previousClip_=nullptr;
             previousTime_=blendDuration_=blendElapsed_=0.0f;
+            if (targetFinished_) clip_=nullptr;
         }
+    } else if (targetFinished_) {
+        clip_=nullptr;
     }
 }
 bool Animator::pose(const Skeleton& skeleton, std::vector<Transform>& localPose) const {
