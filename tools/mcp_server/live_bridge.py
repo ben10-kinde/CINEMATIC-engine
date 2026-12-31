@@ -107,15 +107,15 @@ class AuthenticatedEditorBridge:
             with stream.makefile("rb") as reader:
                 challenge = _read_frame(reader)
                 nonce = challenge.get("nonce")
-            if challenge.get("type") != "challenge" or not isinstance(nonce, str) or len(nonce) != 64:
-                raise BridgeError("Editor bridge sent an invalid authentication challenge")
-            try:
-                nonce_bytes = bytes.fromhex(nonce)
-            except ValueError as exc:
-                raise BridgeError("Editor bridge challenge is not hexadecimal") from exc
-            if len(nonce_bytes) != 32:
-                raise BridgeError("Editor bridge challenge has an invalid length")
-            proof = hmac.new(self._token, nonce_bytes, hashlib.sha256).hexdigest()
+                if challenge.get("type") != "challenge" or not isinstance(nonce, str) or len(nonce) != 64:
+                    raise BridgeError("Editor bridge sent an invalid authentication challenge")
+                try:
+                    nonce_bytes = bytes.fromhex(nonce)
+                except ValueError as exc:
+                    raise BridgeError("Editor bridge challenge is not hexadecimal") from exc
+                if len(nonce_bytes) != 32:
+                    raise BridgeError("Editor bridge challenge has an invalid length")
+                proof = hmac.new(self._token, nonce_bytes, hashlib.sha256).hexdigest()
                 stream.sendall(_encode_frame({"type": "authenticate", "proof": proof}))
                 authenticated = _read_frame(reader)
                 if authenticated.get("type") != "authenticated":
