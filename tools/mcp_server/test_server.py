@@ -123,6 +123,45 @@ class ProjectInspectorTests(unittest.TestCase):
         self.assertTrue(response["result"]["isError"])
         self.assertIn("unavailable", response["result"]["content"][0]["text"])
 
+    def test_tool_catalog_exposes_typed_live_operations_only(self):
+        names = {item["name"] for item in module.tool_specs()}
+        self.assertTrue({
+            "cinematic_get_session", "cinematic_inspect_live_scene",
+            "cinematic_inspect_selection", "cinematic_get_history",
+            "cinematic_propose_operation", "cinematic_apply_operation",
+        }.issubset(names))
+        self.assertFalse({"shell_execute", "python_execute", "filesystem_write"} & names)
+
+    def test_proposal_dispatch_forwards_typed_operation(self):
+        class FakeBridge:
+            def __init__(self):
+                self.calls = []
+            def request(self, method, params=None):
+                self.calls.append((method, params))
+                return {"proposal_id": 41, "requires_editor_confirmation": True}
+        bridge = FakeBridge()
+        server = module.MCPServer(self.inspector, bridge)
+        operation = {"kind": "rename", "entity_id": 1, "name": "Hero"}
+        response = server.dispatch({
+            "jsonrpc": "2.0", "id": 23, "method": "tools/call",
+            "params": {"name": "cinematic_propose_operation",
+                       "arguments": {"operation": operation}}
+        })
+        self.assertFalse(response["result"]["isError"])
+        self.assertEqual(bridge.calls, [("operation.propose", {"operation": operation})])
+
+    def test_apply_rejects_boolean_proposal_id(self):
+        class FakeBridge:
+            def request(self, method, params=None):
+                raise AssertionError("invalid proposal ID must not reach bridge")
+        server = module.MCPServer(self.inspector, FakeBridge())
+        response = server.dispatch({
+            "jsonrpc": "2.0", "id": 24, "method": "tools/call",
+            "params": {"name": "cinematic_apply_operation",
+                       "arguments": {"proposal_id": True}}
+        })
+        self.assertTrue(response["result"]["isError"])
+
     def test_unknown_tool_is_rejected(self):
         response = module.MCPServer(self.inspector).dispatch({
             "jsonrpc": "2.0", "id": 3, "method": "tools/call",
