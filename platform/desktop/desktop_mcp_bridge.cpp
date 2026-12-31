@@ -109,8 +109,6 @@ void DesktopMcpBridge::stop() {
         ::close(listener_);
         listener_ = -1;
     }
-    if (worker_.joinable()) worker_.join();
-    token_.clear();
     std::deque<std::shared_ptr<DesktopMcpRequest>> abandoned;
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
@@ -118,6 +116,8 @@ void DesktopMcpBridge::stop() {
     }
     for (const auto& request : abandoned)
         fail(request, "Desktop MCP bridge stopped");
+    if (worker_.joinable()) worker_.join();
+    token_.clear();
 }
 
 bool DesktopMcpBridge::running() const {
