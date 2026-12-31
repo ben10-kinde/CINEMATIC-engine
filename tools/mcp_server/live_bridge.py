@@ -49,27 +49,28 @@ def _encode_frame(value: dict[str, Any]) -> bytes:
     return payload + b"\n"
 
 
-def _read_frame(stream: socket.socket) -> dict[str, Any]:
-    chunks = bytearray()
-    while True:
-        part = stream.recv(4096)
-        if not part:
-            raise BridgeError("Editor bridge closed the connection")
-        newline = part.find(b"\n")
-        if newline >= 0:
-            chunks.extend(part[:newline])
-            break
-        chunks.extend(part)
-        if len(chunks) > MAX_FRAME_BYTES:
-            raise BridgeError("Editor bridge frame exceeds the 1 MiB limit")
+def _read_frame(reader: Any) -> dict[str, Any]:
+    """Read exactly one bounded line without discarding a following frame."""
     try:
-        value = json.loads(chunks.decode("utf-8"))
+        payload = reader.readline(MAX_FRAME_BYTES + 2)
+    except OSError as exc:
+        raise BridgeError("Cannot read editor bridge response") from exc
+    if not payload:
+        raise BridgeError("Editor bridge closed the connection")
+    if not payload.endswith(b"\\n"):
+        raise BridgeError("Editor bridge frame exceeds the 1 MiB limit or is incomplete")
+    payload = payload[:-1]
+    if payload.endswith(b"\\r"):
+        payload = payload[:-1]
+    if len(payload) > MAX_FRAME_BYTES:
+        raise BridgeError("Editor bridge frame exceeds the 1 MiB limit")
+    try:
+        value = json.loads(payload.decode("utf-8"))
     except (UnicodeError, json.JSONDecodeError) as exc:
         raise BridgeError("Editor bridge returned malformed JSON") from exc
     if not isinstance(value, dict):
         raise BridgeError("Editor bridge response must be a JSON object")
     return value
-
 
 class AuthenticatedEditorBridge:
     """One-request-per-connection HMAC-authenticated loopback client."""
@@ -103,8 +104,9 @@ class AuthenticatedEditorBridge:
         request_id = int(time.monotonic_ns() & 0x7FFFFFFF)
         with socket.create_connection((self.host, self.port), timeout=self.timeout) as stream:
             stream.settimeout(self.timeout)
-            challenge = _read_frame(stream)
-            nonce = challenge.get("nonce")
+            with stream.makefile("rb") as reader:
+                challenge = _read_frame(reader)
+                nonce = challenge.get("nonce")
             if challenge.get("type") != "challenge" or not isinstance(nonce, str) or len(nonce) != 64:
                 raise BridgeError("Editor bridge sent an invalid authentication challenge")
             try:
@@ -114,14 +116,14 @@ class AuthenticatedEditorBridge:
             if len(nonce_bytes) != 32:
                 raise BridgeError("Editor bridge challenge has an invalid length")
             proof = hmac.new(self._token, nonce_bytes, hashlib.sha256).hexdigest()
-            stream.sendall(_encode_frame({"type": "authenticate", "proof": proof}))
-            authenticated = _read_frame(stream)
-            if authenticated.get("type") != "authenticated":
-                raise BridgeError("Editor bridge authentication failed")
-            stream.sendall(_encode_frame({
-                "id": request_id, "method": method, "params": params,
-            }))
-            response = _read_frame(stream)
+                stream.sendall(_encode_frame({"type": "authenticate", "proof": proof}))
+                authenticated = _read_frame(reader)
+                if authenticated.get("type") != "authenticated":
+                    raise BridgeError("Editor bridge authentication failed")
+                stream.sendall(_encode_frame({
+                    "id": request_id, "method": method, "params": params,
+                }))
+                response = _read_frame(reader)
         if response.get("id") != request_id:
             raise BridgeError("Editor bridge response ID mismatch")
         if response.get("ok") is not True:
