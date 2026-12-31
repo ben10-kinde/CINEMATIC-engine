@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import hmac
 import json
 import socketserver
 import threading
 import unittest
 
-from live_bridge import AuthenticatedEditorBridge, BridgeError
+from live_bridge import AuthenticatedEditorBridge, BridgeError, MAX_FRAME_BYTES, _read_frame
 
 
 TOKEN = "test-token-with-at-least-32-bytes-long"
@@ -66,6 +67,23 @@ class BridgeTests(unittest.TestCase):
         client = AuthenticatedEditorBridge(TOKEN, port=1)
         with self.assertRaises(BridgeError):
             client.request("shell.execute", {"command": "whoami"})
+
+    def test_frame_reader_preserves_following_frame(self):
+        reader = io.BytesIO(b'{"type":"challenge"}\\n{"type":"authenticated"}\\n')
+        self.assertEqual(_read_frame(reader), {"type": "challenge"})
+        self.assertEqual(_read_frame(reader), {"type": "authenticated"})
+
+    def test_frame_reader_accepts_crlf(self):
+        self.assertEqual(_read_frame(io.BytesIO(b'{"ok":true}\\r\\n')), {"ok": True})
+
+    def test_frame_reader_rejects_oversized_line(self):
+        reader = io.BytesIO(b'{"data":"' + b"x" * MAX_FRAME_BYTES + b'"}\\n')
+        with self.assertRaises(BridgeError):
+            _read_frame(reader)
+
+    def test_frame_reader_rejects_incomplete_line(self):
+        with self.assertRaises(BridgeError):
+            _read_frame(io.BytesIO(b'{"type":"challenge"}'))
 
 
 if __name__ == "__main__":
