@@ -850,8 +850,14 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_cinematic_engine_NativeBridge_render(JNIEnv*, jclass) {
     if (!ready) return;
 
-    if (transformTimeline.playing())
+    if (transformTimeline.playing()) {
         transformTimeline.advance(1.0f / 60.0f, scene);
+        const float frame = transformTimeline.currentFrame();
+        if (!applyRigAnimationFrame(frame)) {
+            logMessage(cinematic::LogLevel::Warning, "animation",
+                "Rig animation pose could not be applied during playback");
+        }
+    }
     updatePhysics();
     updateVfx();
 
