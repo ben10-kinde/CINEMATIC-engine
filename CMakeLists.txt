@@ -808,4 +808,16 @@ if(CINEMATIC_BUILD_DESKTOP)
     if(UNIX AND NOT APPLE)
         target_link_libraries(cinematic_desktop_editor PRIVATE pthread)
     endif()
+
+    add_executable(cinematic_desktop_mcp_transport_test
+        examples/desktop_mcp_transport_test.cpp
+        platform/desktop/desktop_mcp_bridge.cpp
+    )
+    target_link_libraries(cinematic_desktop_mcp_transport_test PRIVATE
+        OpenSSL::Crypto nlohmann_json::nlohmann_json
+    )
+    target_compile_features(cinematic_desktop_mcp_transport_test PRIVATE cxx_std_20)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(cinematic_desktop_mcp_transport_test PRIVATE pthread)
+    endif()
 endif()
