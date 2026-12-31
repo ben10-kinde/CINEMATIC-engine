@@ -559,6 +559,7 @@ static bool createDefaultScene() {
     activeRigMeshId = 0;
     activeRigEntity = 0;
     activeRigClip = cinematic::AnimationClip{};
+    rigAnimator.stop();
     rigAnimationClips.clear();
     activeRigClipIndex = 0;
     ++activeRigGeneration;
@@ -1858,6 +1859,7 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     activeRigMeshId = node->meshAsset;
     activeRigEntity = selectedEntity;
     activeRigClip = cinematic::AnimationClip{};
+    rigAnimator.stop();
     activeRigClip.name = "Hero Animation";
     rigAnimationClips.clear();
     rigAnimationClips.push_back(activeRigClip);
@@ -2418,6 +2420,7 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     activeRigMeshId = 0;
     activeRigEntity = 0;
     activeRigClip = cinematic::AnimationClip{};
+    rigAnimator.stop();
     rigAnimationClips.clear();
     activeRigClipIndex = 0;
     ++activeRigGeneration;
@@ -2426,8 +2429,13 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
     defaultMaterial = materialLibrary.all().empty() ? 0 : materialLibrary.all().front().id;
 
     rigAnimationClips = parsed.animations;
-    if (!rigAnimationClips.empty())
+    if (!rigAnimationClips.empty()) {
         activeRigClip = rigAnimationClips.front();
+        if (!rigAnimator.play(&activeRigClip, true)) return JNI_FALSE;
+    } else {
+        activeRigClip = cinematic::AnimationClip{};
+        rigAnimator.stop();
+    }
     if (!parsed.skeletons.empty()) {
         activeRig = parsed.skeletons.front();
         ++activeRigGeneration;
@@ -2887,6 +2895,7 @@ Java_com_cinematic_engine_NativeBridge_createRigAnimationClip(
     rigAnimationClips.push_back(clip);
     activeRigClipIndex = rigAnimationClips.size() - 1;
     activeRigClip = std::move(clip);
+    if (!rigAnimator.play(&activeRigClip, true)) return JNI_FALSE;
     logMessage(cinematic::LogLevel::Info, "animation",
         "Created animation clip: " + name);
     return JNI_TRUE;
@@ -2934,6 +2943,12 @@ Java_com_cinematic_engine_NativeBridge_generateRigWalkCycle(JNIEnv*,jclass) {
     rigAnimationClips.push_back(clip);
     activeRigClipIndex=rigAnimationClips.size()-1;
     activeRigClip=std::move(clip);
+    if (!rigAnimator.play(&activeRigClip, true)) {
+        rigAnimationClips.pop_back();
+        activeRigClip=previousClip;
+        activeRigClipIndex=previousIndex;
+        return JNI_FALSE;
+    }
     if(!applyRigAnimationFrame(transformTimeline.currentFrame())) {
         rigAnimationClips.pop_back();
         activeRigClip=previousClip;
