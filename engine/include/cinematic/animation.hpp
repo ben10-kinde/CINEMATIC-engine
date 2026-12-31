@@ -63,5 +63,6 @@ private:
     float blendElapsed_{};
     bool loop_{true};
     bool previousLoop_{true};
+    bool targetFinished_{false};
 };
 }
