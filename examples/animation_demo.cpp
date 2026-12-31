@@ -43,6 +43,16 @@ int main() {
     assert(animator.pose(rig,pose));
     assert(std::fabs(pose[1].rotationEuler.z)<1e-5f);
 
+    AnimationClip turn; turn.name="Shortest Arc Turn";
+    Transform turnA=arm, turnB=arm;
+    turnA.rotationEuler.z=3.0f;
+    turnB.rotationEuler.z=-3.0f;
+    assert(turn.addKey(1,0.0f,turnA,rig.bones.size()));
+    assert(turn.addKey(1,1.0f,turnB,rig.bones.size()));
+    Transform midpoint;
+    assert(turn.sample(1,0.5f,midpoint));
+    assert(std::fabs(std::fabs(midpoint.rotationEuler.z)-3.14159265f)<0.01f);
+
     assert(!animator.blendTo(&idle,-1.0f,true));
     animator.stop();
     assert(!animator.playing());
