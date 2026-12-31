@@ -8,7 +8,7 @@ namespace cinematic {
 using BoneId = std::uint16_t;
 struct Bone {
     std::string name;
-    std::int16_t parent{-1}; // -1 is the skeleton root
+    std::int16_t parent{-1};
     Transform bindLocal{};
 };
 struct Skeleton {
@@ -43,14 +43,25 @@ struct AnimationClip {
 class Animator {
 public:
     bool play(const AnimationClip* clip, bool loop=true);
+    // Cross-fade from the currently playing clip into target over duration seconds.
+    bool blendTo(const AnimationClip* target, float duration, bool loop=true);
     void stop();
     void update(float deltaSeconds);
     bool pose(const Skeleton& skeleton, std::vector<Transform>& localPose) const;
     float time() const { return time_; }
+    float blendWeight() const;
+    bool blending() const { return previousClip_ != nullptr; }
     bool playing() const { return clip_ != nullptr; }
 private:
-    const AnimationClip* clip_{}; // clip must outlive the animator
+    static float advanceTime(float time, float deltaSeconds,
+                             const AnimationClip* clip, bool loop);
+    const AnimationClip* clip_{};
+    const AnimationClip* previousClip_{};
     float time_{};
+    float previousTime_{};
+    float blendDuration_{};
+    float blendElapsed_{};
     bool loop_{true};
+    bool previousLoop_{true};
 };
 }
