@@ -1,6 +1,9 @@
 #include "desktop_mcp_bridge.hpp"
 
 #include <openssl/hmac.h>
+#include <openssl/evp.h>
+#include <array>
+#include <cstdio>
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <unistd.h>
