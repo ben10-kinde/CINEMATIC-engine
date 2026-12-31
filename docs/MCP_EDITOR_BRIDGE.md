@@ -2,7 +2,7 @@
 
 ## Status
 
-This document is the implementation contract for the Android/desktop editor bridge. It does not claim that the bridge transport or MCP server is already implemented. The current Android app has JNI scene access, a local llama.cpp client, material/lighting/VFX controls, and a deterministic AI action preview. The current desktop target is a viewport shell. A secure cross-platform bridge must be added before an external MCP client can control either editor.
+This document records the implementation contract and current implementation status for the Android and Linux desktop editor bridges. The Python stdio MCP adapter is connected to authenticated loopback endpoints on both platforms. Android supports a broader typed operation set; Linux desktop currently supports scene rename, transform and subtree deletion. Remaining runtime verification and platform capability gaps are listed below.
 
 ## Goals
 
@@ -135,10 +135,23 @@ This is a portable policy/session core, not an MCP server. The confirmation bool
 
 ## Remaining integration gaps
 
-The Android native target now owns an `EditorMcpSession` instance and exposes JNI methods for live snapshots, mutation permission, typed rename/transform/delete proposals, and apply. Successful Android project save/load paths update the session's saved fingerprint. The Android View menu includes an MCP Bridge panel for live inspection and an explicit mutation-permission toggle. The desktop shell also owns the same portable session core; F1 prints a live snapshot and F2 toggles the local mutation-permission gate. These are platform-local integration points, not a cross-process transport.
+The Android endpoint and Linux desktop endpoint are implemented and connected
+to the Python stdio MCP adapter. The desktop endpoint is authenticated with
+HMAC-SHA256, binds to IPv4 loopback, uses bounded frames and dispatches editor
+requests onto the SDL thread. Its approval flow requires a user decision and
+an additional confirmation for deletion. Desktop proposal records expire after
+two minutes.
 
-Still required: material/light/animation/VFX snapshot DTOs and typed operations; per-capability permission scopes; a real Android confirmation surface; a desktop confirmation panel; authenticated pairing and secure transport; integration with the existing read-only stdio MCP server merged from PR #62; and end-to-end cross-process tests. The merged PR #62 server reads saved project files and is not yet connected to this live in-memory session. The Android UI already exposes material, lighting, animation and VFX controls, but external AI/MCP access is not yet connected to those controls. The desktop target remains a viewport shell and does not yet have editor parity.
-
+The remaining work is validation and capability parity:
+- Run and pass the current desktop editor build and native authenticated
+  transport regression test.
+- Run the current Android build and verify pairing and editor approval on a
+  physical Android device.
+- Exercise end-to-end inspection, proposal, approval, rejection, destructive
+  confirmation, stale proposal rejection, undo and redo on both platforms.
+- Add desktop material, lighting, animation and VFX typed operations and their
+  matching editor controls/undo paths before claiming full desktop parity.
+- Resolve the PR's divergence and conflicts against `master` before merging.
 
 ## Authenticated loopback adapter foundation (in progress)
 
