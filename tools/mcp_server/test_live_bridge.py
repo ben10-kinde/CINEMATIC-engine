@@ -69,15 +69,15 @@ class BridgeTests(unittest.TestCase):
             client.request("shell.execute", {"command": "whoami"})
 
     def test_frame_reader_preserves_following_frame(self):
-        reader = io.BytesIO(b'{"type":"challenge"}\\n{"type":"authenticated"}\\n')
+        reader = io.BytesIO(b'{"type":"challenge"}\n{"type":"authenticated"}\n')
         self.assertEqual(_read_frame(reader), {"type": "challenge"})
         self.assertEqual(_read_frame(reader), {"type": "authenticated"})
 
     def test_frame_reader_accepts_crlf(self):
-        self.assertEqual(_read_frame(io.BytesIO(b'{"ok":true}\\r\\n')), {"ok": True})
+        self.assertEqual(_read_frame(io.BytesIO(b'{"ok":true}\r\n')), {"ok": True})
 
     def test_frame_reader_rejects_oversized_line(self):
-        reader = io.BytesIO(b'{"data":"' + b"x" * MAX_FRAME_BYTES + b'"}\\n')
+        reader = io.BytesIO(b'{"data":"' + b"x" * MAX_FRAME_BYTES + b'"}\n')
         with self.assertRaises(BridgeError):
             _read_frame(reader)
 
