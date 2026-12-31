@@ -129,6 +129,7 @@ void Timeline::update(double deltaTime) {
 
     const double previous = time_;
     const double next = previous + deltaTime;
+    if (!std::isfinite(next)) return;
     const bool wraps = looping_ && next >= duration_;
 
     const auto appendCrossed = [this](double from, double to,
