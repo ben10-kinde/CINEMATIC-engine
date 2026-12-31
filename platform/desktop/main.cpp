@@ -7,12 +7,18 @@
 #include <iostream>
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <stdexcept>
 #include <vector>
 
 namespace {
+struct DesktopProposalInfo {
+    std::string summary;
+    bool destructive{};
+    std::chrono::steady_clock::time_point created;
+};
 struct Point { int x{}, y{}; };
 struct Edge { std::uint32_t a{}, b{}; };
 
@@ -83,7 +89,7 @@ int main(int argc,char** argv) {
         else
             SDL_SetWindowTitle(window, ("CINEMATIC Desktop Editor | MCP unavailable: " + bridgeError).c_str());
     }
-    std::unordered_map<std::uint64_t, std::pair<std::string, bool>> mcpProposals;
+    std::unordered_map<std::uint64_t, DesktopProposalInfo> mcpProposals;
     std::shared_ptr<cinematic::DesktopMcpRequest> approvalRequest;
     bool destructiveApprovalStage = false;
     float yaw=0.65f,pitch=0.35f,zoom=1.7f;
@@ -105,10 +111,10 @@ int main(int argc,char** argv) {
                         approvalRequest->params.value("proposal_id", 0ull) > 0) {
                         const auto proposalId = approvalRequest->params.value("proposal_id", 0ull);
                         const auto it = mcpProposals.find(proposalId);
-                        if (it != mcpProposals.end() && it->second.second) {
+                        if (it != mcpProposals.end() && it->second.destructive) {
                             destructiveApprovalStage = true;
                             SDL_SetWindowTitle(window,
-                                ("CONFIRM DELETE: " + it->second.first + " | press Y again to delete, N to cancel").c_str());
+                                ("CONFIRM DELETE: " + it->second.summary + " | press Y again to delete, N to cancel").c_str());
                         } else {
                             std::string result;
                             const bool applied = mcpSession.apply(proposalId, true, false, result);
@@ -252,20 +258,25 @@ int main(int argc,char** argv) {
                         cinematic::McpOperationProposal proposal;
                         if (!mcpSession.propose(operation, proposal))
                             throw std::runtime_error("proposal rejected: enable MCP mutation permission with F2 and check the entity");
-                        mcpProposals[proposal.proposalId] = {proposal.summary, proposal.destructive};
+                        mcpProposals[proposal.proposalId] = {proposal.summary, proposal.destructive, std::chrono::steady_clock::now()};
                         mcpBridge.complete(request, {{"proposal_id", proposal.proposalId},
                             {"summary", proposal.summary}, {"destructive", proposal.destructive},
                             {"affected_entities", proposal.affectedEntities},
                             {"requires_editor_confirmation", true}});
                     } else if (request->method == "operation.apply") {
                         const auto proposalId = params.value("proposal_id", 0ull);
-                        if (proposalId == 0 || mcpProposals.find(proposalId) == mcpProposals.end())
+                        const auto proposalIt = mcpProposals.find(proposalId);
+                        if (proposalId == 0 || proposalIt == mcpProposals.end() ||
+                            std::chrono::steady_clock::now() - proposalIt->second.created >
+                                std::chrono::seconds(120)) {
+                            if (proposalIt != mcpProposals.end()) mcpProposals.erase(proposalIt);
                             throw std::runtime_error("unknown or expired desktop proposal");
+                        }
                         approvalRequest = request;
-                        const auto& preview = mcpProposals.at(proposalId);
+                        const auto& preview = proposalIt->second;
                         destructiveApprovalStage = false;
                         SDL_SetWindowTitle(window, (std::string("AI CHANGE APPROVAL: ") +
-                            preview.first + " | press Y to apply, N to reject").c_str());
+                            preview.summary + " | press Y to apply, N to reject").c_str());
                     }
                 } catch (const std::exception& error) {
                     mcpBridge.fail(request, error.what());
