@@ -658,6 +658,9 @@ public final class MainActivity extends Activity {
         Button rigClips = actionButton("ANIMATION CLIPS", false);
         rigClips.setOnClickListener(v -> showRigAnimationClips());
         panel.addView(rigClips);
+        Button blendSettings = actionButton("CLIP BLEND SETTINGS", false);
+        blendSettings.setOnClickListener(v -> showRigBlendSettings());
+        panel.addView(blendSettings);
         Button environment = actionButton("GENERATE TERRAIN", true);
         environment.setOnClickListener(v -> showEnvironmentSettings());
         panel.addView(environment);
@@ -1080,6 +1083,48 @@ private void showFacialRigEditor() {
                         });
                     })
                     .setPositiveButton("DONE", null)
+                    .show();
+            });
+        });
+    }
+
+    private void showRigBlendSettings() {
+        if (view == null) return;
+        view.queueEvent(() -> {
+            final int initial = Math.max(0, Math.min(5000,
+                Math.round(NativeBridge.getRigBlendDuration() * 1000.0f)));
+            runOnUiThread(() -> {
+                LinearLayout content = new LinearLayout(this);
+                content.setOrientation(LinearLayout.VERTICAL);
+                content.setPadding(dp(20), dp(12), dp(20), dp(4));
+                TextView value = label("Cross-fade: " + initial + " ms", 13, TEXT);
+                content.addView(value);
+                SeekBar duration = new SeekBar(this);
+                duration.setMax(5000);
+                duration.setProgress(initial);
+                duration.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                    public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                        value.setText("Cross-fade: " + progress + " ms");
+                    }
+                    public void onStartTrackingTouch(SeekBar bar) {}
+                    public void onStopTrackingTouch(SeekBar bar) {}
+                });
+                content.addView(duration);
+                new AlertDialog.Builder(this)
+                    .setTitle("ANIMATION BLENDING")
+                    .setMessage("Choose how long the editor blends from the current clip into the selected clip. Set 0 ms for an immediate switch.")
+                    .setView(content)
+                    .setNegativeButton("CANCEL", null)
+                    .setPositiveButton("APPLY", (dialog, which) -> {
+                        final float seconds = duration.getProgress() / 1000.0f;
+                        if (view != null) view.queueEvent(() -> {
+                            final boolean changed = NativeBridge.setRigBlendDuration(seconds);
+                            runOnUiThread(() -> Toast.makeText(this,
+                                changed ? "Clip blend duration updated" :
+                                    "Could not update clip blend duration",
+                                Toast.LENGTH_SHORT).show());
+                        });
+                    })
                     .show();
             });
         });
