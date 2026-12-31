@@ -160,4 +160,44 @@ The Android MCP Bridge panel starts/stops the endpoint and enables the session m
 
 The Python stdio MCP server now advertises live session, scene, selection and history inspection plus propose/apply tools. It forwards these over the authenticated loopback protocol when `CINEMATIC_BRIDGE_TOKEN` is configured. The older saved-project inspection tools remain available without a running editor.
 
-The endpoint and adapter are now connected for Android. The desktop viewport shell still needs its own authenticated endpoint and UI approval surface before desktop live-editor parity can be claimed. Android build and MCP test workflows must pass before this integration is considered validated. Physical-device pairing and user-confirmation testing remain required.
+The endpoint and adapter are now connected for Android. The Linux desktop SDL editor now has its own authenticated loopback endpoint on port 39741 and an editor-thread approval surface. It shares the Python MCP adapter protocol and portable `EditorMcpSession` policy core. Desktop currently exposes live scene/session/selection/history inspection and typed rename, transform and subtree-delete proposals; material, lighting, animation and VFX mutation parity is not yet implemented on desktop. Android build and MCP test workflows must pass before this integration is considered validated. Physical-device pairing and user-confirmation testing remain required.
+
+
+## Desktop authenticated bridge (Linux SDL editor)
+
+The Linux desktop target now builds a native authenticated loopback listener using
+OpenSSL HMAC-SHA256 and a bounded JSON frame parser. It binds only to
+`127.0.0.1:39741`, creates a fresh 32-byte challenge for each connection,
+compares proofs in constant time, limits frames to 1 MiB, and accepts only the
+same six allow-listed bridge methods as the Android adapter. The socket worker
+queues requests; scene/session access and all mutation calls run on the SDL
+editor thread.
+
+Start the desktop editor with the same `CINEMATIC_BRIDGE_TOKEN` environment
+variable used by the Python MCP host. The token must be 32–4096 bytes. For
+example, in a local terminal:
+
+```sh
+export CINEMATIC_BRIDGE_TOKEN='use-a-private-random-token-of-at-least-32-bytes'
+./cinematic_desktop_editor
+```
+
+In the desktop editor, press **F2** to enable or disable MCP mutation permission.
+Inspection is available while the bridge is running; mutation proposals are
+rejected until permission is enabled. Applying a proposal pauses for an explicit
+editor decision: press **Y** to apply or **N** to reject. A subtree deletion
+requires a second **Y** confirmation. Successful scene changes go through
+`EditorMcpSession` and the editor command history, so Undo/Redo remains the
+same history used by the editor. The editor window title displays the pending
+operation and confirmation instructions.
+
+The current desktop adapter supports live session, scene, selection and history
+inspection, plus rename, transform and subtree-delete operations. Desktop
+material, lighting, animation and VFX mutation tools report unavailable
+capabilities rather than pretending to apply unsupported operations. The
+desktop build now requires SDL2, OpenSSL development headers and
+nlohmann-json 3.10 or newer.
+
+The Linux desktop CI workflow compiles the integrated target. This is compile
+coverage only; it does not replace interactive approval, loopback authentication,
+undo/redo, or physical Android end-to-end testing.
