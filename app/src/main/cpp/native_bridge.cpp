@@ -1839,28 +1839,44 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
         !activeFacialRig.addShape("BlinkLeft") ||
         !activeFacialRig.addShape("BlinkRight"))
         return JNI_FALSE;
+    for (const char* shape : {"Smile", "JawOpen", "BlinkLeft", "BlinkRight"})
+        if (!animationRuntime.addFacialShape(activeRigEntity, shape))
+            return JNI_FALSE;
     for (std::size_t i=0;i<activeRigBindMesh.vertices.size();++i) {
         const auto& p=activeRigBindMesh.vertices[i].position;
         if (p.z > 0.24f && p.y > 2.02f && p.y < 2.09f &&
             std::fabs(p.x) < 0.18f) {
-            activeFacialRig.setVertexDelta("Smile",static_cast<std::uint32_t>(i),
-                {0.0f,0.035f,0.0f});
-            activeFacialRig.setVertexDelta("JawOpen",static_cast<std::uint32_t>(i),
-                {0.0f,-0.12f,0.025f});
+            const auto vertex = static_cast<std::uint32_t>(i);
+            activeFacialRig.setVertexDelta("Smile",vertex,{0.0f,0.035f,0.0f});
+            activeFacialRig.setVertexDelta("JawOpen",vertex,{0.0f,-0.12f,0.025f});
+            animationRuntime.setFacialVertexDelta(activeRigEntity,"Smile",vertex,{0.0f,0.035f,0.0f});
+            animationRuntime.setFacialVertexDelta(activeRigEntity,"JawOpen",vertex,{0.0f,-0.12f,0.025f});
         }
         if (p.z > 0.24f && p.y > 2.20f && p.y < 2.30f) {
             if (p.x < 0.0f)
-                activeFacialRig.setVertexDelta("BlinkLeft",static_cast<std::uint32_t>(i),
-                    {0.0f,-0.045f,0.0f});
+                {
+                    activeFacialRig.setVertexDelta("BlinkLeft",static_cast<std::uint32_t>(i),
+                        {0.0f,-0.045f,0.0f});
+                    animationRuntime.setFacialVertexDelta(activeRigEntity,"BlinkLeft",
+                        static_cast<std::uint32_t>(i),{0.0f,-0.045f,0.0f});
+                }
             else if (p.x > 0.0f)
-                activeFacialRig.setVertexDelta("BlinkRight",static_cast<std::uint32_t>(i),
-                    {0.0f,-0.045f,0.0f});
+                {
+                    activeFacialRig.setVertexDelta("BlinkRight",static_cast<std::uint32_t>(i),
+                        {0.0f,-0.045f,0.0f});
+                    animationRuntime.setFacialVertexDelta(activeRigEntity,"BlinkRight",
+                        static_cast<std::uint32_t>(i),{0.0f,-0.045f,0.0f});
+                }
         }
     }
     activeFacialRig.bindControl("Smile","Smile");
     activeFacialRig.bindControl("JawOpen","JawOpen");
     activeFacialRig.bindControl("BlinkLeft","BlinkLeft");
     activeFacialRig.bindControl("BlinkRight","BlinkRight");
+    animationRuntime.bindFacialControl(activeRigEntity,"Smile","Smile");
+    animationRuntime.bindFacialControl(activeRigEntity,"JawOpen","JawOpen");
+    animationRuntime.bindFacialControl(activeRigEntity,"BlinkLeft","BlinkLeft");
+    animationRuntime.bindFacialControl(activeRigEntity,"BlinkRight","BlinkRight");
     activeRigMeshId = node->meshAsset;
     activeRigEntity = selectedEntity;
     activeRigClip = cinematic::AnimationClip{};
@@ -3121,12 +3137,14 @@ Java_com_cinematic_engine_NativeBridge_setFacialRigControl(
     cinematic::EditorCommand command;
     command.label="Adjust facial control: "+name;
     command.redo=[name,value,generation]() {
-        if(generation!=activeRigGeneration || !activeFacialRig.setControl(name,value))
+        if(generation!=activeRigGeneration || !activeFacialRig.setControl(name,value) ||
+           !animationRuntime.setFacialControl(activeRigEntity,name,value))
             return false;
         return applyRigPoseSnapshot(activeRigPose,generation);
     };
     command.undo=[name,before,generation]() {
-        if(generation!=activeRigGeneration || !activeFacialRig.setControl(name,before))
+        if(generation!=activeRigGeneration || !activeFacialRig.setControl(name,before) ||
+           !animationRuntime.setFacialControl(activeRigEntity,name,before))
             return false;
         return applyRigPoseSnapshot(activeRigPose,generation);
     };
@@ -3142,8 +3160,10 @@ Java_com_cinematic_engine_NativeBridge_addFacialKeyframes(JNIEnv*, jclass) {
     const float time=transformTimeline.currentFrame()/rate;
     bool added=false;
     for(const char* name:{"Smile","JawOpen","BlinkLeft","BlinkRight"}) {
-        if(!activeFacialRig.addControlKeyframe(name,time,
-            activeFacialRig.controlValue(name))) return JNI_FALSE;
+        const float value = activeFacialRig.controlValue(name);
+        if(!activeFacialRig.addControlKeyframe(name,time,value) ||
+           !animationRuntime.addFacialKeyframe(activeRigEntity,name,time,value))
+            return JNI_FALSE;
         added=true;
     }
     logMessage(cinematic::LogLevel::Info,"facial_animation",
