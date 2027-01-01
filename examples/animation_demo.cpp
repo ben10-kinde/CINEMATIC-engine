@@ -26,6 +26,28 @@ int main() {
     assert(idle.addKey(1,0.0f,neutral,rig.bones.size()));
     assert(idle.addKey(1,1.0f,neutral,rig.bones.size()));
 
+    assert(wave.valid() && idle.valid());
+
+    // Clips are public data structures, so validate ordering and uniqueness
+    // before accepting them into the runtime.
+    AnimationClip malformed;
+    malformed.name = "Malformed";
+    malformed.duration = 1.0f;
+    malformed.tracks.push_back(BoneTrack{1, {
+        BoneKeyframe{0.0f, arm},
+        BoneKeyframe{0.0f, arm}
+    }});
+    assert(!malformed.valid());
+    Animator rejectsMalformed;
+    assert(!rejectsMalformed.play(&malformed, true));
+    assert(!rejectsMalformed.blendTo(&malformed, 0.5f, true));
+
+    AnimationClip duplicateBone;
+    duplicateBone.duration = 1.0f;
+    duplicateBone.tracks.push_back(BoneTrack{1, {BoneKeyframe{0.0f, arm}}});
+    duplicateBone.tracks.push_back(BoneTrack{1, {BoneKeyframe{1.0f, arm}}});
+    assert(!duplicateBone.valid());
+
     Animator animator;
     assert(animator.play(&wave,true));
     animator.update(0.25f);
