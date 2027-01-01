@@ -38,6 +38,12 @@ public:
     void stopAll();
     void update(float deltaSeconds);
 
+    bool addFacialShape(EntityId entity, const std::string& shape);
+    bool setFacialVertexDelta(EntityId entity, const std::string& shape,
+                              std::uint32_t vertex, const Vec3& delta);
+    bool bindFacialControl(EntityId entity, const std::string& control,
+                           const std::string& shape, float scale = 1.0f,
+                           float bias = 0.0f);
     bool setFacialControl(EntityId entity, const std::string& control, float value);
     bool addFacialKeyframe(EntityId entity, const std::string& control,
                            float timeSeconds, float value);
