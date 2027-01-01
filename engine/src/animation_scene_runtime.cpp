@@ -129,6 +129,29 @@ void AnimationSceneRuntime::update(float deltaSeconds) {
         entry.second.animator.update(deltaSeconds);
 }
 
+bool AnimationSceneRuntime::addFacialShape(EntityId entity, const std::string& shape) {
+    auto it = characters_.find(entity);
+    return it != characters_.end() && it->second.facialRig.addShape(shape);
+}
+
+bool AnimationSceneRuntime::setFacialVertexDelta(EntityId entity,
+                                                  const std::string& shape,
+                                                  std::uint32_t vertex,
+                                                  const Vec3& delta) {
+    auto it = characters_.find(entity);
+    return it != characters_.end() &&
+           it->second.facialRig.setVertexDelta(shape, vertex, delta);
+}
+
+bool AnimationSceneRuntime::bindFacialControl(EntityId entity,
+                                               const std::string& control,
+                                               const std::string& shape,
+                                               float scale, float bias) {
+    auto it = characters_.find(entity);
+    return it != characters_.end() &&
+           it->second.facialRig.bindControl(control, shape, scale, bias);
+}
+
 bool AnimationSceneRuntime::setFacialControl(EntityId entity,
                                               const std::string& control,
                                               float value) {
