@@ -38,6 +38,8 @@ struct AnimationClip {
     float duration{};
     std::vector<BoneTrack> tracks;
     bool addKey(BoneId bone, float time, const Transform& local, std::size_t boneCount);
+    // Validate public clip data before it is accepted by an Animator.
+    bool valid() const;
     bool sample(BoneId bone, float time, Transform& out) const;
 };
 class Animator {
