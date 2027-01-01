@@ -34,6 +34,7 @@
 #include "cinematic/procedural_generation.hpp"
 #include "cinematic/skinning.hpp"
 #include "cinematic/animation.hpp"
+#include "cinematic/animation_scene_runtime.hpp"
 #include "cinematic/facial_rig.hpp"
 #include "cinematic/physics.hpp"
 #include "cinematic/node_graph.hpp"
@@ -108,6 +109,7 @@ static std::uint64_t activeRigGeneration = 0;
 static cinematic::AnimationClip activeRigClip;
 static cinematic::AnimationClip rigBlendSourceClip;
 static cinematic::Animator rigAnimator;
+static cinematic::AnimationSceneRuntime animationRuntime;
 static float rigBlendDurationSeconds = 0.25f;
 static std::vector<cinematic::AnimationClip> rigAnimationClips;
 static std::size_t activeRigClipIndex = 0;
@@ -1828,6 +1830,8 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     if (!stored) return JNI_FALSE;
     activeRig = std::move(rig);
     activeRigBindMesh = *stored;
+    if (!animationRuntime.attach(selectedEntity, activeRig, activeRigBindMesh))
+        return JNI_FALSE;
     activeFacialRig = cinematic::FacialRig{};
     if (!activeFacialRig.initialize(activeRigBindMesh) ||
         !activeFacialRig.addShape("Smile") ||
@@ -1835,28 +1839,44 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
         !activeFacialRig.addShape("BlinkLeft") ||
         !activeFacialRig.addShape("BlinkRight"))
         return JNI_FALSE;
+    for (const char* shape : {"Smile", "JawOpen", "BlinkLeft", "BlinkRight"})
+        if (!animationRuntime.addFacialShape(activeRigEntity, shape))
+            return JNI_FALSE;
     for (std::size_t i=0;i<activeRigBindMesh.vertices.size();++i) {
         const auto& p=activeRigBindMesh.vertices[i].position;
         if (p.z > 0.24f && p.y > 2.02f && p.y < 2.09f &&
             std::fabs(p.x) < 0.18f) {
-            activeFacialRig.setVertexDelta("Smile",static_cast<std::uint32_t>(i),
-                {0.0f,0.035f,0.0f});
-            activeFacialRig.setVertexDelta("JawOpen",static_cast<std::uint32_t>(i),
-                {0.0f,-0.12f,0.025f});
+            const auto vertex = static_cast<std::uint32_t>(i);
+            activeFacialRig.setVertexDelta("Smile",vertex,{0.0f,0.035f,0.0f});
+            activeFacialRig.setVertexDelta("JawOpen",vertex,{0.0f,-0.12f,0.025f});
+            animationRuntime.setFacialVertexDelta(activeRigEntity,"Smile",vertex,{0.0f,0.035f,0.0f});
+            animationRuntime.setFacialVertexDelta(activeRigEntity,"JawOpen",vertex,{0.0f,-0.12f,0.025f});
         }
         if (p.z > 0.24f && p.y > 2.20f && p.y < 2.30f) {
             if (p.x < 0.0f)
-                activeFacialRig.setVertexDelta("BlinkLeft",static_cast<std::uint32_t>(i),
-                    {0.0f,-0.045f,0.0f});
+                {
+                    activeFacialRig.setVertexDelta("BlinkLeft",static_cast<std::uint32_t>(i),
+                        {0.0f,-0.045f,0.0f});
+                    animationRuntime.setFacialVertexDelta(activeRigEntity,"BlinkLeft",
+                        static_cast<std::uint32_t>(i),{0.0f,-0.045f,0.0f});
+                }
             else if (p.x > 0.0f)
-                activeFacialRig.setVertexDelta("BlinkRight",static_cast<std::uint32_t>(i),
-                    {0.0f,-0.045f,0.0f});
+                {
+                    activeFacialRig.setVertexDelta("BlinkRight",static_cast<std::uint32_t>(i),
+                        {0.0f,-0.045f,0.0f});
+                    animationRuntime.setFacialVertexDelta(activeRigEntity,"BlinkRight",
+                        static_cast<std::uint32_t>(i),{0.0f,-0.045f,0.0f});
+                }
         }
     }
     activeFacialRig.bindControl("Smile","Smile");
     activeFacialRig.bindControl("JawOpen","JawOpen");
     activeFacialRig.bindControl("BlinkLeft","BlinkLeft");
     activeFacialRig.bindControl("BlinkRight","BlinkRight");
+    animationRuntime.bindFacialControl(activeRigEntity,"Smile","Smile");
+    animationRuntime.bindFacialControl(activeRigEntity,"JawOpen","JawOpen");
+    animationRuntime.bindFacialControl(activeRigEntity,"BlinkLeft","BlinkLeft");
+    animationRuntime.bindFacialControl(activeRigEntity,"BlinkRight","BlinkRight");
     activeRigMeshId = node->meshAsset;
     activeRigEntity = selectedEntity;
     activeRigClip = cinematic::AnimationClip{};
@@ -1865,6 +1885,9 @@ Java_com_cinematic_engine_NativeBridge_createCharacter(JNIEnv*, jclass) {
     rigAnimationClips.clear();
     rigAnimationClips.push_back(activeRigClip);
     activeRigClipIndex = 0;
+    if (!animationRuntime.addClip(activeRigEntity, activeRigClip) ||
+        !animationRuntime.play(activeRigEntity, activeRigClip.name, true))
+        return JNI_FALSE;
     ++activeRigGeneration;
     activeRigPose.clear();
     for (const auto& bone : activeRig.bones)
@@ -2398,6 +2421,8 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
 
     resetPhysicsWorld();
     clearVfxEntities(false);
+    for (const auto entity : animationRuntime.entities())
+        animationRuntime.detach(entity);
     vfxConfig = parsed.vfxEmitter;
     vfxEmitter.setConfig(vfxConfig);
     vfxMeshId = 0;
@@ -2454,6 +2479,14 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
             activeRigEntity = node.id;
             for (const auto& bone : activeRig.bones)
                 activeRigPose.push_back(bone.bindLocal);
+            if (!animationRuntime.attach(activeRigEntity, activeRig, activeRigBindMesh))
+                return JNI_FALSE;
+            for (const auto& clip : rigAnimationClips)
+                if (!animationRuntime.addClip(activeRigEntity, clip))
+                    return JNI_FALSE;
+            if (!rigAnimationClips.empty() &&
+                !animationRuntime.play(activeRigEntity, activeRigClip.name, true))
+                return JNI_FALSE;
             break;
         }
     }
@@ -2611,24 +2644,62 @@ static bool applyRigPoseSnapshot(
 }
 
 static bool applyRigAnimationFrame(float frame) {
-    if (!activeRigEntity || !scene.find(activeRigEntity)) return true;
     if (!std::isfinite(frame) || frame < 0.0f) return false;
     const float frameRate = transformTimeline.frameRate();
     if (!std::isfinite(frameRate) || frameRate <= 0.0f) return false;
     const float time = frame / frameRate;
-    if (!rigAnimator.playing() && !rigAnimator.blending()) {
-        if (!rigAnimator.play(&activeRigClip, true)) return false;
+
+    // Every registered character advances on the same editor timeline. Each
+    // entity owns its skeleton, clip library and animator independently.
+    bool appliedAny = false;
+    const auto animatedEntities = animationRuntime.entities();
+    for (const auto entity : animatedEntities) {
+        const auto* node = scene.find(entity);
+        if (!node || !node->meshAsset) {
+            animationRuntime.detach(entity);
+            continue;
+        }
+        if (entity == activeRigEntity) {
+            if (!activeRigClip.name.empty() &&
+                !animationRuntime.addClip(entity, activeRigClip))
+                return false;
+            cinematic::AnimationSceneRuntime::CharacterView view;
+            if (animationRuntime.inspect(entity, view) && !view.playing &&
+                !view.blending && !activeRigClip.name.empty() &&
+                !animationRuntime.play(entity, activeRigClip.name, true))
+                return false;
+        }
+        if (!animationRuntime.seek(entity, time)) continue;
+        cinematic::Mesh deformed;
+        if (!animationRuntime.evaluate(entity, deformed)) return false;
+
+        // Keep the selected character's authored facial controls layered on
+        // top of its skeletal deformation without coupling other characters.
+        if (entity == activeRigEntity && activeFacialRig.valid()) {
+            cinematic::Mesh facial;
+            if (!activeFacialRig.evaluate(facial) ||
+                facial.vertices.size() != deformed.vertices.size())
+                return false;
+            for (std::size_t i = 0; i < deformed.vertices.size(); ++i)
+                deformed.vertices[i].position =
+                    deformed.vertices[i].position +
+                    (facial.vertices[i].position - activeRigBindMesh.vertices[i].position);
+            if (!deformed.recalculateNormals()) return false;
+        }
+        if (!applyMeshSnapshot(node->meshAsset, deformed)) return false;
+        appliedAny = true;
     }
-    if (!rigAnimator.seek(time)) return false;
-    std::vector<cinematic::Transform> pose;
-    if (!rigAnimator.pose(activeRig, pose) || pose.size() != activeRig.bones.size())
-        return false;
+    if (!activeRigEntity || !scene.find(activeRigEntity)) return true;
     if (activeFacialRig.hasKeyframes() &&
         !activeFacialRig.evaluateControlsAtTime(time)) return false;
-    const bool hasSkeletalKeys = !activeRigClip.tracks.empty() ||
-        (rigAnimator.blending() && !rigBlendSourceClip.tracks.empty());
-    if (!hasSkeletalKeys && !activeFacialRig.hasKeyframes()) return true;
-    return applyRigPoseSnapshot(pose, activeRigGeneration);
+    if (rigAnimator.playing() || rigAnimator.blending()) {
+        if (!rigAnimator.seek(time)) return false;
+        std::vector<cinematic::Transform> pose;
+        if (!rigAnimator.pose(activeRig, pose) || pose.size() != activeRig.bones.size())
+            return false;
+        activeRigPose = pose;
+    }
+    return appliedAny || activeRigEntity == 0;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -2896,7 +2967,10 @@ Java_com_cinematic_engine_NativeBridge_createRigAnimationClip(
     rigAnimationClips.push_back(clip);
     activeRigClipIndex = rigAnimationClips.size() - 1;
     activeRigClip = std::move(clip);
-    if (!rigAnimator.play(&activeRigClip, true)) return JNI_FALSE;
+    if (!rigAnimator.play(&activeRigClip, true) ||
+        !animationRuntime.addClip(activeRigEntity, activeRigClip) ||
+        !animationRuntime.play(activeRigEntity, activeRigClip.name, true))
+        return JNI_FALSE;
     logMessage(cinematic::LogLevel::Info, "animation",
         "Created animation clip: " + name);
     return JNI_TRUE;
@@ -2944,7 +3018,9 @@ Java_com_cinematic_engine_NativeBridge_generateRigWalkCycle(JNIEnv*,jclass) {
     rigAnimationClips.push_back(clip);
     activeRigClipIndex=rigAnimationClips.size()-1;
     activeRigClip=std::move(clip);
-    if (!rigAnimator.play(&activeRigClip, true)) {
+    if (!rigAnimator.play(&activeRigClip, true) ||
+        !animationRuntime.addClip(activeRigEntity, activeRigClip) ||
+        !animationRuntime.play(activeRigEntity, activeRigClip.name, true)) {
         rigAnimationClips.pop_back();
         activeRigClip=previousClip;
         activeRigClipIndex=previousIndex;
@@ -2985,7 +3061,10 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
         rigBlendSourceClip = activeRigClip;
         activeRigClipIndex = nextIndex;
         activeRigClip = next;
-        const bool started = rigAnimator.play(&rigBlendSourceClip, true) &&
+        const bool started = animationRuntime.addClip(activeRigEntity, activeRigClip) &&
+            animationRuntime.blendTo(activeRigEntity, activeRigClip.name,
+                                     rigBlendDurationSeconds, true) &&
+            rigAnimator.play(&rigBlendSourceClip, true) &&
             rigAnimator.seek(previousTime) &&
             rigAnimator.blendTo(&activeRigClip, rigBlendDurationSeconds, true);
         if (started && applyRigAnimationFrame(transformTimeline.currentFrame()))
@@ -3002,7 +3081,10 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
         activeRigClipIndex = previousIndex;
         activeRigClip = previous;
         rigBlendSourceClip = rigAnimationClips[nextIndex];
-        if (!rigAnimator.play(&rigBlendSourceClip, true) ||
+        if (!animationRuntime.addClip(activeRigEntity, activeRigClip) ||
+            !animationRuntime.blendTo(activeRigEntity, activeRigClip.name,
+                                      rigBlendDurationSeconds, true) ||
+            !rigAnimator.play(&rigBlendSourceClip, true) ||
             !rigAnimator.blendTo(&activeRigClip, rigBlendDurationSeconds, true)) return false;
         return applyRigAnimationFrame(transformTimeline.currentFrame());
     };
@@ -3055,12 +3137,14 @@ Java_com_cinematic_engine_NativeBridge_setFacialRigControl(
     cinematic::EditorCommand command;
     command.label="Adjust facial control: "+name;
     command.redo=[name,value,generation]() {
-        if(generation!=activeRigGeneration || !activeFacialRig.setControl(name,value))
+        if(generation!=activeRigGeneration || !activeFacialRig.setControl(name,value) ||
+           !animationRuntime.setFacialControl(activeRigEntity,name,value))
             return false;
         return applyRigPoseSnapshot(activeRigPose,generation);
     };
     command.undo=[name,before,generation]() {
-        if(generation!=activeRigGeneration || !activeFacialRig.setControl(name,before))
+        if(generation!=activeRigGeneration || !activeFacialRig.setControl(name,before) ||
+           !animationRuntime.setFacialControl(activeRigEntity,name,before))
             return false;
         return applyRigPoseSnapshot(activeRigPose,generation);
     };
@@ -3076,8 +3160,10 @@ Java_com_cinematic_engine_NativeBridge_addFacialKeyframes(JNIEnv*, jclass) {
     const float time=transformTimeline.currentFrame()/rate;
     bool added=false;
     for(const char* name:{"Smile","JawOpen","BlinkLeft","BlinkRight"}) {
-        if(!activeFacialRig.addControlKeyframe(name,time,
-            activeFacialRig.controlValue(name))) return JNI_FALSE;
+        const float value = activeFacialRig.controlValue(name);
+        if(!activeFacialRig.addControlKeyframe(name,time,value) ||
+           !animationRuntime.addFacialKeyframe(activeRigEntity,name,time,value))
+            return JNI_FALSE;
         added=true;
     }
     logMessage(cinematic::LogLevel::Info,"facial_animation",

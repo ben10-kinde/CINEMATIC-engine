@@ -3,7 +3,7 @@ project(CinematicEngine VERSION 0.13.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-add_library(cinematic_engine STATIC engine/src/scene.cpp engine/src/camera.cpp engine/src/viewport_controller.cpp engine/src/material.cpp engine/src/asset.cpp engine/src/animation.cpp engine/src/skinning.cpp engine/src/project.cpp
+add_library(cinematic_engine STATIC engine/src/scene.cpp engine/src/camera.cpp engine/src/viewport_controller.cpp engine/src/material.cpp engine/src/asset.cpp engine/src/animation.cpp engine/src/animation_scene_runtime.cpp engine/src/skinning.cpp engine/src/project.cpp
     engine/src/physics.cpp
     engine/src/timeline.cpp
     engine/src/properties_inspector.cpp)
