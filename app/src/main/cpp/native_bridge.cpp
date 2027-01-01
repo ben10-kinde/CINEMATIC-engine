@@ -2405,6 +2405,8 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
 
     resetPhysicsWorld();
     clearVfxEntities(false);
+    for (const auto entity : animationRuntime.entities())
+        animationRuntime.detach(entity);
     vfxConfig = parsed.vfxEmitter;
     vfxEmitter.setConfig(vfxConfig);
     vfxMeshId = 0;
@@ -2461,6 +2463,14 @@ Java_com_cinematic_engine_NativeBridge_loadProject(
             activeRigEntity = node.id;
             for (const auto& bone : activeRig.bones)
                 activeRigPose.push_back(bone.bindLocal);
+            if (!animationRuntime.attach(activeRigEntity, activeRig, activeRigBindMesh))
+                return JNI_FALSE;
+            for (const auto& clip : rigAnimationClips)
+                if (!animationRuntime.addClip(activeRigEntity, clip))
+                    return JNI_FALSE;
+            if (!rigAnimationClips.empty() &&
+                !animationRuntime.play(activeRigEntity, activeRigClip.name, true))
+                return JNI_FALSE;
             break;
         }
     }
