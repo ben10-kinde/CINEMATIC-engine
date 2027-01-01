@@ -59,6 +59,39 @@ bool AnimationClip::addKey(BoneId bone, float time, const Transform& local, std:
     duration = std::max(duration, time);
     return true;
 }
+bool AnimationClip::valid() const {
+    if (!std::isfinite(duration) || duration < 0.0f)
+        return false;
+
+    const auto finiteVec3 = [](const Vec3& v) {
+        return std::isfinite(v.x) && std::isfinite(v.y) &&
+               std::isfinite(v.z);
+    };
+    const auto validTransform = [&](const Transform& value) {
+        return finiteVec3(value.position) &&
+               finiteVec3(value.rotationEuler) &&
+               finiteVec3(value.scale);
+    };
+
+    std::vector<BoneId> seenBones;
+    seenBones.reserve(tracks.size());
+    for (const auto& track : tracks) {
+        if (track.keys.empty() ||
+            std::find(seenBones.begin(), seenBones.end(), track.bone) != seenBones.end())
+            return false;
+        seenBones.push_back(track.bone);
+
+        float previousTime = -1.0f;
+        for (const auto& key : track.keys) {
+            if (!std::isfinite(key.time) || key.time < 0.0f ||
+                key.time <= previousTime || key.time > duration + 1e-6f ||
+                !validTransform(key.local))
+                return false;
+            previousTime = key.time;
+        }
+    }
+    return true;
+}
 bool AnimationClip::sample(BoneId bone, float time, Transform& out) const {
     auto it=std::find_if(tracks.begin(),tracks.end(),
         [&](const BoneTrack& t){return t.bone==bone;});
@@ -89,14 +122,14 @@ float Animator::advanceTime(float time, float deltaSeconds,
     return static_cast<float>(std::min(next, static_cast<double>(duration)));
 }
 bool Animator::play(const AnimationClip* clip, bool loop) {
-    if (!clip || !std::isfinite(clip->duration) || clip->duration < 0.0f) return false;
+    if (!clip || !clip->valid()) return false;
     clip_=clip; previousClip_=nullptr; loop_=loop; time_=0.0f;
     previousTime_=blendDuration_=blendElapsed_=0.0f;
     targetFinished_=false;
     return true;
 }
 bool Animator::blendTo(const AnimationClip* target, float duration, bool loop) {
-    if (!target || !std::isfinite(target->duration) || target->duration < 0.0f ||
+    if (!target || !target->valid() ||
         !std::isfinite(duration) || duration < 0.0f) return false;
     if (!clip_ || duration <= 1e-6f) return play(target, loop);
     previousClip_=clip_;
