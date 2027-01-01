@@ -2941,7 +2941,10 @@ Java_com_cinematic_engine_NativeBridge_createRigAnimationClip(
     rigAnimationClips.push_back(clip);
     activeRigClipIndex = rigAnimationClips.size() - 1;
     activeRigClip = std::move(clip);
-    if (!rigAnimator.play(&activeRigClip, true)) return JNI_FALSE;
+    if (!rigAnimator.play(&activeRigClip, true) ||
+        !animationRuntime.addClip(activeRigEntity, activeRigClip) ||
+        !animationRuntime.play(activeRigEntity, activeRigClip.name, true))
+        return JNI_FALSE;
     logMessage(cinematic::LogLevel::Info, "animation",
         "Created animation clip: " + name);
     return JNI_TRUE;
@@ -2989,7 +2992,9 @@ Java_com_cinematic_engine_NativeBridge_generateRigWalkCycle(JNIEnv*,jclass) {
     rigAnimationClips.push_back(clip);
     activeRigClipIndex=rigAnimationClips.size()-1;
     activeRigClip=std::move(clip);
-    if (!rigAnimator.play(&activeRigClip, true)) {
+    if (!rigAnimator.play(&activeRigClip, true) ||
+        !animationRuntime.addClip(activeRigEntity, activeRigClip) ||
+        !animationRuntime.play(activeRigEntity, activeRigClip.name, true)) {
         rigAnimationClips.pop_back();
         activeRigClip=previousClip;
         activeRigClipIndex=previousIndex;
@@ -3030,7 +3035,10 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
         rigBlendSourceClip = activeRigClip;
         activeRigClipIndex = nextIndex;
         activeRigClip = next;
-        const bool started = rigAnimator.play(&rigBlendSourceClip, true) &&
+        const bool started = animationRuntime.addClip(activeRigEntity, activeRigClip) &&
+            animationRuntime.blendTo(activeRigEntity, activeRigClip.name,
+                                     rigBlendDurationSeconds, true) &&
+            rigAnimator.play(&rigBlendSourceClip, true) &&
             rigAnimator.seek(previousTime) &&
             rigAnimator.blendTo(&activeRigClip, rigBlendDurationSeconds, true);
         if (started && applyRigAnimationFrame(transformTimeline.currentFrame()))
@@ -3047,7 +3055,10 @@ Java_com_cinematic_engine_NativeBridge_selectRigAnimationClip(
         activeRigClipIndex = previousIndex;
         activeRigClip = previous;
         rigBlendSourceClip = rigAnimationClips[nextIndex];
-        if (!rigAnimator.play(&rigBlendSourceClip, true) ||
+        if (!animationRuntime.addClip(activeRigEntity, activeRigClip) ||
+            !animationRuntime.blendTo(activeRigEntity, activeRigClip.name,
+                                      rigBlendDurationSeconds, true) ||
+            !rigAnimator.play(&rigBlendSourceClip, true) ||
             !rigAnimator.blendTo(&activeRigClip, rigBlendDurationSeconds, true)) return false;
         return applyRigAnimationFrame(transformTimeline.currentFrame());
     };
