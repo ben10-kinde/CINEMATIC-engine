@@ -60,10 +60,8 @@ bool AnimationSceneRuntime::addClip(EntityId entity, const AnimationClip& clip) 
     auto& character = it->second;
     const std::string name = clip.name;
     character.clips[name] = clip;
-    if (character.activeClip == name) {
-        character.animator.stop();
-        character.activeClip.clear();
-    }
+    // std::map assignment preserves the node address, so an Animator already
+    // pointing at this clip continues safely with the updated authored data.
     return true;
 }
 
